@@ -80,7 +80,7 @@ leer_intento_linea(Linea, Archivo, LineaNum, intento(Problema, Fecha, Minutos, A
     ).
 
 % Fecha ISO: YYYY-MM-DD.
-validar_fecha(FechaStr, Archivo, LineaNum) :-
+validar_fecha(FechaStr, _Archivo, _LineaNum) :-
     split_string(FechaStr, "-", "", [A, M, D]),
     atom_string(AAtom, A), atom_number(AAtom, Ano),
     atom_string(MAtom, M), atom_number(MAtom, Mes),
@@ -93,7 +93,7 @@ validar_fecha(FechaStr, Archivo, LineaNum) :-
     format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, FechaStr]),
     halt(1).
 
-validar_minutos(Minutos, MinStr, Archivo, LineaNum) :-
+validar_minutos(Minutos, MinStr, _Archivo, _LineaNum) :-
     atom_string(MinAtom, MinStr),
     atom_number(MinAtom, Minutos),
     integer(Minutos),
