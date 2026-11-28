@@ -3,17 +3,21 @@
 % Forma esperada del JSON: {"status":"OK","result":{"problems":[...]}}
 % Los JSON se leen como dicts (json_read_dict/2).
 % Por problema se usan: contestId, index, name, rating (opcional), tags.
+% El límite de tiempo por rating vive en src/limites.pl (limite_por_rating/2).
 
 :- use_module(library(json)).
 :- use_module(library(lists)).
 
 % Carga el catálogo desde Archivo y devuelve el diccionario raíz del JSON.
-% Si el archivo no existe, escribe un error y termina con código 1.
+% Usa setup_call_cleanup para garantizar que el fichero se cierra aunque
+% json_read_dict/2 falle. Si el archivo no existe, escribe un error y
+% termina con código 1.
 cargar_catalogo(Archivo, Catalogo) :-
     (   exists_file(Archivo) ->
-        open(Archivo, read, In),
-        json_read_dict(In, Catalogo),
-        close(In)
+        setup_call_cleanup(
+            open(Archivo, read, In, [encoding(utf8)]),
+            json_read_dict(In, Catalogo),
+            close(In))
     ;
         format(user_error, 'error: no se encuentra el archivo de catálogo: ~s~n', [Archivo]),
         halt(1)
@@ -65,8 +69,12 @@ resumen_catalogo(Catalogo, ConRating, SinRating, min_max(Min, Max)) :-
     problemas_sin_rating(Catalogo, SinLista),
     length(ConLista, ConRating),
     length(SinLista, SinRating),
-    maplist(problema_rating, ConLista, Ratings),
-    list_min_max(Ratings, Min, Max).
+    (   ConLista = [] ->
+        Min = none,
+        Max = none
+    ;   maplist(problema_rating, ConLista, Ratings),
+        list_min_max(Ratings, Min, Max)
+    ).
 
 list_min_max([H|T], Min, Max) :-
     list_min_max(T, H, H, Min, Max).
@@ -78,27 +86,7 @@ list_min_max([H|T], MinAcc, MaxAcc, Min, Max) :-
     list_min_max(T, NewMin, NewMax, Min, Max).
 
 % Busca un problema por identificador (concurso+índice, sin separador).
+% Determinista: once/1 no deja choicepoints tras encontrar la coincidencia.
 find_problema(Catalogo, Id, P) :-
     problemas_lista(Catalogo, Lista),
-    member(P, Lista),
-    problema_id(P, Id).
-
-% Límite de tiempo por rating con cobertura de huecos de la tabla.
-% Si el rating cae en alguna fila de limite_tiempo/3 se usa ese límite;
-% si cae en un hueco entre filas se usa el límite del tramo inmediatamente
-% inferior (mayor rating_min que no exceda el rating), de modo que
-% limite_por_rating/2 nunca falle para un rating razonable.
-limite_por_rating(Rating, Minutos) :-
-    (   limite_tiempo(Min, Max, Minutos),
-        (   Max = inf -> Min =< Rating
-        ;   Min =< Rating, Rating =< Max
-        )
-    ;   findall(Min0-Minutos0,
-                (   limite_tiempo(Min0, _Max0, Minutos0),
-                    Min0 =< Rating
-                ),
-                Tramos),
-        Tramos \== [],
-        keysort(Tramos, Ordenados),
-        last(Ordenados, _-Minutos)
-    ).
+    once((member(P, Lista), problema_id(P, Id))).
