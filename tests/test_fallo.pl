@@ -92,7 +92,9 @@ historial_linea_invalida_error(LineaInvalida) :-
     ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
     ( sub_string(Err, _, _, _, TmpPath) -> true ; assertion(false) ),
     ( sub_string(Err, _, _, _, '2') -> true ; assertion(false) ),
-    delete_file(TmpPath).
+    delete_file(TmpPath),
+    delete_file('/tmp/out_ac8.txt'),
+    delete_file('/tmp/err_ac8.txt').
 
 % ---- AC9: problema del historial no en el catalogo -> error: con id y linea ----
 test(error_problema_fuera_del_catalogo) :-
@@ -111,7 +113,9 @@ test(error_problema_fuera_del_catalogo) :-
     ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
     ( sub_string(Err, _, _, _, '9999Z') -> true ; assertion(false) ),
     ( sub_string(Err, _, _, _, '2') -> true ; assertion(false) ),
-    delete_file(TmpPath).
+    delete_file(TmpPath),
+    delete_file('/tmp/out_ac9.txt'),
+    delete_file('/tmp/err_ac9.txt').
 
 % ---- AC10: archivo de resueltos previos ignora comentarios y lineas vacias ----
 test(resueltos_ignora_comentarios) :-
@@ -134,7 +138,9 @@ test(comando_intentos_imprime_veredictos) :-
     ( sub_string(Out, _, _, _, '2026-11-24, 1850A, acierto') -> true ; assertion(false) ),
     ( sub_string(Out, _, _, _, '2026-11-25, 1850A, fallo, no_resuelto,ayuda,tiempo') -> true ; assertion(false) ),
     % Seis intentos => seis líneas de salida (el texto termina en newline)
-    cuenta_lineas(Out, 6).
+    cuenta_lineas(Out, 6),
+    delete_file('/tmp/out_intentos.txt'),
+    delete_file('/tmp/err_intentos.txt').
 
 cuenta_lineas(Texto, N) :-
     split_string(Texto, "\n", "", Partes),

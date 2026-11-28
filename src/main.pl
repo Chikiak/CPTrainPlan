@@ -8,14 +8,19 @@
 :- use_module(library(lists)).
 :- use_module(library(json)).
 
-% Carga únicamente los módulos de F0-01 (catalogo y limites).
+% Carga únicamente los módulos de F0-01 y F0-02 (catalogo, limites,
+% historial y fallo).
 :- initialization((
     project_root(Root),
     atom_concat(Root, "/", Pre),
     atom_concat(Pre, "src/catalogo.pl", CatSrc),
     atom_concat(Pre, "src/limites.pl", LimSrc),
+    atom_concat(Pre, "src/historial.pl", HisSrc),
+    atom_concat(Pre, "src/fallo.pl", FalSrc),
     consult(CatSrc),
-    consult(LimSrc)
+    consult(LimSrc),
+    consult(HisSrc),
+    consult(FalSrc)
 )).
 
 :- initialization(main, main).
@@ -35,6 +40,8 @@ dispatch([]) :-
     halt(1).
 dispatch([catalogo|Opts]) :-
     cmd_catalogo(Opts).
+dispatch([intentos|Opts]) :-
+    cmd_intentos(Opts).
 dispatch([Sub|_]) :-
     format(user_error, 'error: subcomando desconocido: ~s~n', [Sub]),
     halt(1).
@@ -64,6 +71,7 @@ parse_opts([], []).
 parse_opts(['--catalogo', V|R], [catalogo=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--problema', V|R], [problema=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--parametros', V|R], [parametros=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--historial', V|R], [historial=V|KV]) :- parse_opts(R, KV).
 parse_opts([Flag|_], _) :-
     (   atom(Flag), sub_atom(Flag, 0, 1, _, '-') ->
         format(user_error, 'error: opción desconocida o bandera sin valor: ~s~n', [Flag]),
@@ -123,4 +131,46 @@ cmd_catalogo(Opts) :-
         resumen_catalogo(Cat, ConRating, SinRating, min_max(Min, Max)),
         format('problemas con rating: ~w~nexcluidos sin rating: ~w~nrating min: ~w~nrating max: ~w~n', [ConRating, SinRating, Min, Max]),
         halt(0)
+    ).
+
+% Subcomando `intentos` (F0-02). Lee un historial de intentos y, para cada
+% intento, imprime una línea con fecha, problema, veredicto y motivos.
+% Requiere --catalogo y --historial. Todo error escribe en stderr y sale con
+% código 1.
+cmd_intentos(Opts) :-
+    parse_opts(Opts, KV),
+    (   member(catalogo=CatPath0, KV) -> true
+    ;   format(user_error, 'error: se espera --catalogo <archivo>~n'), halt(1)
+    ),
+    (   member(historial=HistPath0, KV) -> true
+    ;   format(user_error, 'error: se espera --historial <archivo>~n'), halt(1)
+    ),
+    resolve(CatPath0, CatPath),
+    resolve(HistPath0, HistPath),
+    opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
+    resolve(ParamPath0, ParamPath),
+    (   exists_file(ParamPath) ->
+        consult(ParamPath)
+    ;
+        format(user_error, 'error: no se encuentra el archivo de parámetros: ~s~n', [ParamPath]),
+        halt(1)
+    ),
+    (   exists_file(HistPath) ->
+        true
+    ;
+        format(user_error, 'error: no se encuentra el archivo de historial: ~s~n', [HistPath]),
+        halt(1)
+    ),
+    cargar_catalogo(CatPath, Cat),
+    leer_historial(HistPath, Intentos),
+    veredictos_de_intentos(Intentos, Cat, Veredictos),
+    maplist(imprimir_veredicto, Veredictos),
+    halt(0).
+
+imprimir_veredicto(veredicto(Fecha, Problema, Veredicto, Motivos)) :-
+    (   Motivos = [] ->
+        format('~w, ~s, ~w~n', [Fecha, Problema, Veredicto])
+    ;
+        motivos_string(Motivos, S),
+        format('~w, ~s, ~w, ~s~n', [Fecha, Problema, Veredicto, S])
     ).

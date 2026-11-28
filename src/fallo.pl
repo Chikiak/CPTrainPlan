@@ -7,21 +7,21 @@
 % Intento = intento(Problema, Fecha, Minutos, Ayuda, Resuelto, Linea)
 % Veredicto = acierto | fallo
 % Motivos = sublista, en orden, de [no_resuelto, ayuda, tiempo]
+% Determinista: once/1 no deja choicepoints tras encontrar el veredicto.
 veredicto_intento(Intento, Catalogo, Veredicto, Motivos) :-
-    intento_problema(Intento, Problema),
-    intento_linea(Intento, Linea),
-    intento_minutos(Intento, Minutos),
-    intento_ayuda(Intento, Ayuda),
-    intento_resuelto(Intento, Resuelto),
-    (   find_problema_rating(Catalogo, Problema, Rating, Linea) ->
-        true
-    ;   false
-    ),
-    limite_por_rating(Rating, Limite),
-    motivos(Resuelto, Ayuda, Minutos, Limite, Motivos),
-    (   Motivos = [] -> Veredicto = acierto
-    ;   Veredicto = fallo
-    ).
+    once((
+        intento_problema(Intento, Problema),
+        intento_linea(Intento, Linea),
+        intento_minutos(Intento, Minutos),
+        intento_ayuda(Intento, Ayuda),
+        intento_resuelto(Intento, Resuelto),
+        find_problema_rating(Catalogo, Problema, Rating, Linea),
+        limite_por_rating(Rating, Limite),
+        motivos(Resuelto, Ayuda, Minutos, Limite, Motivos),
+        (   Motivos = [] -> Veredicto = acierto
+        ;   Veredicto = fallo
+        )
+    )).
 
 % Busca el rating del problema en el catalogo. Si no esta (o no tiene
 % rating), escribe 'error:' con identificador y linea y termina con codigo 1.
