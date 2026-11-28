@@ -20,3 +20,7 @@ El núcleo está en SWI-Prolog. Desde la raíz del proyecto:
   `swipl src/main.pl catalogo [--catalogo datos/catalogo.json] [--problema <id>] [--parametros config/parametros.pl]`
 
 Sin `--problema` imprime el resumen (con rating, excluidos sin rating, rating min/max). Con `--problema <id>` imprime nombre, rating, tags, enlace y límite de ese problema. Las rutas de `config/` y `datos/` se resuelven desde la raíz del proyecto. Todo error escribe en stderr una línea que empieza por `error:` y termina con código 1.
+
+> `datos/catalogo.json` no se versiona en el repo (está en `.gitignore`). Si lo necesitas, descárgalo manualmente cuando haya conexión, por ejemplo:
+> `curl -sSL https://codeforces.com/api/problemset.problems -o datos/catalogo.json`
+> No se añade ningún script de descarga al repositorio.

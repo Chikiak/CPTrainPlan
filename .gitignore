@@ -7,6 +7,10 @@
 *.env
 *.env.*
 
+# Datos descargados localmente (no se versionan en el repo).
+# El usuario los obtiene manualmente con conexión (p. ej. curl ... -o datos/catalogo.json).
+datos/catalogo.json
+
 # Dependencies
 node_modules/
 venv/
