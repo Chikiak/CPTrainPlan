@@ -51,7 +51,7 @@ es_cabecera_prer(Linea) :-
     split_string(Linea, ",", "", Partes),
     Partes = ["tema", "prerrequisito"].
 
-linea_a_par(Linea, _Archivo, LineaNum, Tema-Prerrequisito) :-
+linea_a_par(Linea, Archivo, LineaNum, Tema-Prerrequisito) :-
     atom_chars(Linea, Chars),
     split_string(Chars, ",", "", Partes),
     (   length(Partes, 2) ->
@@ -59,12 +59,12 @@ linea_a_par(Linea, _Archivo, LineaNum, Tema-Prerrequisito) :-
         atom_string(Tema, TParte),
         atom_string(Prerrequisito, PParte),
         (   Tema = "" ->
-            format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [_Archivo, LineaNum]),
+            format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
             halt(1)
         ;   true
         )
     ;
-        format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [_Archivo, LineaNum]),
+        format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
         halt(1)
     ).
 
