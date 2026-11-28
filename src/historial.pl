@@ -9,6 +9,7 @@ cabecera_historial(["problema", "fecha", "minutos", "ayuda", "resuelto"]).
 % Intento leído del historial: intento(Problema, Fecha, Minutos, Ayuda, Resuelto, Linea).
 % Linea es el número de línea en el archivo (cabecera = línea 1).
 % Ayuda y Resuelto son los átomos si/no.
+% Fecha es una cadena ISO YYYY-MM-DD (string).
 
 % Lee el archivo de historial CSV y devuelve una lista de intento/6,
 % ordenada por fecha y, a igual fecha, por orden en el archivo.
@@ -16,12 +17,14 @@ cabecera_historial(["problema", "fecha", "minutos", "ayuda", "resuelto"]).
 % y termina con código 1.
 leer_historial(Archivo, Intentos) :-
     (   exists_file(Archivo) ->
-        open(Archivo, read, In),
-        leer_lineas(In, Archivo, 0, [], Linas),
-        close(In),
-        reverse(Linas, EnOrden),            % orden de archivo
-        keysort(EnOrden, Ordenados),        % estable: a igual fecha conserva el archivo
-        maplist(snd, Ordenados, Intentos)
+        setup_call_cleanup(
+            open(Archivo, read, In, [encoding(utf8)]),
+            (   leer_lineas(In, Archivo, 0, [], Linas),
+                reverse(Linas, EnOrden),            % orden de archivo
+                keysort(EnOrden, Ordenados),        % estable: a igual fecha conserva el archivo
+                maplist(snd, Ordenados, Intentos)
+            ),
+            close(In))
     ;
         format(user_error, 'error: no se encuentra el archivo de historial: ~s~n', [Archivo]),
         halt(1)
@@ -51,7 +54,7 @@ leer_lineas(In, Archivo, N, Acum, Salida) :-
 % La primera linea no vacia debe ser la cabecera valida.
 es_cabecera(Linea) :-
     split_string(Linea, ",", "", Partes),
-    Partes = ["problema", "fecha", "minutos", "ayuda", "resuelto"].
+    cabecera_historial(Partes).
 
 linea_blanca(Linea) :-
     (   Linea = "" -> true
@@ -63,14 +66,12 @@ espacio(C) :- char_type(C, space).
 
 % Parsea una línea de datos: problema,fecha,minutos,ayuda,resuelto.
 leer_intento_linea(Linea, Archivo, LineaNum, intento(Problema, Fecha, Minutos, Ayuda, Resuelto, LineaNum)) :-
-    atom_chars(Linea, Chars),
-    split_string(Chars, ",", "", Partes),
+    split_string(Linea, ",", "", Partes),
     (   length(Partes, 5) ->
         [PParte, FParte, MParte, AParte, RParte] = Partes,
         atom_string(Problema, PParte),
-        atom_string(FechaStr, FParte),
-        validar_fecha(FechaStr, Archivo, LineaNum),
-        Fecha = FechaStr,
+        atom_string(Fecha, FParte),
+        validar_fecha(Fecha, Archivo, LineaNum),
         validar_minutos(Minutos, MParte, Archivo, LineaNum),
         validar_si_no(Ayuda, AParte, Archivo, LineaNum),
         validar_si_no(Resuelto, RParte, Archivo, LineaNum)
@@ -79,9 +80,13 @@ leer_intento_linea(Linea, Archivo, LineaNum, intento(Problema, Fecha, Minutos, A
         halt(1)
     ).
 
-% Fecha ISO: YYYY-MM-DD.
-validar_fecha(FechaStr, _Archivo, _LineaNum) :-
-    split_string(FechaStr, "-", "", [A, M, D]),
+% Fecha ISO: YYYY-MM-DD, exactamente 4+2+2 dígitos, sin signos ni espacios.
+validar_fecha(Fecha, _Archivo, _LineaNum) :-
+    split_string(Fecha, "-", "", [A, M, D]),
+    string_length(A, 4),
+    string_length(M, 2),
+    string_length(D, 2),
+    maplist(es_digitos, [A, M, D]),
     atom_string(AAtom, A), atom_number(AAtom, Ano),
     atom_string(MAtom, M), atom_number(MAtom, Mes),
     atom_string(DAtom, D), atom_number(DAtom, Dia),
@@ -89,14 +94,21 @@ validar_fecha(FechaStr, _Archivo, _LineaNum) :-
     Mes >= 1, Mes =< 12,
     Dia >= 1, Dia =< 31,
     !.
-validar_fecha(FechaStr, Archivo, LineaNum) :-
-    format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, FechaStr]),
+validar_fecha(Fecha, Archivo, LineaNum) :-
+    format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, Fecha]),
     halt(1).
 
+es_digitos(S) :-
+    string_chars(S, Chars),
+    maplist(char_type_digit, Chars).
+char_type_digit(C) :- char_type(C, digit).
+
+% Minutos: entero no negativo compuesto solo por dígitos (sin + ni - ni espacios).
 validar_minutos(Minutos, MinStr, _Archivo, _LineaNum) :-
-    atom_string(MinAtom, MinStr),
-    atom_number(MinAtom, Minutos),
+    es_digitos(MinStr),
+    atom_number(MinStr, Minutos),
     integer(Minutos),
+    Minutos >= 0,
     !.
 validar_minutos(_Minutos, MinStr, Archivo, LineaNum) :-
     format(user_error, 'error: minutos no numericos en ~s: línea ~w: ~s~n', [Archivo, LineaNum, MinStr]),
@@ -126,9 +138,10 @@ snd(_-V, V).
 % líneas vacías ignoradas. Devuelve lista de identificadores (átomos), sin duplicados.
 leer_resueltos(Archivo, Resueltos) :-
     (   exists_file(Archivo) ->
-        open(Archivo, read, In),
-        leer_resueltos_stream(In, [], Acum),
-        close(In),
+        setup_call_cleanup(
+            open(Archivo, read, In, [encoding(utf8)]),
+            leer_resueltos_stream(In, [], Acum),
+            close(In)),
         reverse(Acum, Rev),
         list_to_set(Rev, Resueltos)
     ;
@@ -140,8 +153,19 @@ leer_resueltos_stream(In, Acum, Salida) :-
     (   Linea = end_of_file -> Salida = Acum
     ;   linea_blanca(Linea) ->
         leer_resueltos_stream(In, Acum, Salida)
-    ;   atom_chars(Linea, ['#'|_]) ->
+    ;   es_comentario(Linea) ->
         leer_resueltos_stream(In, Acum, Salida)
     ;   atom_string(Id, Linea),
         leer_resueltos_stream(In, [Id|Acum], Salida)
     ).
+
+% Línea comentario: '#' opcionalmente precedido por espacios en blanco.
+es_comentario(Linea) :-
+    atom_chars(Linea, Chars),
+    es_comentario_chars(Chars).
+
+es_comentario_chars([]).
+es_comentario_chars([C|Cs]) :-
+    espacio(C), !,
+    es_comentario_chars(Cs).
+es_comentario_chars(['#'|_]).

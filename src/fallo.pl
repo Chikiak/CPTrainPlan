@@ -23,13 +23,17 @@ veredicto_intento(Intento, Catalogo, Veredicto, Motivos) :-
         )
     )).
 
-% Busca el rating del problema en el catalogo. Si no esta (o no tiene
-% rating), escribe 'error:' con identificador y linea y termina con codigo 1.
+% Busca el rating del problema en el catalogo. Si no esta, o existe pero no
+% tiene rating, escribe 'error:' con identificador y linea y termina con
+% codigo 1, diferenciando ambos casos en el mensaje.
 find_problema_rating(Catalogo, Problema, Rating, Linea) :-
-    (   find_problema(Catalogo, Problema, P),
-        problema_rating(P, Rating)
-    ->
-        true
+    (   find_problema(Catalogo, Problema, P) ->
+        (   problema_rating(P, Rating) ->
+            true
+        ;
+            format(user_error, 'error: problema sin rating (excluido): ~s en línea ~w~n', [Problema, Linea]),
+            halt(1)
+        )
     ;
         format(user_error, 'error: problema no encontrado en el catalogo: ~s en línea ~w~n', [Problema, Linea]),
         halt(1)
@@ -48,8 +52,10 @@ motivo_no_resuelto(si, []).
 motivo_ayuda(si, [ayuda]).
 motivo_ayuda(no, []).
 
+% Ambas cláusulas son mutuamente excluyentes (tiempo solo si Minutos > Limite;
+% vacío solo si Minutos =< Limite), sin choicepoints latentes.
 motivo_tiempo(Minutos, Limite, [tiempo]) :- Minutos > Limite.
-motivo_tiempo(_Minutos, _Limite, []).
+motivo_tiempo(Minutos, Limite, []) :- Minutos =< Limite.
 
 % veredictos_de_intentos(+Intentos, +Catalogo, -Veredictos)
 % Veredictos = lista de veredicto(Fecha, Problema, Veredicto, Motivos),
