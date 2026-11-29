@@ -1,6 +1,8 @@
 % Punto de entrada del proyecto CPTrainPlan.
 % Uso: swipl src/main.pl <subcomando> <opciones>
-% Subcomando F0: catalogo (--catalogo, --problema, --parametros).
+% Subcomandos F0: catalogo (--catalogo, --problema, --parametros),
+% intentos (--catalogo, --historial, --parametros) y temas
+% (--catalogo, --prerrequisitos, --historial).
 % Las rutas de config/ y datos/ se resuelven desde la raíz del proyecto.
 % Todo error escribe en stderr una línea que empieza por 'error:' y termina con código 1.
 % Éxito termina con código 0, sin dejar el intérprete interactivo.
@@ -8,8 +10,8 @@
 :- use_module(library(lists)).
 :- use_module(library(json)).
 
-% Carga únicamente los módulos de F0-01 y F0-02 (catalogo, limites,
-% historial y fallo).
+% Carga los módulos de F0-01 (catalogo, limites), F0-02 (historial, fallo)
+% y F0-03 (prerrequisitos, temas).
 :- initialization((
     project_root(Root),
     atom_concat(Root, "/", Pre),
@@ -17,10 +19,14 @@
     atom_concat(Pre, "src/limites.pl", LimSrc),
     atom_concat(Pre, "src/historial.pl", HisSrc),
     atom_concat(Pre, "src/fallo.pl", FalSrc),
+    atom_concat(Pre, "src/prerrequisitos.pl", PreSrc),
+    atom_concat(Pre, "src/temas.pl", TemSrc),
     consult(CatSrc),
     consult(LimSrc),
     consult(HisSrc),
-    consult(FalSrc)
+    consult(FalSrc),
+    consult(PreSrc),
+    consult(TemSrc)
 )).
 
 :- initialization(main, main).
@@ -42,6 +48,8 @@ dispatch([catalogo|Opts]) :-
     cmd_catalogo(Opts).
 dispatch([intentos|Opts]) :-
     cmd_intentos(Opts).
+dispatch([temas|Opts]) :-
+    cmd_temas(Opts).
 dispatch([Sub|_]) :-
     format(user_error, 'error: subcomando desconocido: ~s~n', [Sub]),
     halt(1).
@@ -72,6 +80,7 @@ parse_opts(['--catalogo', V|R], [catalogo=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--problema', V|R], [problema=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--parametros', V|R], [parametros=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--historial', V|R], [historial=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--prerrequisitos', V|R], [prerrequisitos=V|KV]) :- parse_opts(R, KV).
 parse_opts([Flag|_], _) :-
     (   atom(Flag), sub_atom(Flag, 0, 1, _, '-') ->
         format(user_error, 'error: opción desconocida o bandera sin valor: ~s~n', [Flag]),
@@ -174,3 +183,77 @@ imprimir_veredicto(veredicto(Fecha, Problema, Veredicto, Motivos)) :-
         motivos_string(Motivos, S),
         format('~w, ~s, ~w, ~s~n', [Fecha, Problema, Veredicto, S])
     ).
+
+% Subcomando `temas` (F0-03). Para cada tema del catálogo imprime su estado
+% (sin_datos, debil, en_progreso, dominado) y si es trabajable (todos sus
+% ancestros de prerrequisitos cubiertos). Requiere --catalogo,
+% --prerrequisitos y --historial.
+cmd_temas(Opts) :-
+    parse_opts(Opts, KV),
+    (   member(catalogo=CatPath0, KV) -> true
+    ;   format(user_error, 'error: se espera --catalogo <archivo>~n'), halt(1)
+    ),
+    (   member(prerrequisitos=PrePath0, KV) -> true
+    ;   format(user_error, 'error: se espera --prerrequisitos <archivo>~n'), halt(1)
+    ),
+    (   member(historial=HistPath0, KV) -> true
+    ;   format(user_error, 'error: se espera --historial <archivo>~n'), halt(1)
+    ),
+    resolve(CatPath0, CatPath),
+    resolve(PrePath0, PrePath),
+    resolve(HistPath0, HistPath),
+    opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
+    resolve(ParamPath0, ParamPath),
+    (   exists_file(ParamPath) ->
+        consult(ParamPath)
+    ;
+        format(user_error, 'error: no se encuentra el archivo de parámetros: ~s~n', [ParamPath]),
+        halt(1)
+    ),
+    (   exists_file(PrePath) ->
+        true
+    ;
+        format(user_error, 'error: no se encuentra el archivo de prerrequisitos: ~s~n', [PrePath]),
+        halt(1)
+    ),
+    (   exists_file(HistPath) ->
+        true
+    ;
+        format(user_error, 'error: no se encuentra el archivo de historial: ~s~n', [HistPath]),
+        halt(1)
+    ),
+    cargar_catalogo(CatPath, Cat),
+    leer_prerrequisitos(PrePath, Pares),
+    ciclo_prerrequisitos(Pares, Ciclo),
+    (   Ciclo \= [] ->
+        atomic_list_concat(Ciclo, ' -> ', CicloStr),
+        format(user_error, 'error: ciclo en prerrequisitos (~s): ~s~n', [PrePath, CicloStr]),
+        halt(1)
+    ;   true
+    ),
+    leer_historial(HistPath, Intentos),
+    temas_del_catalogo(Cat, Temas),
+    maplist(imprimir_estado_tema(Intentos, Cat, Pares), Temas),
+    halt(0).
+
+imprimir_estado_tema(Intentos, Cat, Pares, Tema) :-
+    veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
+    length(Veredictos, NumIntentos),
+    estado_tema(Veredictos, Estado),
+    (   tema_es_trabajable(Tema, Pares, Intentos, Cat) -> Trabajable = si
+    ;   Trabajable = no
+    ),
+    format('tema: ~s estado: ~w intentos: ~w trabajable: ~w~n', [Tema, Estado, NumIntentos, Trabajable]).
+
+% Un tema es trabajable si todos sus ancestros (prerrequisitos directos e
+% indirectos) tienen un estado cubierto (dominado o en_progreso).
+tema_es_trabajable(Tema, Pares, Intentos, Cat) :-
+    tema_ancestros(Tema, Pares, Ancestros),
+    (   Ancestros = [] -> true
+    ;   maplist(ancestro_estado_cubierto(Intentos, Cat), Ancestros)
+    ).
+
+ancestro_estado_cubierto(Intentos, Cat, Ancestro) :-
+    veredictos_por_tema(Ancestro, Intentos, Cat, AV),
+    estado_tema(AV, AE),
+    tema_cubierto(AE).
