@@ -224,6 +224,13 @@ cmd_temas(Opts) :-
     ),
     cargar_catalogo(CatPath, Cat),
     leer_prerrequisitos(PrePath, Pares),
+    ciclo_prerrequisitos(Pares, Ciclo),
+    (   Ciclo \= [] ->
+        atomic_list_concat(Ciclo, ' -> ', CicloStr),
+        format(user_error, 'error: ciclo en prerrequisitos (~s): ~s~n', [PrePath, CicloStr]),
+        halt(1)
+    ;   true
+    ),
     leer_historial(HistPath, Intentos),
     temas_del_catalogo(Cat, Temas),
     maplist(imprimir_estado_tema(Intentos, Cat, Pares), Temas),
@@ -231,11 +238,12 @@ cmd_temas(Opts) :-
 
 imprimir_estado_tema(Intentos, Cat, Pares, Tema) :-
     veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
+    length(Veredictos, NumIntentos),
     estado_tema(Veredictos, Estado),
     (   tema_es_trabajable(Tema, Pares, Intentos, Cat) -> Trabajable = si
     ;   Trabajable = no
     ),
-    format('tema: ~s estado: ~w trabajable: ~w~n', [Tema, Estado, Trabajable]).
+    format('tema: ~s estado: ~w intentos: ~w trabajable: ~w~n', [Tema, Estado, NumIntentos, Trabajable]).
 
 % Un tema es trabajable si todos sus ancestros (prerrequisitos directos e
 % indirectos) tienen un estado cubierto (dominado o en_progreso).

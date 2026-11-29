@@ -6,9 +6,6 @@
 
 :- use_module(library(lists)).
 
-% Cabecera esperada del archivo de prerrequisitos.
-cabecera_prerrequisitos(["tema", "prerrequisito"]).
-
 % Lee el archivo de prerrequisitos y devuelve lista de pares tema-prerrequisito.
 % Cualquier error de datos escribe 'error:' en stderr con archivo y línea
 % y termina con código 1.
@@ -24,15 +21,18 @@ leer_prerrequisitos(Archivo, Pares) :-
 
 % Lee líneas: salta comentarios y vacías, valida la cabecera (primera línea
 % no vacía ni comentario), luego lee pares tema-prerrequisito.
-% Lee líneas: salta comentarios y vacías, valida la cabecera (primera línea
-% no vacía ni comentario), luego lee pares tema-prerrequisito.
 leer_lineas_prer(In, Archivo, N, Acum, HeaderSeen, Salida) :-
     read_line_to_string(In, Linea),
-    (   Linea = end_of_file -> Salida = Acum
+    (   Linea = end_of_file ->
+        (   HeaderSeen = false ->
+            format(user_error, 'error: cabecera de prerrequisitos faltante en ~s~n', [Archivo]),
+            halt(1)
+        ;   reverse(Acum, Salida)
+        )
     ;   N1 is N + 1,
-        (   linea_blanca(Linea) ->
+        (   prer_linea_blanca(Linea) ->
             leer_lineas_prer(In, Archivo, N1, Acum, HeaderSeen, Salida)
-        ;   atom_chars(Linea, ['#'|_]) ->
+        ;   sub_string(Linea, 0, 1, _, "#") ->
             leer_lineas_prer(In, Archivo, N1, Acum, HeaderSeen, Salida)
         ;   HeaderSeen = false ->
             (   es_cabecera_prer(Linea) ->
@@ -52,13 +52,12 @@ es_cabecera_prer(Linea) :-
     Partes = ["tema", "prerrequisito"].
 
 linea_a_par(Linea, Archivo, LineaNum, Tema-Prerrequisito) :-
-    atom_chars(Linea, Chars),
-    split_string(Chars, ",", "", Partes),
+    split_string(Linea, ",", "", Partes),
     (   length(Partes, 2) ->
         [TParte, PParte] = Partes,
-        atom_string(Tema, TParte),
-        atom_string(Prerrequisito, PParte),
-        (   Tema = "" ->
+        Tema = TParte,
+        Prerrequisito = PParte,
+        (   TParte = "" ->
             format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
             halt(1)
         ;   true
@@ -67,6 +66,10 @@ linea_a_par(Linea, Archivo, LineaNum, Tema-Prerrequisito) :-
         format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
         halt(1)
     ).
+
+% Línea vacía o solo espacios en blanco (helper local, no depende de historial.pl).
+prer_linea_blanca(Linea) :-
+    split_string(Linea, "", " \t\r", [""]).
 
 % Ancestros directos e indirectos de un tema (cierre transitivo).
 % Devuelve lista de temas ancestros, sin duplicados, sin el tema mismo.
@@ -102,8 +105,7 @@ buscar_ciclo_desde([T|Rest], Pares, Ciclo) :-
 
 dfs_ciclo(Tema, Pares, Camino, Ciclo) :-
     findall(Pre, (member(Tema-Pre, Pares), Pre \= ""), Pres),
-    (   Pres = [] -> fail
-    ;   member(Pre, Pres),
+    (   member(Pre, Pres),
         (   member(Pre, Camino) ->
             extraer_ciclo(Camino, Pre, Ciclo)
         ;   dfs_ciclo(Pre, Pares, [Pre|Camino], Ciclo)

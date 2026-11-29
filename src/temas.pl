@@ -27,8 +27,9 @@ ventana_estado_lista(Veredictos, Ventana) :-
     ventana_estado_param(N),
     length(Veredictos, L),
     (   L =< N -> Ventana = Veredictos
-    ;   append(_, Ventana, Veredictos),
-        length(Ventana, N)
+    ;   length(Ventana, N),
+        append(_, Ventana, Veredictos),
+        !
     ).
 
 es_debil(Veredictos) :-
@@ -92,7 +93,7 @@ temas_del_catalogo(Catalogo, Temas) :-
     append(TagListas, Todos),
     temas_ignorados_lista(Ignorados),
     include(tema_no_ignorado(Ignorados), Todos, Filtrados),
-    list_to_set(Filtrados, Temas).
+    sort(Filtrados, Temas).
 
 tema_no_ignorado(Ignorados, Tema) :-
     \+ member(Tema, Ignorados).
@@ -111,15 +112,13 @@ problema_tiene_tema(Catalogo, ProblemaId, Tema) :-
 % Veredictos (ordenados por fecha y línea) de los intentos de un tema.
 veredictos_por_tema(Tema, Intentos, Catalogo, Veredictos) :-
     include(intento_de_tema(Tema, Catalogo), Intentos, Filtrados),
-    maplist(veredicto_de_intento_intento(Catalogo), Filtrados, Veredictos).
+    maplist(veredicto_de_intento(Catalogo), Filtrados, Veredictos).
 
 intento_de_tema(Tema, Catalogo, Intento) :-
     intento_problema(Intento, ProblemaId),
     problema_tiene_tema(Catalogo, ProblemaId, Tema).
 
-veredicto_de_intento_intento(Catalogo, Intento, Veredicto) :-
-    veredicto_intento(Intento, Catalogo, Veredicto, _).
-
 % Veredictos de un intento (delega en fallo.pl).
-veredicto_de_intento(Intento, Catalogo, Veredicto) :-
+% Argumentos (Catalogo, Intento, Veredicto) para usarse directamente con maplist/3.
+veredicto_de_intento(Catalogo, Intento, Veredicto) :-
     veredicto_intento(Intento, Catalogo, Veredicto, _Motivos).
