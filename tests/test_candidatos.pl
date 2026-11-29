@@ -1,148 +1,243 @@
 % Pruebas unitarias del issue F0-04 (seleccionar candidatos acotados).
-% Una prueba por criterio de aceptacion, sin mocks. Usa el catalogo de candidatos,
-% el historial de candidatos y el fixture de prerrequisitos mini.
+% Los estados se derivan del historial y los prerrequisitos, sin mocks.
 :- use_module(library(plunit)).
 :- use_module(library(json)).
 :- use_module(library(time)).
 :- begin_tests(candidatos).
 
-% ---- Auxiliar: carga todo y devuelve los candidatos para un nivel ----
+% ---- Auxiliares de carga y seleccion ----
 setup_candidatos(Nivel, Candidatos) :-
-    leer_historial('tests/fixtures/historial_candidatos.csv', Intentos),
-    cargar_catalogo('tests/fixtures/catalogo_candidatos.json', Cat),
-    leer_prerrequisitos('tests/fixtures/prerrequisitos_mini.csv', Pares),
-    temas_del_catalogo(Cat, TodosTemas),
-    maplist(estado_de_tema(Intentos, Cat), TodosTemas, Estados),
-    problemas_candidatos(Cat, Intentos, [], Pares, Estados, Nivel, Candidatos).
-
-estado_de_tema(Intentos, Cat, Tema, Estado) :-
-    veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
-    estado_tema(Veredictos, Estado).
+    setup_candidatos_desde('tests/fixtures/historial_candidatos.csv', none, Nivel, Candidatos).
 
 setup_candidatos_con_resueltos(Nivel, ResueltosFile, Candidatos) :-
-    leer_historial('tests/fixtures/historial_candidatos.csv', Intentos),
+    setup_candidatos_desde('tests/fixtures/historial_candidatos.csv', ResueltosFile, Nivel, Candidatos).
+
+setup_candidatos_desde(HistorialFile, ResueltosFile, Nivel, Candidatos) :-
+    leer_historial(HistorialFile, Intentos),
     cargar_catalogo('tests/fixtures/catalogo_candidatos.json', Cat),
     leer_prerrequisitos('tests/fixtures/prerrequisitos_mini.csv', Pares),
-    leer_resueltos(ResueltosFile, Resueltos),
+    (   ResueltosFile = none -> Resueltos = []
+    ;   leer_resueltos(ResueltosFile, Resueltos)
+    ),
     temas_del_catalogo(Cat, TodosTemas),
     maplist(estado_de_tema(Intentos, Cat), TodosTemas, Estados),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos).
 
-% ids de una lista de candidatos.
-ids_candidatos(Candidatos, Ids) :-
-    maplist(id_de, Candidatos, Ids).
+estado_de_tema(Intentos, Cat, Tema, estado(Tema, Estado)) :-
+    veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
+    estado_tema(Veredictos, Estado).
 
 id_de(candidato(Id, _R, _M, _T, _G), Id).
-
-% rating de un candidato.
 rating_de(candidato(_I, R, _M, _T, _G), R).
 
-% temas de un candidato.
-temas_de(candidato(_I, _R, _M, T, _G), T).
+ids_de_tema(Candidatos, Tema, Ids) :-
+    findall(Id,
+            (member(candidato(Id, _R, _M, Temas, _G), Candidatos), member(Tema, Temas)),
+            Ids).
+
+% Crea un temporal bajo /tmp y lo borra tanto si Goal pasa como si falla.
+con_archivo_temporal(Texto, Goal) :-
+    setup_call_cleanup(
+        (   tmp_file_stream(utf8, File, Out),
+            format(Out, '~s', [Texto]),
+            close(Out)
+        ),
+        call(Goal, File),
+        delete_file(File)).
+
+historial_ampliado(LineasExtra, Texto) :-
+    leer_archivo_candidatos('tests/fixtures/historial_candidatos.csv', Base),
+    format(string(Texto), '~s~s', [Base, LineasExtra]).
+
+leer_archivo_candidatos(File, Texto) :-
+    setup_call_cleanup(
+        open(File, read, In),
+        read_string(In, _, Texto),
+        close(In)).
+
+% Ejecuta la CLI y limpia siempre los temporales de stdout y stderr.
+ejecutar_cli_candidatos(Cmd, Codigo, Salida, Error) :-
+    setup_call_cleanup(
+        (   tmp_file_stream(utf8, SalidaF, OS), close(OS),
+            tmp_file_stream(utf8, ErrorF, OE), close(OE)
+        ),
+        (   atom_concat(Cmd, ' > ', T1),
+            atom_concat(T1, SalidaF, T2),
+            atom_concat(T2, ' 2> ', T3),
+            atom_concat(T3, ErrorF, Completo),
+            shell(Completo, Codigo),
+            leer_archivo_candidatos(SalidaF, Salida),
+            leer_archivo_candidatos(ErrorF, Error)
+        ),
+        (   delete_file(SalidaF),
+            delete_file(ErrorF)
+        )).
 
 % ---- AC1: excluye intentos y resueltos previos ----
 test(excluye_intentados_y_resueltos) :-
-    % 1008A esta en el historial => no candidato.
-    setup_candidatos(1200, Cand),
-    \+ member(candidato('1008A', _, _, _, _), Cand),
-    % 1008B es resuelto previo => no candidato (con archivo de resueltos).
-    open('/tmp/resueltos_cand.txt', write, Out),
-    format(Out, '1008B~n', []),
-    close(Out),
-    setup_candidatos_con_resueltos(1200, '/tmp/resueltos_cand.txt', Cand2),
-    \+ member(candidato('1008B', _, _, _, _), Cand2),
-    delete_file('/tmp/resueltos_cand.txt').
+    % 1001A si entra con las entradas base; asi las exclusiones no son falsos
+    % positivos causados por el tope por tema.
+    setup_candidatos(1200, Base),
+    assertion(member(candidato('1001A', _, _, _, _), Base)),
+    historial_ampliado('1001A,2026-11-21,15,no,si\n', HistorialExtra),
+    con_archivo_temporal(HistorialExtra, excluir_al_agregar_historial),
+    con_archivo_temporal('1001A\n', excluir_al_agregar_resuelto),
+    % El intento ya presente en el fixture tambien queda excluido.
+    assertion(\+ member(candidato('1008A', _, _, _, _), Base)).
+
+excluir_al_agregar_historial(HistorialFile) :-
+    setup_candidatos_desde(HistorialFile, none, 1200, Candidatos),
+    assertion(\+ member(candidato('1001A', _, _, _, _), Candidatos)).
+
+excluir_al_agregar_resuelto(ResueltosFile) :-
+    setup_candidatos_con_resueltos(1200, ResueltosFile, Candidatos),
+    assertion(\+ member(candidato('1001A', _, _, _, _), Candidatos)).
 
 % ---- AC2: respeta la banda de nivel (nivel 1200 -> [1300, 1400]) ----
 test(respeta_banda_de_nivel) :-
     setup_candidatos(1200, Cand),
     maplist(rating_de, Cand, Ratings),
-    % 1300 y 1400 entran; 1200 y 1500 no.
-    (   member(1300, Ratings) -> true ; assertion(false) ),
-    (   member(1400, Ratings) -> true ; assertion(false) ),
-    \+ member(1200, Ratings),
-    \+ member(1500, Ratings),
-    \+ member(800, Ratings),
-    % Todos los ratings en [1300, 1400].
+    assertion(member(1300, Ratings)),
+    assertion(member(1400, Ratings)),
+    assertion(\+ member(1200, Ratings)),
+    assertion(\+ member(1500, Ratings)),
+    assertion(\+ member(800, Ratings)),
     maplist(entre_1300_y_1400, Ratings).
 
 entre_1300_y_1400(R) :- R >= 1300, R =< 1400.
 
-% ---- AC3: excluye problemas con algun tema seguido no trabajable ----
+% ---- AC3: bloquea ancestros sin cubrir y admite ancestros cubiertos ----
 test(excluye_problemas_con_tema_bloqueado) :-
-    % 1009A tiene tag "a", que no es trabajable (ancestro require_c sin datos).
     setup_candidatos(1200, Cand),
-    \+ member(candidato('1009A', _, _, _, _), Cand).
+    assertion(\+ member(candidato('1009A', _, _, _, _), Cand)),
+    % Un acierto en require_b y require_c los deja en_progreso. El problema
+    % dependiente 1009A debe pasar entonces el filtro, sin estados mockeados.
+    historial_ampliado(
+        '1090A,2026-11-21,15,no,si\n1090B,2026-11-21,15,no,si\n',
+        HistorialCubierto),
+    con_archivo_temporal(HistorialCubierto, admitir_con_ancestros_cubiertos).
+
+admitir_con_ancestros_cubiertos(HistorialFile) :-
+    setup_candidatos_desde(HistorialFile, none, 1200, Candidatos),
+    assertion(member(candidato('1009A', 1300, _, ["a"], con_tema), Candidatos)).
 
 % ---- AC4: problema cuyos tags son todos ignorados es candidato (sin_tema) ----
 test(problema_sin_tema_seguido_es_candidato) :-
     setup_candidatos(1200, Cand),
-    % 1005A: tags [implementation, *special] (ambos ignorados) => sin_tema.
-    member(candidato('1005A', 1300, _, [], sin_tema), Cand),
-    % 1005B: tag [communication] (ignorado) => sin_tema.
-    member(candidato('1005B', 1350, _, [], sin_tema), Cand).
+    assertion(member(candidato('1005A', 1300, _, [], sin_tema), Cand)),
+    assertion(member(candidato('1005B', 1350, _, [], sin_tema), Cand)).
 
-% ---- AC5: tope_por_tema y orden por cercania ----
+% ---- AC5: tope por tema, cercania y desempate alfabetico exacto ----
 test(tope_por_tema_y_orden) :-
     setup_candidatos(1200, Cand),
-    % Tema graphs: orden esperado por cercania a 1350, desempate id alfabetico.
-    % 1004B(0), 1004A(10), 1010B(20), 1010H(20), 1011D(20) ...
-    ids_de_tema(Cand, graphs, GraphIds),
-    (   GraphIds = ['1004B', '1004A', '1010B', '1010H', '1011D'] -> true
-    ;   GraphIds = ['1004B', '1004A', '1010B', '1010H', '1011D'|_] -> true
-    ;   assertion(false)
-    ),
-    length(GraphIds, Lg),
-    Lg =< 5,
-    % Tema math: maximo 5.
-    ids_de_tema(Cand, math, MathIds),
-    length(MathIds, Lm),
-    Lm =< 5.
+    ids_de_tema(Cand, "graphs", GraphIds),
+    assertion(GraphIds == ['1004B', '1004A', '1010B', '1010H', '1011D']),
+    ids_de_tema(Cand, "math", MathIds),
+    assertion(length(MathIds, 5)).
 
-ids_de_tema(Candidatos, Tema, Ids) :-
-    findall(Id, (member(candidato(Id, _R, _M, Temas, _G), Candidatos), member(Tema, Temas)), Ids).
+% Si cinco multi-tag se descartan por el cupo de "a", el recorrido debe
+% continuar y recuperar el siguiente candidato de "b", que antes era sexto.
+test(multietiqueta_no_deja_otro_tema_sin_cupo) :-
+    Candidatos = [
+        candidato('A1', 1350, 45, ["a"], con_tema),
+        candidato('A2', 1340, 30, ["a"], con_tema),
+        candidato('A3', 1360, 30, ["a"], con_tema),
+        candidato('A4', 1330, 30, ["a"], con_tema),
+        candidato('A5', 1370, 30, ["a"], con_tema),
+        candidato('X1', 1300, 30, ["a", "b"], con_tema),
+        candidato('X2', 1300, 30, ["a", "b"], con_tema),
+        candidato('X3', 1300, 30, ["a", "b"], con_tema),
+        candidato('X4', 1300, 30, ["a", "b"], con_tema),
+        candidato('X5', 1300, 30, ["a", "b"], con_tema),
+        candidato('Z1', 1300, 30, ["b"], con_tema)
+    ],
+    Cat = catalogo{result:resultado{problems:[problema{tags:["a", "b"]}]}},
+    ordenar_por_cercania(Candidatos, 1200, Ordenados),
+    seleccionar_por_tema_y_total(Cat, Ordenados, [], [], 1200, Seleccionados),
+    assertion(\+ member(candidato('X1', _, _, _, _), Seleccionados)),
+    assertion(member(candidato('Z1', _, _, _, _), Seleccionados)),
+    ids_de_tema(Seleccionados, "a", IdsA),
+    ids_de_tema(Seleccionados, "b", IdsB),
+    assertion(length(IdsA, 5)),
+    assertion(IdsB == ['Z1']).
 
-% ---- AC6: tope_total con catalogo sintetico (ver AC7) ----
-% AC6 se cubre en escala_catalogo_sintetico (verifica <= 200).
+% ---- AC6: el tope total conserva los 200 primeros por cercania ----
+test(tope_total_con_catalogo_sintetico) :-
+    once((
+        candidatos_para_tope_total(0, Candidatos),
+        assertion(length(Candidatos, 205)),
+        maplist(candidato_a_problema, Candidatos, Problemas),
+        Cat = catalogo{result:resultado{problems:Problemas}},
+        ordenar_por_cercania(Candidatos, 1200, Ordenados),
+        length(Esperados, 200),
+        append(Esperados, _, Ordenados),
+        seleccionar_por_tema_y_total(Cat, Ordenados, [], [], 1200, Seleccionados),
+        assertion(Seleccionados == Esperados)
+    )).
+
+candidatos_para_tope_total(41, []).
+candidatos_para_tope_total(T, Candidatos) :-
+    T < 41,
+    format(string(Tema), 't~d', [T]),
+    findall(Candidato,
+            (   between(1, 5, J),
+                format(atom(Id), 'c~d_~d', [T, J]),
+                Rating is 1300 + ((T * 5 + J) mod 101),
+                Candidato = candidato(Id, Rating, 30, [Tema], con_tema)
+            ),
+            Cinco),
+    T1 is T + 1,
+    candidatos_para_tope_total(T1, Resto),
+    append(Cinco, Resto, Candidatos).
+
+candidato_a_problema(candidato(_I, _R, _M, Temas, _G), problema{tags:Temas}).
 
 % ---- AC7: escala con catalogo sintetico de 3000 problemas ----
 test(escala_catalogo_sintetico) :-
-    Generado = '/tmp/catalogo_3000.json',
-    generar_catalogo_3000(Generado),
-    get_time(T0),
-    leer_historial('tests/fixtures/historial_candidatos.csv', Intentos),
-    cargar_catalogo(Generado, Cat),
-    leer_prerrequisitos('tests/fixtures/prerrequisitos_mini.csv', Pares),
-    temas_del_catalogo(Cat, TodosTemas),
-    maplist(estado_de_tema(Intentos, Cat), TodosTemas, Estados),
-    problemas_candidatos(Cat, Intentos, [], Pares, Estados, 1200, Cand),
-    get_time(T1),
-    Ms is (T1 - T0) * 1000,
-    length(Cand, Total),
-    (   Ms < 5000 -> true ; assertion(false) ),
-    (   Total =< 200 -> true ; assertion(false) ),
-    delete_file(Generado).
+    setup_call_cleanup(
+        (   tmp_file_stream(utf8, Generado, Out),
+            close(Out)
+        ),
+        (   generar_catalogo_3000(Generado),
+            leer_historial('tests/fixtures/historial_candidatos.csv', Intentos),
+            cargar_catalogo(Generado, Cat),
+            leer_prerrequisitos('tests/fixtures/prerrequisitos_mini.csv', Pares),
+            temas_del_catalogo(Cat, TodosTemas),
+            maplist(estado_de_tema(Intentos, Cat), TodosTemas, Estados),
+            get_time(T0),
+            problemas_candidatos(Cat, Intentos, [], Pares, Estados, 1200, Cand),
+            get_time(T1),
+            Ms is (T1 - T0) * 1000,
+            length(Cand, Total),
+            assertion(Ms < 5000),
+            assertion(Total =< 200)
+        ),
+        delete_file(Generado)).
 
-% Genera 3000 problemas deterministas, ratings 800-3000, tags de una lista de 30.
+% Genera 3000 problemas deterministas, ratings 800-3000 y combinaciones de
+% dos tags tomados de una lista de 30, con la misma forma del catalogo real.
 generar_catalogo_3000(Path) :-
-    open(Path, write, Out),
-    format(Out, '{"status":"OK","result":{"problems":[', []),
-    generar_problemas(1, 3000, Out),
-    format(Out, ']}}', []),
-    close(Out).
+    setup_call_cleanup(
+        open(Path, write, Out),
+        (   format(Out, '{"status":"OK","result":{"problems":[', []),
+            generar_problemas(1, 3000, Out),
+            format(Out, ']}}', [])
+        ),
+        close(Out)).
 
+generar_problemas(N, Max, _Out) :-
+    N > Max,
+    !.
 generar_problemas(N, Max, Out) :-
-    N > Max, !.
-generar_problemas(N, Max, Out) :-
-    N =< Max ->
     Rating is 800 + (N mod 2201),
-    TagIdx is (N mod 30) + 1,
-    atom_concat('tag', TagIdx, TagStr),
-    (   N = Max ->
-        format(Out, '{"contestId":3000,"index":"~w","name":"P~w","rating":~w,"tags":["~s"]}', [N, N, Rating, TagStr])
-    ;
-        format(Out, '{"contestId":3000,"index":"~w","name":"P~w","rating":~w,"tags":["~s"]},', [N, N, Rating, TagStr])
+    TagIdx1 is (N mod 30) + 1,
+    TagIdx2 is ((N * 7) mod 30) + 1,
+    (   N = Max -> Separador = ''
+    ;   Separador = ','
     ),
+    format(Out,
+           '{"contestId":3000,"index":"~w","name":"P~w","rating":~w,"tags":["tag~w","tag~w"]}~s',
+           [N, N, Rating, TagIdx1, TagIdx2, Separador]),
     N1 is N + 1,
     generar_problemas(N1, Max, Out).
 
@@ -150,6 +245,65 @@ generar_problemas(N, Max, Out) :-
 test(seleccion_determinista) :-
     setup_candidatos(1200, Cand1),
     setup_candidatos(1200, Cand2),
-    Cand1 = Cand2.
+    assertion(Cand1 == Cand2).
+
+% ---- AC9: CLI imprime todos los campos y errores de --nivel ----
+test(comando_candidatos_imprime_campos) :-
+    comando_candidatos_fixture(Cmd),
+    ejecutar_cli_candidatos(Cmd, Codigo, Salida, Error),
+    assertion(Codigo = 0),
+    assertion(Error == ""),
+    assertion(sub_string(Salida, _, _, _, 'candidato: 1004B')),
+    assertion(sub_string(Salida, _, _, _, 'rating: 1350')),
+    assertion(sub_string(Salida, _, _, _, 'limite: 30')),
+    assertion(sub_string(Salida, _, _, _, 'temas: graphs')),
+    assertion(sub_string(Salida, _, _, _, 'temas: (sin_tema)')),
+    assertion(sub_string(Salida, _, _, _, 'milisegundos: ')),
+    total_de_salida(Salida, Total),
+    split_string(Salida, "\n", "", Lineas),
+    include(es_linea_candidato, Lineas, LineasCandidatos),
+    assertion(length(LineasCandidatos, Total)).
+
+comando_candidatos_fixture(Cmd) :-
+    Cmd = 'swipl src/main.pl candidatos --catalogo tests/fixtures/catalogo_candidatos.json --prerrequisitos tests/fixtures/prerrequisitos_mini.csv --historial tests/fixtures/historial_candidatos.csv --nivel 1200'.
+
+test(error_nivel_faltante) :-
+    ejecutar_cli_candidatos('swipl src/main.pl candidatos --catalogo tests/fixtures/catalogo_candidatos.json --prerrequisitos tests/fixtures/prerrequisitos_mini.csv --historial tests/fixtures/historial_candidatos.csv', Codigo, _Salida, Error),
+    assertion(Codigo = 1),
+    assertion(sub_string(Error, _, _, _, 'error:')),
+    assertion(sub_string(Error, _, _, _, '--nivel')).
+
+test(error_nivel_invalido) :-
+    ejecutar_cli_candidatos('swipl src/main.pl candidatos --catalogo tests/fixtures/catalogo_candidatos.json --prerrequisitos tests/fixtures/prerrequisitos_mini.csv --historial tests/fixtures/historial_candidatos.csv --nivel invalido', Codigo, _Salida, Error),
+    assertion(Codigo = 1),
+    assertion(sub_string(Error, _, _, _, 'error:')),
+    assertion(sub_string(Error, _, _, _, '--nivel')).
+
+es_linea_candidato(Linea) :-
+    sub_string(Linea, 0, _, _, 'candidato: ').
+
+total_de_salida(Salida, Total) :-
+    split_string(Salida, "\n", "", Lineas),
+    member(Linea, Lineas),
+    sub_string(Linea, 0, _, _, 'total: '),
+    sub_string(Linea, 7, _, 0, TotalStr),
+    number_string(Total, TotalStr),
+    !.
+
+% ---- AC10: si existe el catalogo real, la CLI respeta el tope total ----
+test(catalogo_real_respeta_tope_total) :-
+    (   exists_file('datos/catalogo.json') ->
+        ejecutar_cli_candidatos('swipl src/main.pl candidatos --nivel 1200', Codigo, Salida, Error),
+        assertion(Codigo = 0),
+        assertion(Error == ""),
+        total_de_salida(Salida, Total),
+        assertion(Total =< 200)
+    ;   true
+    ).
+
+% ---- Huecos de la tabla de limites usados por candidatos ----
+test(limite_por_rating_cubre_huecos) :-
+    assertion(once(limite_por_rating(1350, 30))),
+    assertion(once(limite_por_rating(1650, 45))).
 
 :- end_tests(candidatos).

@@ -3,7 +3,7 @@
 % Forma esperada del JSON: {"status":"OK","result":{"problems":[...]}}
 % Los JSON se leen como dicts (json_read_dict/2).
 % Por problema se usan: contestId, index, name, rating (opcional), tags.
-% El límite de tiempo por rating vive en src/limites.pl (limite_por_rating/2).
+% El límite de tiempo por rating se define al final de este archivo.
 
 :- use_module(library(json)).
 :- use_module(library(lists)).
@@ -90,3 +90,22 @@ list_min_max([H|T], MinAcc, MaxAcc, Min, Max) :-
 find_problema(Catalogo, Id, P) :-
     problemas_lista(Catalogo, Lista),
     once((member(P, Lista), problema_id(P, Id))).
+
+% Límite de tiempo por rating. Si el rating cae en un hueco entre filas,
+% usa el tramo inferior más cercano (mayor rating_min que no exceda Rating).
+limite_por_rating(Rating, Minutos) :-
+    once(
+        (   limite_tiempo(Min, Max, Minutos),
+            (   Max = inf -> Min =< Rating
+            ;   Min =< Rating, Rating =< Max
+            )
+        ;   findall(Min0-Minutos0,
+                    (   limite_tiempo(Min0, _Max0, Minutos0),
+                        Min0 =< Rating
+                    ),
+                    Tramos),
+            Tramos \== [],
+            keysort(Tramos, Ordenados),
+            last(Ordenados, _-Minutos)
+        )
+    ).

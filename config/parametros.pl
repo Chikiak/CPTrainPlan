@@ -25,3 +25,9 @@ temas_ignorados("implementation").
 temas_ignorados("*special").
 temas_ignorados("interactive").
 temas_ignorados("communication").
+
+% F0-04: banda de nivel y seleccion acotada de candidatos.
+banda_nivel_min(100).
+banda_nivel_max(200).
+tope_por_tema(5).
+tope_total_candidatos(200).

@@ -106,7 +106,8 @@ char_type_digit(C) :- char_type(C, digit).
 % Minutos: entero no negativo compuesto solo por dígitos (sin + ni - ni espacios).
 validar_minutos(Minutos, MinStr, _Archivo, _LineaNum) :-
     es_digitos(MinStr),
-    atom_number(MinStr, Minutos),
+    atom_string(MinAtom, MinStr),
+    atom_number(MinAtom, Minutos),
     integer(Minutos),
     Minutos >= 0,
     !.
