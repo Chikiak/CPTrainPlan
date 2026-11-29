@@ -1,8 +1,8 @@
 % Punto de entrada del proyecto CPTrainPlan.
 % Uso: swipl src/main.pl <subcomando> <opciones>
-% Subcomandos F0: catalogo (--catalogo, --problema, --parametros),
-% intentos (--catalogo, --historial, --parametros) y temas
-% (--catalogo, --prerrequisitos, --historial).
+% Subcomandos F0: catalogo, intentos, temas y candidatos.
+% candidatos requiere --nivel y admite catalogo, prerrequisitos, historial,
+% resueltos y parametros, con las rutas por defecto de la fase.
 % Las rutas de config/ y datos/ se resuelven desde la raíz del proyecto.
 % Todo error escribe en stderr una línea que empieza por 'error:' y termina con código 1.
 % Éxito termina con código 0, sin dejar el intérprete interactivo.
@@ -10,8 +10,7 @@
 :- use_module(library(lists)).
 :- use_module(library(json)).
 
-% Carga los módulos de F0-01 (catalogo, limites), F0-02 (historial, fallo)
-% y F0-03 (prerrequisitos, temas).
+% Carga los módulos de F0-01 a F0-04.
 :- initialization((
     project_root(Root),
     atom_concat(Root, "/", Pre),
@@ -21,12 +20,14 @@
     atom_concat(Pre, "src/fallo.pl", FalSrc),
     atom_concat(Pre, "src/prerrequisitos.pl", PreSrc),
     atom_concat(Pre, "src/temas.pl", TemSrc),
+    atom_concat(Pre, "src/candidatos.pl", CandSrc),
     consult(CatSrc),
     consult(LimSrc),
     consult(HisSrc),
     consult(FalSrc),
     consult(PreSrc),
-    consult(TemSrc)
+    consult(TemSrc),
+    consult(CandSrc)
 )).
 
 :- initialization(main, main).
@@ -50,6 +51,8 @@ dispatch([intentos|Opts]) :-
     cmd_intentos(Opts).
 dispatch([temas|Opts]) :-
     cmd_temas(Opts).
+dispatch([candidatos|Opts]) :-
+    cmd_candidatos(Opts).
 dispatch([Sub|_]) :-
     format(user_error, 'error: subcomando desconocido: ~s~n', [Sub]),
     halt(1).
@@ -72,15 +75,16 @@ resolve(Path, Full) :-
         atom_concat(Prefix, Path, Full)
     ).
 
-% Analiza opciones. Solo --catalogo, --problema y --parametros.
-% Cualquier opción desconocida o bandera sin valor emite 'error:' en user_error
-% y termina con halt(1) (no se ignora silenciosamente).
+% Analiza las opciones de los subcomandos de F0. Cualquier opción desconocida
+% o bandera sin valor emite 'error:' en user_error y termina con halt(1).
 parse_opts([], []).
 parse_opts(['--catalogo', V|R], [catalogo=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--problema', V|R], [problema=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--parametros', V|R], [parametros=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--historial', V|R], [historial=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--prerrequisitos', V|R], [prerrequisitos=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--resueltos', V|R], [resueltos=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--nivel', V|R], [nivel=V|KV]) :- parse_opts(R, KV).
 parse_opts([Flag|_], _) :-
     (   atom(Flag), sub_atom(Flag, 0, 1, _, '-') ->
         format(user_error, 'error: opción desconocida o bandera sin valor: ~s~n', [Flag]),
@@ -257,3 +261,67 @@ ancestro_estado_cubierto(Intentos, Cat, Ancestro) :-
     veredictos_por_tema(Ancestro, Intentos, Cat, AV),
     estado_tema(AV, AE),
     tema_cubierto(AE).
+
+% Subcomando `candidatos` (F0-04). --nivel es obligatorio; el resto de rutas
+% usa los valores por defecto de la fase. El tiempo empieza con los datos ya
+% cargados y termina al obtener la lista seleccionada.
+cmd_candidatos(Opts) :-
+    parse_opts(Opts, KV),
+    (   member(nivel=NivelAtom, KV) -> true
+    ;   format(user_error, 'error: se espera --nivel <entero>~n', []),
+        halt(1)
+    ),
+    (   atom_string(NivelAtom, NivelString),
+        number_string(Nivel, NivelString),
+        integer(Nivel),
+        Nivel >= 0 -> true
+    ;   format(user_error, 'error: --nivel debe ser un entero no negativo: ~s~n', [NivelAtom]),
+        halt(1)
+    ),
+    opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
+    opt_default(prerrequisitos, KV, 'datos/prerrequisitos.csv', PrePath0),
+    opt_default(historial, KV, 'datos/historial.csv', HistPath0),
+    opt_default(resueltos, KV, 'datos/resueltos.txt', ResPath0),
+    opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
+    resolve(CatPath0, CatPath),
+    resolve(PrePath0, PrePath),
+    resolve(HistPath0, HistPath),
+    resolve(ResPath0, ResPath),
+    resolve(ParamPath0, ParamPath),
+    (   exists_file(ParamPath) -> consult(ParamPath)
+    ;   format(user_error, 'error: no se encuentra el archivo de parámetros: ~s~n', [ParamPath]),
+        halt(1)
+    ),
+    cargar_catalogo(CatPath, Cat),
+    leer_prerrequisitos(PrePath, Pares),
+    ciclo_prerrequisitos(Pares, Ciclo),
+    (   Ciclo = [] -> true
+    ;   atomic_list_concat(Ciclo, ' -> ', CicloStr),
+        format(user_error, 'error: ciclo en prerrequisitos (~s): ~s~n', [PrePath, CicloStr]),
+        halt(1)
+    ),
+    leer_historial(HistPath, Intentos),
+    leer_resueltos_opcional(ResPath, Resueltos),
+    get_time(T0),
+    temas_del_catalogo(Cat, Temas),
+    maplist(estado_de_tema_candidatos(Intentos, Cat), Temas, Estados),
+    problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
+    get_time(T1),
+    Ms is round((T1 - T0) * 1000),
+    maplist(imprimir_candidato, Candidatos),
+    length(Candidatos, Total),
+    format('total: ~w~nmilisegundos: ~w~n', [Total, Ms]),
+    halt(0).
+
+estado_de_tema_candidatos(Intentos, Cat, Tema, estado(Tema, Estado)) :-
+    veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
+    estado_tema(Veredictos, Estado).
+
+imprimir_candidato(candidato(Id, Rating, Minutos, Temas, Grupo)) :-
+    temas_para_salida(Grupo, Temas, TemasTexto),
+    format('candidato: ~w | rating: ~w | limite: ~w | temas: ~s~n',
+           [Id, Rating, Minutos, TemasTexto]).
+
+temas_para_salida(sin_tema, [], '(sin_tema)').
+temas_para_salida(con_tema, Temas, Texto) :-
+    atomic_list_concat(Temas, ', ', Texto).

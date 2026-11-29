@@ -41,7 +41,9 @@
       {"contestId": 1007, "index": "D", "name": "No Rating", "tags": ["math"]},
       {"contestId": 1008, "index": "A", "name": "In Historial", "rating": 1300, "tags": ["math"]},
       {"contestId": 1008, "index": "B", "name": "Previamente Resuelto", "rating": 1400, "tags": ["dp"]},
-      {"contestId": 1009, "index": "A", "name": "Tema No Trabajable", "rating": 1300, "tags": ["a"]}
+      {"contestId": 1009, "index": "A", "name": "Tema No Trabajable", "rating": 1300, "tags": ["a"]},
+      {"contestId": 1090, "index": "A", "name": "Cubre Require B", "rating": 1200, "tags": ["require_b"]},
+      {"contestId": 1090, "index": "B", "name": "Cubre Require C", "rating": 1200, "tags": ["require_c"]}
     ]
   }
 }
