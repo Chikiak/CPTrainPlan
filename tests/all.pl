@@ -13,11 +13,14 @@
 :- consult('../src/candidatos.pl').
 :- consult('../src/disponibilidad.pl').
 :- consult('../src/plan.pl').
+:- consult('../src/salida.pl').
 
 :- consult('test_catalogo.pl').
 :- consult('test_fallo.pl').
 :- consult('test_temas.pl').
 :- consult('test_candidatos.pl').
 :- consult('tests/test_plan.pl').
+:- consult('tests/test_salida.pl').
+:- consult('tests/test_e2e.pl').
 
 :- initialization(plunit:run_tests, main).
