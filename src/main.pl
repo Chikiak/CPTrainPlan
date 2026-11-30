@@ -9,8 +9,9 @@
 
 :- use_module(library(lists)).
 :- use_module(library(json)).
+:- use_module(library(clpfd)).
 
-% Carga los módulos de F0-01 a F0-04.
+% Carga los módulos de F0-01 a F0-05.
 :- initialization((
     project_root(Root),
     atom_concat(Root, "/", Pre),
@@ -21,13 +22,17 @@
     atom_concat(Pre, "src/prerrequisitos.pl", PreSrc),
     atom_concat(Pre, "src/temas.pl", TemSrc),
     atom_concat(Pre, "src/candidatos.pl", CandSrc),
+    atom_concat(Pre, "src/disponibilidad.pl", DispSrc),
+    atom_concat(Pre, "src/plan.pl", PlanSrc),
     consult(CatSrc),
     consult(LimSrc),
     consult(HisSrc),
     consult(FalSrc),
     consult(PreSrc),
     consult(TemSrc),
-    consult(CandSrc)
+    consult(CandSrc),
+    consult(DispSrc),
+    consult(PlanSrc)
 )).
 
 :- initialization(main, main).
@@ -53,6 +58,8 @@ dispatch([temas|Opts]) :-
     cmd_temas(Opts).
 dispatch([candidatos|Opts]) :-
     cmd_candidatos(Opts).
+dispatch([plan|Opts]) :-
+    cmd_plan(Opts).
 dispatch([Sub|_]) :-
     format(user_error, 'error: subcomando desconocido: ~s~n', [Sub]),
     halt(1).
@@ -85,6 +92,10 @@ parse_opts(['--historial', V|R], [historial=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--prerrequisitos', V|R], [prerrequisitos=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--resueltos', V|R], [resueltos=V|KV]) :- parse_opts(R, KV).
 parse_opts(['--nivel', V|R], [nivel=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--disponibilidad', V|R], [disponibilidad=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--salida', V|R], [salida=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--hoy', V|R], [hoy=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--dias', V|R], [dias=V|KV]) :- parse_opts(R, KV).
 parse_opts([Flag|_], _) :-
     (   atom(Flag), sub_atom(Flag, 0, 1, _, '-') ->
         format(user_error, 'error: opción desconocida o bandera sin valor: ~s~n', [Flag]),
