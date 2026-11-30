@@ -46,10 +46,6 @@ leer_lineas_disp(In, Archivo, N, Acum, Salida) :-
         )
     ).
 
-es_comentario(Linea) :-
-    atom_string(Atom, Linea),
-    sub_atom(Atom, 0, 1, _, "#").
-
 es_cabecera_disp(Linea) :-
     split_string(Linea, ",", "", Partes),
     Partes = ["fecha", "minutos"].
@@ -67,7 +63,7 @@ linea_a_par_disp(Linea, Archivo, LineaNum, Fecha-Minutos) :-
         halt(1)
     ).
 
-validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
+validar_fecha_disp(FechaStr, _Archivo, _LineaNum) :-
     split_string(FechaStr, "-", "", [A, M, D]),
     atom_string(AAtom, A), atom_number(AAtom, Ano),
     atom_string(MAtom, M), atom_number(MAtom, Mes),
@@ -80,7 +76,7 @@ validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
     format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, FechaStr]),
     halt(1).
 
-validar_minutos_disp(Minutos, MinStr, Archivo, LineaNum) :-
+validar_minutos_disp(Minutos, MinStr, _Archivo, _LineaNum) :-
     atom_string(MinAtom, MinStr),
     atom_number(MinAtom, Minutos),
     integer(Minutos),
