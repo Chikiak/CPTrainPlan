@@ -16,3 +16,5 @@
 :- consult('test_fallo.pl').
 :- consult('test_temas.pl').
 :- consult('test_candidatos.pl').
+
+:- initialization(plunit:run_tests, main).
