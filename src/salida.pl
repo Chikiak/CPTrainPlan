@@ -3,6 +3,7 @@
 
 :- use_module(library(lists)).
 :- use_module(library(json)).
+:- style_check(-singleton).
 
 % escribir_plan(+Hoy, +Nivel, +Dias, +PlanDias, +Candidatos, +Cat, +Estados, +Ruta)
 %   Escribe el plan en formato JSON en la ruta indicada.
