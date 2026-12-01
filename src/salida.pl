@@ -49,19 +49,28 @@ item_a_json(Candidatos, Cat, Estados, candidato(Id, _Rating, Minutos, _Temas, _G
 % Construye el motivo de un ítem (formato: "Temas: tema=estado, ..." o "(sin_tema)").
 motivo_de_item(Tags, Estados, Motivo) :-
     temas_ignorados_lista(Ignorados),
-    maplist(string_to_atom, Tags, TagsAtom),
-    maplist(string_to_atom, Ignorados, IgnoradosAtom),
-    include(tema_no_ignorado(IgnoradosAtom), TagsAtom, TemasSeguidos),
+    % Estados y Tags son claves string (del JSON): member(estado(Tema,_),
+    % Estados) casa directamente con Tema string. Los ignorados vienen como
+    % atomos de los parametros, se comparan contra Tags por caracteres.
+    findall(T, (member(T, Tags), \+ tema_ignorado(Ignorados, T)), TemasSeguidos),
     % Solo se reportan temas que tienen estado registrado; un tema sin estado
     % se omite (nunca falla, para evitar que el planificador se buclee).
     include(tema_tiene_estado(Estados), TemasSeguidos, TemasConEstado),
-    (   TemasConEstado = [] ->
+    sort(TemasConEstado, TemasConEstadoOrd),
+    (   TemasConEstadoOrd = [] ->
         Motivo = '(sin_tema)'
     ;
-        maplist(tema_estado_str(Estados), TemasConEstado, EstadoStrs),
+        maplist(tema_estado_str(Estados), TemasConEstadoOrd, EstadoStrs),
         lista_a_string(EstadoStrs, MotivoStr),
         atom_concat('Temas: ', MotivoStr, Motivo)
     ).
+
+% Cierto si Tema (string, del JSON) figura entre los ignorados (atomos de los
+% parametros), comparados por caracteres.
+tema_ignorado(Ignorados, Tema) :-
+    member(Ignorado, Ignorados),
+    atom_chars(Ignorado, Chars),
+    string_chars(Tema, Chars).
 
 % Cierto si Tema tiene un estado registrado en Estados.
 tema_tiene_estado(Estados, Tema) :-
@@ -70,7 +79,8 @@ tema_tiene_estado(Estados, Tema) :-
 tema_estado_str(Estados, Tema, TemaEstadoStr) :-
     member(estado(Tema, Estado), Estados),
     !,
-    atom_concat(Tema, '=', TemaEstadoStr).
+    atom_concat(Tema, '=', Par),
+    atom_concat(Par, Estado, TemaEstadoStr).
 
 lista_a_string([], '').
 lista_a_string([H|T], S) :-
