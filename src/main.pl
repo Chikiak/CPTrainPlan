@@ -460,9 +460,10 @@ motivo_de_item(Cat, Estados, Id, Motivo) :-
     find_problema(Cat, Id, P),
     problema_tags(P, Tags),
     temas_ignorados_lista(Ignorados),
-    maplist(string_to_atom, Tags, TagsAtom),
-    maplist(string_to_atom, Ignorados, IgnoradosAtom),
-    include(tema_no_ignorado(IgnoradosAtom), TagsAtom, Temas),
+    % Estados y Tags son claves string (del JSON): member(estado(Tema,_),
+    % Estados) casa directamente con Tema string. Los ignorados vienen como
+    % atomos de los parametros, se comparan contra Tags por caracteres.
+    findall(T, (member(T, Tags), \+ tema_ignorado(Ignorados, T)), Temas),
     sort(Temas, TemasOrd),
     maplist(estado_de_tema(Estados), TemasOrd, EstadosTema),
     pares_tema_estado(EstadosTema, Pares),

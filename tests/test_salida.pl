@@ -140,4 +140,32 @@ test(salida_identica_en_dos_ejecuciones) :-
     plan_a_json('2026-11-23', 1200, PlanDias2, _, Cat2, Estados2, Dict2),
     Dict1 = Dict2.
 
+% Texto igual aceptando string o atomo (el borde puede devolver cualquiera).
+texto_es(M, E) :- atom_chars(M, Ca), atom_chars(E, Cb), Ca = Cb.
+
+% ---- AC4 reforzado (B3): motivo con estado real, nunca vacio ni (sin_tema) injustificado ----
+test(motivo_json_estado_correcto) :-
+    Estados = [estado("math",sin_datos), estado("graphs",debil), estado("strings",en_progreso)],
+    motivo_de_item(["math"], Estados, M1),
+    texto_es(M1, "Temas: math=sin_datos"),
+    motivo_de_item(["graphs"], Estados, M2),
+    texto_es(M2, "Temas: graphs=debil"),
+    motivo_de_item(["strings"], Estados, M3),
+    texto_es(M3, "Temas: strings=en_progreso").
+
+test(motivo_json_varios_temas_ordenados) :-
+    Estados = [estado("math",sin_datos), estado("graphs",debil)],
+    motivo_de_item(["math","graphs"], Estados, M),
+    texto_es(M, "Temas: graphs=debil, math=sin_datos").
+
+test(motivo_json_sin_tema_tema_ignorado) :-
+    Estados = [estado("math",sin_datos)],
+    motivo_de_item(["implementation"], Estados, M),
+    texto_es(M, "(sin_tema)").
+
+test(motivo_json_sin_tema_sin_estado_registrado) :-
+    Estados = [estado("math",sin_datos)],
+    motivo_de_item(["xyz"], Estados, M),
+    texto_es(M, "(sin_tema)").
+
 :- end_tests(salida).
