@@ -46,6 +46,57 @@ test(error_salida_en_carpeta_inexistente) :-
     shell('swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida /tmp/carpeta_que_no_existe/plan.json', Code),
     Code =:= 1.
 
+% Helper: ejecuta el CLI y devuelve (Codigo, Stderr) capturando stderr en un archivo.
+cli_stderr(Args, Code, Stderr) :-
+    file_tmp_name(Tmp),
+    atom_concat('swipl src/main.pl ', Args, Prefijo),
+    atom_concat(Prefijo, ' 2>', ComandoConRedir),
+    atom_concat(ComandoConRedir, ' ', Comando),
+    atom_concat(Comando, Tmp, ComandoFinal),
+    shell(ComandoFinal, Code),
+    (   exists_file(Tmp) ->
+        open(Tmp, read, In),
+        read_string(In, _, Stderr),
+        close(In),
+        delete_file(Tmp)
+    ;   Stderr = ''
+    ).
+
+% Helper: nombre de archivo temporal único en /tmp.
+file_tmp_name('/tmp/b1_parse_stderr.txt').
+
+% ---- B1: una opción válida nunca es culpada por un error posterior ----
+test(b1_nivel_invalido_no_culpa_a_hoy) :-
+    % --nivel abc es el error real (no entero); --hoy es válido y nunca debe ser acusado.
+    cli_stderr('plan --nivel abc --hoy 2026-11-23', Code, Stderr),
+    Code =:= 1,
+    (   sub_string(Stderr, _, _, _, 'nivel') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'error: opción desconocida o bandera sin valor: --hoy') ->
+        assertion(false)
+    ;   true
+    ).
+
+% ---- B1: un catálogo mal formado (sin result.problems) no acusa a --catalogo ----
+test(b1_catalogo_malformado_no_culpa_a_catalogo) :-
+    Generado = '/tmp/b1_catalogo_sin_problems.json',
+    open(Generado, write, Out),
+    format(Out, '{"status":"OK","result":{}}', []),
+    close(Out),
+    atom_concat('catalogo --catalogo ', Generado, Args),
+    cli_stderr(Args, Code, Stderr),
+    Code =:= 1,
+    (   sub_string(Stderr, _, _, _, 'error: opción desconocida o bandera sin valor: --catalogo') ->
+        assertion(false)
+    ;   true
+    ),
+    % El diagnóstico real (catálogo/problemas) se conserva en el mensaje de error.
+    (   (sub_string(Stderr, _, _, _, 'problems'); sub_string(Stderr, _, _, _, 'problema')) -> true
+    ;   assertion(false)
+    ),
+    delete_file(Generado).
+
 % Leer los días de un archivo JSON de plan.
 leer_plan_dias(Path, Dias) :-
     exists_file(Path),
