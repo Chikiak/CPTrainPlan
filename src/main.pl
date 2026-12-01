@@ -345,7 +345,8 @@ estado_de_tema_candidatos(Intentos, Cat, Tema, estado(Tema, Estado)) :-
 cmd_plan(Opts) :-
     parse_opts(Opts, KV),
     (   member(nivel=NivelStr, KV) ->
-        (   atom_number(NivelStr, Nivel) -> true
+        (   atom_number(NivelStr, Nivel),
+            integer(Nivel) -> true
         ;   format(user_error, 'error: --nivel debe ser un entero: ~s~n', [NivelStr]),
             halt(1)
         )
@@ -354,7 +355,7 @@ cmd_plan(Opts) :-
         halt(1)
     ),
     (   member(hoy=Hoy, KV) ->
-        true
+        validar_fecha_iso(Hoy)
     ;
         format(user_error, 'error: --hoy es obligatorio en el subcomando plan~n'),
         halt(1)
@@ -382,7 +383,12 @@ cmd_plan(Opts) :-
     (   DiasStr0 = none ->
         dias_por_defecto(Dias)
     ;
-        atom_number(DiasStr0, Dias)
+        (   atom_number(DiasStr0, Dias),
+            integer(Dias),
+            Dias > 0 -> true
+        ;   format(user_error, 'error: --dias debe ser un entero positivo: ~s~n', [DiasStr0]),
+            halt(1)
+        )
     ),
     cargar_catalogo(CatPath, Cat),
     leer_prerrequisitos(PrePath, Pares),
@@ -410,6 +416,18 @@ cmd_plan(Opts) :-
         escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados, SalidaStr0)
     ),
     halt(0).
+
+% Valida que Fecha tenga formato ISO YYYY-MM-DD (solo forma; sin validar
+% calendario: fechas imposibles como 2026-02-31 se dejan a B6).
+validar_fecha_iso(Fecha) :-
+    (   split_string(Fecha, "-", "", [A0, M0, D0]),
+        atom_number(A0, _), atom_length(A0, 4),
+        atom_number(M0, _), atom_length(M0, 2),
+        atom_number(D0, _), atom_length(D0, 2) -> true
+    ;
+        format(user_error, 'error: --hoy debe tener formato ISO YYYY-MM-DD: ~s~n', [Fecha]),
+        halt(1)
+    ).
 
 obtener_disponibles([], _, []).
 obtener_disponibles([Fecha|Fechas], Disponibilidad, [Minutos|Rest]) :-
