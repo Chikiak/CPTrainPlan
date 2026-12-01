@@ -19,7 +19,7 @@ leer_historial(Archivo, Intentos) :-
     (   exists_file(Archivo) ->
         setup_call_cleanup(
             open(Archivo, read, In, [encoding(utf8)]),
-            (   leer_lineas(In, Archivo, 0, [], Linas),
+            (   leer_lineas(In, Archivo, 0, [], false, Linas),
                 reverse(Linas, EnOrden),            % orden de archivo
                 keysort(EnOrden, Ordenados),        % estable: a igual fecha conserva el archivo
                 maplist(snd, Ordenados, Intentos)
@@ -32,22 +32,35 @@ leer_historial(Archivo, Intentos) :-
 
 % Lee una línea, valida que sea la cabecera esperada y sigue con las siguientes.
 % Cada línea se lee una sola vez (la comprobación de fin de fichero no consume).
-leer_lineas(In, Archivo, N, Acum, Salida) :-
+% Cabecera aceptada en la primera línea significativa (tras comentarios y
+% líneas en blanco iniciales). HeaderSeen marca si ya se vio la cabecera.
+leer_lineas(In, Archivo, N, Acum, HeaderSeen, Salida) :-
     read_line_to_string(In, Linea),
-    (   Linea = end_of_file -> Salida = Acum
+    (   Linea = end_of_file ->
+        (   HeaderSeen = false ->
+            format(user_error, 'error: cabecera de historial faltante en ~s~n', [Archivo]),
+            halt(1)
+        ;   Salida = Acum
+        )
     ;   N1 is N + 1,
-        (   N1 =:= 1 ->
-            (   es_cabecera(Linea) ->
-                leer_lineas(In, Archivo, N1, Acum, Salida)
+        (   HeaderSeen = false ->
+            (   linea_blanca(Linea) ->
+                leer_lineas(In, Archivo, N1, Acum, false, Salida)
+            ;   es_comentario(Linea) ->
+                leer_lineas(In, Archivo, N1, Acum, false, Salida)
+            ;   es_cabecera(Linea) ->
+                leer_lineas(In, Archivo, N1, Acum, true, Salida)
             ;
                 format(user_error, 'error: cabecera de historial invalida en ~s: ~s~n', [Archivo, Linea]),
                 halt(1)
             )
-        ;   linea_blanca(Linea) ->
-            leer_lineas(In, Archivo, N1, Acum, Salida)
-        ;   leer_intento_linea(Linea, Archivo, N1, Intento),
-            intento_fecha(Intento, Fecha),
-            leer_lineas(In, Archivo, N1, [Fecha-Intento|Acum], Salida)
+        ;   HeaderSeen = true ->
+            (   linea_blanca(Linea) ->
+                leer_lineas(In, Archivo, N1, Acum, true, Salida)
+            ;   leer_intento_linea(Linea, Archivo, N1, Intento),
+                intento_fecha(Intento, Fecha),
+                leer_lineas(In, Archivo, N1, [Fecha-Intento|Acum], true, Salida)
+            )
         )
     ).
 
