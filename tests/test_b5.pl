@@ -109,4 +109,33 @@ test(hist_sin_cabecera_se_rechaza) :-
     leer_archivo(Ef, Err),
     ( sub_string(Err, _, _, _, 'cabecera de historial invalida') -> true ; assertion(false) ).
 
+% ---- F4: EOF sin cabecera / fichero vacío ----
+test(disp_fichero_vacio_sin_cabecera_se_rechaza) :-
+    tmp_file_stream(utf8, F, Out), close(Out),
+    registrar_tmp(F),
+    tmp_file_stream(utf8, Ef, OE), close(OE),
+    registrar_tmp(Ef),
+    plan_base(Base),
+    atomic_list_concat([Base, ' --disponibilidad ', F, ' 2>', Ef], Completo),
+    shell(Completo, Código),
+    assertion(Código = 1),
+    leer_archivo(Ef, Err),
+    ( sub_string(Err, _, _, _, 'cabecera de disponibilidad faltante') -> true ; assertion(false) ),
+    delete_file(Ef).
+
+test(hist_fichero_vacio_sin_cabecera_se_rechaza) :-
+    tmp_file_stream(utf8, F, Out), close(Out),
+    registrar_tmp(F),
+    tmp_file_stream(utf8, Ef, OE), close(OE),
+    registrar_tmp(Ef),
+    atomic_list_concat([
+        'swipl -q src/main.pl intentos --catalogo tests/fixtures/catalogo_mini.json --historial ',
+        F, ' 2>', Ef
+    ], Completo),
+    shell(Completo, Código),
+    assertion(Código = 1),
+    leer_archivo(Ef, Err),
+    ( sub_string(Err, _, _, _, 'cabecera de historial faltante') -> true ; assertion(false) ),
+    delete_file(Ef).
+
 :- end_tests(b5).

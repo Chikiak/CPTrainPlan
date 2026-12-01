@@ -84,14 +84,24 @@ validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
     format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, FechaStr]),
     halt(1).
 
+% Minutos: entero no negativo compuesto solo por digitos (sin + ni - ni
+% espacios). Contrato igual que validar_minutos de src/historial.pl.
 validar_minutos_disp(Minutos, MinStr, _Archivo, _LineaNum) :-
+    minutos_solo_digitos(MinStr),
     atom_string(MinAtom, MinStr),
     atom_number(MinAtom, Minutos),
     integer(Minutos),
+    Minutos >= 0,
     !.
 validar_minutos_disp(_Minutos, MinStr, Archivo, LineaNum) :-
     format(user_error, 'error: minutos no numericos en ~s: línea ~w: ~s~n', [Archivo, LineaNum, MinStr]),
     halt(1).
+
+minutos_solo_digitos(MinStr) :-
+    string_chars(MinStr, Chars),
+    maplist(es_digito_de_disp, Chars).
+
+es_digito_de_disp(C) :- char_type(C, digit).
 
 % La fecha del día d es Hoy más d-1 días. Devuelve lista de fechas ISO.
 % Implementación manual y determinista (sin zona horaria, para reproducibilidad).
