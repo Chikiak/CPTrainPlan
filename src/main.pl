@@ -53,14 +53,19 @@ dispatch([]) :-
     format(user_error, 'error: se espera un subcomando: catalogo~n'),
     halt(1).
 dispatch([catalogo|Opts]) :-
+    !,
     cmd_catalogo(Opts).
 dispatch([intentos|Opts]) :-
+    !,
     cmd_intentos(Opts).
 dispatch([temas|Opts]) :-
+    !,
     cmd_temas(Opts).
 dispatch([candidatos|Opts]) :-
+    !,
     cmd_candidatos(Opts).
 dispatch([plan|Opts]) :-
+    !,
     cmd_plan(Opts).
 dispatch([Sub|_]) :-
     format(user_error, 'error: subcomando desconocido: ~s~n', [Sub]),
@@ -87,17 +92,17 @@ resolve(Path, Full) :-
 % Analiza las opciones de los subcomandos de F0. Cualquier opción desconocida
 % o bandera sin valor emite 'error:' en user_error y termina con halt(1).
 parse_opts([], []).
-parse_opts(['--catalogo', V|R], [catalogo=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--problema', V|R], [problema=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--parametros', V|R], [parametros=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--historial', V|R], [historial=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--prerrequisitos', V|R], [prerrequisitos=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--resueltos', V|R], [resueltos=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--nivel', V|R], [nivel=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--disponibilidad', V|R], [disponibilidad=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--salida', V|R], [salida=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--hoy', V|R], [hoy=V|KV]) :- parse_opts(R, KV).
-parse_opts(['--dias', V|R], [dias=V|KV]) :- parse_opts(R, KV).
+parse_opts(['--catalogo', V|R], [catalogo=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--problema', V|R], [problema=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--parametros', V|R], [parametros=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--historial', V|R], [historial=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--prerrequisitos', V|R], [prerrequisitos=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--resueltos', V|R], [resueltos=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--nivel', V|R], [nivel=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--disponibilidad', V|R], [disponibilidad=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--salida', V|R], [salida=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--hoy', V|R], [hoy=V|KV]) :- !, parse_opts(R, KV).
+parse_opts(['--dias', V|R], [dias=V|KV]) :- !, parse_opts(R, KV).
 parse_opts([Flag|_], _) :-
     (   atom(Flag), sub_atom(Flag, 0, 1, _, '-') ->
         format(user_error, 'error: opción desconocida o bandera sin valor: ~s~n', [Flag]),
@@ -129,6 +134,10 @@ cmd_catalogo(Opts) :-
     ),
     % Carga el catálogo.
     cargar_catalogo(CatPath, Cat),
+    (   problemas_lista(Cat, _) -> true
+    ;   format(user_error, 'error: el catalogo no contiene result.problems: ~s~n', [CatPath]),
+        halt(1)
+    ),
     (   Problema \== none ->
         % 1) Búsqueda del problema (separada de rating/límite).
         (   find_problema(Cat, Problema, P) ->
@@ -336,7 +345,10 @@ estado_de_tema_candidatos(Intentos, Cat, Tema, estado(Tema, Estado)) :-
 cmd_plan(Opts) :-
     parse_opts(Opts, KV),
     (   member(nivel=NivelStr, KV) ->
-        atom_number(NivelStr, Nivel)
+        (   atom_number(NivelStr, Nivel) -> true
+        ;   format(user_error, 'error: --nivel debe ser un entero: ~s~n', [NivelStr]),
+            halt(1)
+        )
     ;
         format(user_error, 'error: --nivel es obligatorio en el subcomando plan~n'),
         halt(1)
