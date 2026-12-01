@@ -78,6 +78,80 @@ test(b1_nivel_invalido_no_culpa_a_hoy) :-
     ;   true
     ).
 
+% ---- B2: --nivel debe ser entero (12.5 rechazado, abc diagnóstico claro) ----
+test(b2_nivel_flotante_rechazado) :-
+    cli_stderr('plan --nivel 12.5 --hoy 2026-11-23 --dias 2', Code, Stderr),
+    Code =:= 1,
+    (   sub_string(Stderr, _, _, _, 'error:') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'nivel') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'entero') -> true
+    ;   assertion(false)
+    ).
+
+test(b2_nivel_no_entero_diagnostico_claro) :-
+    cli_stderr('plan --nivel abc --hoy 2026-11-23 --dias 2', Code, Stderr),
+    Code =:= 1,
+    (   sub_string(Stderr, _, _, _, 'error:') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'nivel') -> true
+    ;   assertion(false)
+    ),
+    % Nunca se acusa a --hoy siendo válido (B1).
+    (   sub_string(Stderr, _, _, _, 'error: opción desconocida o bandera sin valor: --hoy') ->
+        assertion(false)
+    ;   true
+    ),
+    (   sub_string(Stderr, _, _, _, 'error: --hoy es obligatorio') ->
+        assertion(false)
+    ;   true
+    ).
+
+% ---- B2: --dias entero positivo (negativo y no entero rechazados) ----
+test(b2_dias_negativo_rechazado) :-
+    cli_stderr('plan --nivel 1200 --hoy 2026-11-23 --dias -3', Code, Stderr),
+    Code =:= 1,
+    (   sub_string(Stderr, _, _, _, 'error:') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'dias') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'domain_error') -> assertion(false)
+    ;   true
+    ).
+
+test(b2_dias_no_entero_rechazado) :-
+    cli_stderr('plan --nivel 1200 --hoy 2026-11-23 --dias abc', Code, Stderr),
+    Code =:= 1,
+    (   sub_string(Stderr, _, _, _, 'error:') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'dias') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'domain_error') -> assertion(false)
+    ;   true
+    ).
+
+% ---- B2: --hoy con formato ISO YYYY-MM-DD ----
+test(b2_hoy_formato_iso_rechazado) :-
+    cli_stderr('plan --nivel 1200 --hoy abc --dias 2', Code, Stderr),
+    Code =:= 1,
+    (   sub_string(Stderr, _, _, _, 'error:') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'hoy') -> true
+    ;   assertion(false)
+    ),
+    (   sub_string(Stderr, _, _, _, 'YYYY-MM-DD') -> true
+    ;   assertion(false)
+    ).
+
 % ---- B1: un catálogo mal formado (sin result.problems) no acusa a --catalogo ----
 test(b1_catalogo_malformado_no_culpa_a_catalogo) :-
     Generado = '/tmp/b1_catalogo_sin_problems.json',
