@@ -62,6 +62,22 @@ cli_stderr(Args, Code, Stderr) :-
     ;   Stderr = ''
     ).
 
+% Helper: ejecuta el CLI y devuelve (Codigo, Stdout) capturando stdout en un archivo.
+cli_stdout(Args, Code, Stdout) :-
+    file_tmp_name(Tmp),
+    atom_concat('swipl src/main.pl ', Args, Prefijo),
+    atom_concat(Prefijo, ' 1>', ComandoConRedir),
+    atom_concat(ComandoConRedir, ' ', Comando),
+    atom_concat(Comando, Tmp, ComandoFinal),
+    shell(ComandoFinal, Code),
+    (   exists_file(Tmp) ->
+        open(Tmp, read, In),
+        read_string(In, _, Stdout),
+        close(In),
+        delete_file(Tmp)
+    ;   Stdout = ''
+    ).
+
 % Helper: nombre de archivo temporal único en /tmp.
 file_tmp_name('/tmp/b1_parse_stderr.txt').
 
@@ -170,6 +186,24 @@ test(b1_catalogo_malformado_no_culpa_a_catalogo) :-
     ;   assertion(false)
     ),
     delete_file(Generado).
+
+% ---- B3: ruta texto del plan (sin --salida) exige motivo con estado real ----
+% El síntoma de B3 vivía en esta ruta: 'Temas: geometry=' (estado vacio) o
+% 'Temas: ' (sin tema). Exigir un tema con estado real es discriminante:
+% pre-fix daba 'Temas: math=' (sin estado) y nunca 'Temas: math=sin_datos'.
+test(plan_ruta_texto_motivo_con_estado_real) :-
+    Args = 'plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14',
+    cli_stdout(Args, Code, Out),
+    assertion(Code =:= 0),
+    % Hay al menos una linea de temas
+    (   sub_string(Out, _, _, _, 'Temas: ') -> true
+    ;   assertion(false)
+    ),
+    % Al menos un tema con estado real (no vacio tras el '=')
+    (   sub_string(Out, _, _, _, 'Temas: math=sin_datos') -> true
+    ;   sub_string(Out, _, _, _, 'Temas: strings=en_progreso') -> true
+    ;   assertion(false)
+    ).
 
 % Leer los días de un archivo JSON de plan.
 leer_plan_dias(Path, Dias) :-
