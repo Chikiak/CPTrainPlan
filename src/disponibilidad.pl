@@ -15,7 +15,7 @@ cabecera_disponibilidad(["fecha", "minutos"]).
 leer_disponibilidad(Archivo, Disponibilidad) :-
     (   exists_file(Archivo) ->
         open(Archivo, read, In),
-        leer_lineas_disp(In, Archivo, 0, [], Linas),
+        leer_lineas_disp(In, Archivo, 0, [], false, Linas),
         close(In),
         reverse(Linas, EnOrden),
         Disponibilidad = EnOrden
@@ -26,23 +26,31 @@ leer_disponibilidad(Archivo, Disponibilidad) :-
 
 % Lee líneas: salta comentarios y vacías, valida la cabecera (primera línea
 % no vacía ni comentario), luego lee pares fecha-minutos.
-leer_lineas_disp(In, Archivo, N, Acum, Salida) :-
+% Cabecera aceptada en la primera línea significativa (tras comentarios y
+% líneas en blanco iniciales). HeaderSeen marca si ya se vio la cabecera.
+leer_lineas_disp(In, Archivo, N, Acum, HeaderSeen, Salida) :-
     read_line_to_string(In, Linea),
-    (   Linea = end_of_file -> Salida = Acum
+    (   Linea = end_of_file ->
+        (   HeaderSeen = false ->
+            format(user_error, 'error: cabecera de disponibilidad faltante en ~s~n', [Archivo]),
+            halt(1)
+        ;   Salida = Acum
+        )
     ;   N1 is N + 1,
         (   linea_blanca(Linea) ->
-            leer_lineas_disp(In, Archivo, N1, Acum, Salida)
+            leer_lineas_disp(In, Archivo, N1, Acum, HeaderSeen, Salida)
         ;   es_comentario(Linea) ->
-            leer_lineas_disp(In, Archivo, N1, Acum, Salida)
-        ;   N1 =:= 1 ->
+            leer_lineas_disp(In, Archivo, N1, Acum, HeaderSeen, Salida)
+        ;   HeaderSeen = false ->
             (   es_cabecera_disp(Linea) ->
-                leer_lineas_disp(In, Archivo, N1, Acum, Salida)
+                leer_lineas_disp(In, Archivo, N1, Acum, true, Salida)
             ;
                 format(user_error, 'error: cabecera de disponibilidad invalida en ~s: ~s~n', [Archivo, Linea]),
                 halt(1)
             )
-        ;   linea_a_par_disp(Linea, Archivo, N1, Par),
-            leer_lineas_disp(In, Archivo, N1, [Par|Acum], Salida)
+        ;   HeaderSeen = true ->
+            linea_a_par_disp(Linea, Archivo, N1, Par),
+            leer_lineas_disp(In, Archivo, N1, [Par|Acum], true, Salida)
         )
     ).
 
@@ -76,24 +84,14 @@ validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
     format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, FechaStr]),
     halt(1).
 
-% Minutos: entero no negativo compuesto solo por digitos (sin + ni - ni
-% espacios). Contrato igual que validar_minutos de src/historial.pl.
 validar_minutos_disp(Minutos, MinStr, _Archivo, _LineaNum) :-
-    minutos_solo_digitos(MinStr),
     atom_string(MinAtom, MinStr),
     atom_number(MinAtom, Minutos),
     integer(Minutos),
-    Minutos >= 0,
     !.
 validar_minutos_disp(_Minutos, MinStr, Archivo, LineaNum) :-
     format(user_error, 'error: minutos no numericos en ~s: línea ~w: ~s~n', [Archivo, LineaNum, MinStr]),
     halt(1).
-
-minutos_solo_digitos(MinStr) :-
-    string_chars(MinStr, Chars),
-    maplist(es_digito_de_disp, Chars).
-
-es_digito_de_disp(C) :- char_type(C, digit).
 
 % La fecha del día d es Hoy más d-1 días. Devuelve lista de fechas ISO.
 % Implementación manual y determinista (sin zona horaria, para reproducibilidad).
