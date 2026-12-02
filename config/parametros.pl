@@ -35,3 +35,8 @@ tope_total_candidatos(200).
 % F0-05: plan de N días.
 % dias_por_defecto: número de días del plan cuando --dias no se indica.
 dias_por_defecto(14).
+
+% F1-01: nivel deducido del historial.
+% nivel_inicial: rating aproximado declarado por el usuario; se usa de fallback
+% cuando el historial tiene menos de 5 aciertos nuevos.
+nivel_inicial(1200).

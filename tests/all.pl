@@ -24,5 +24,6 @@
 :- consult('tests/test_plan.pl').
 :- consult('tests/test_salida.pl').
 :- consult('tests/test_e2e.pl').
+:- consult('tests/test_nivel.pl').
 
 :- initialization(plunit:run_tests, main).

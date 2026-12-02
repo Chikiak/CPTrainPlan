@@ -25,6 +25,7 @@
     atom_concat(Pre, "src/disponibilidad.pl", DispSrc),
     atom_concat(Pre, "src/plan.pl", PlanSrc),
     atom_concat(Pre, "src/salida.pl", SalSrc),
+    atom_concat(Pre, "src/nivel.pl", NivSrc),
     consult(CatSrc),
     consult(LimSrc),
     consult(HisSrc),
@@ -34,7 +35,8 @@
     consult(CandSrc),
     consult(DispSrc),
     consult(PlanSrc),
-    consult(SalSrc)
+    consult(SalSrc),
+    consult(NivSrc)
 )).
 
 :- initialization(main, main).
@@ -340,19 +342,19 @@ estado_de_tema_candidatos(Intentos, Cat, Tema, estado(Tema, Estado)) :-
     estado_tema(Veredictos, Estado).
 % Subcomando `plan`: genera un plan de N días válido con restricciones CLP(FD).
 % Opciones: --catalogo, --prerrequisitos, --historial, --resueltos,
-%           --disponibilidad, --parametros, --nivel (obligatorio),
+%           --disponibilidad, --parametros, --nivel (opcional; se deduce si se omite),
 %           --hoy (obligatorio), --dias (opcional, usa dias_por_defecto).
 cmd_plan(Opts) :-
     parse_opts(Opts, KV),
-    (   member(nivel=NivelStr, KV) ->
-        (   atom_number(NivelStr, Nivel),
+    opt_default(nivel, KV, none, NivelStr0),
+    (   NivelStr0 = none ->
+        true
+    ;
+        (   atom_number(NivelStr0, Nivel),
             integer(Nivel) -> true
-        ;   format(user_error, 'error: --nivel debe ser un entero: ~s~n', [NivelStr]),
+        ;   format(user_error, 'error: --nivel debe ser un entero: ~s~n', [NivelStr0]),
             halt(1)
         )
-    ;
-        format(user_error, 'error: --nivel es obligatorio en el subcomando plan~n'),
-        halt(1)
     ),
     (   member(hoy=Hoy, KV) ->
         validar_fecha_iso(Hoy)
@@ -400,6 +402,13 @@ cmd_plan(Opts) :-
     ),
     leer_historial(HisPath, Intentos),
     leer_resueltos_opcional(ResPath, Resueltos),
+    % Nivel: --nivel se respeta (override compatible con F0); si no se pasa,
+    % se deduce del historial (mediana de aciertos nuevos o nivel_inicial).
+    (   NivelStr0 = none ->
+        nivel_del_historial(Intentos, Cat, Nivel)
+    ;
+        atom_number(NivelStr0, Nivel)
+    ),
     leer_disponibilidad(DispPath, DisponibilidadLista),
     fechas_de_plan(Hoy, Dias, Fechas),
     maplist(verificar_fecha_disponible(DisponibilidadLista), Fechas),
