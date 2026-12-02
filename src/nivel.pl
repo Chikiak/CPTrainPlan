@@ -64,7 +64,9 @@ rating_de_acierto(Catalogo, Intento, Rating) :-
 % dos del medio (N par). Resultados enteros, determinista.
 mediana(Ratings, Mediana) :-
     length(Ratings, N),
-    sort(Ratings, Ordenados),
+    % msort/2 conserva duplicados (sort/2 los elimina y corrompería la mediana
+    % cuando varios aciertos nuevos comparten el mismo rating).
+    msort(Ratings, Ordenados),
     (   N mod 2 =:= 1 ->
         Medio is (N + 1) // 2,
         nth1(Medio, Ordenados, Mediana)

@@ -64,4 +64,19 @@ test(comando_plan_sin_nivel_deduce) :-
     Nivel =:= 1300,
     delete_file('/tmp/plan_nivel.json').
 
+% ---- AC1.1b: Mediana con ratings duplicados (sort/2 los eliminaría y
+% corrompería la mediana; msort/2 los conserva).
+% ratings [1000, 1000, 1200, 1300, 1400] -> mediana = 1200 (elemento 3 de 5).
+test(nivel_deducido_mediana_con_duplicados) :-
+    cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    Intentos = [
+        intento('2001A', '2026-11-20', 15, 'no', 'si', 1),   % rating 1000
+        intento('2009A', '2026-11-21', 15, 'no', 'si', 2),   % rating 1000 (duplicado)
+        intento('2003B', '2026-11-22', 15, 'no', 'si', 3),   % rating 1200
+        intento('2004B', '2026-11-23', 15, 'no', 'si', 4),   % rating 1300
+        intento('2008B', '2026-11-24', 15, 'no', 'si', 5)    % rating 1400
+    ],
+    nivel_del_historial(Intentos, Cat, Nivel),
+    Nivel =:= 1200.
+
 :- end_tests(nivel).
