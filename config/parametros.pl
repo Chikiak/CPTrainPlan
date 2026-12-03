@@ -40,3 +40,9 @@ dias_por_defecto(14).
 % nivel_inicial: rating aproximado declarado por el usuario; se usa de fallback
 % cuando el historial tiene menos de 5 aciertos nuevos.
 nivel_inicial(1200).
+
+% F1-02: pesos de preferencia editables (orden de importancia: debil > banda > progresiva > variedad).
+peso_debil(40).
+peso_banda(30).
+peso_progresiva(20).
+peso_variedad(10).
