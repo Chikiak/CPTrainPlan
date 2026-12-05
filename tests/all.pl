@@ -14,6 +14,7 @@
 :- consult('../src/disponibilidad.pl').
 :- consult('../src/plan.pl').
 :- consult('../src/salida.pl').
+:- consult('../src/pesos.pl').
 
 :- consult('test_catalogo.pl').
 :- consult('tests/test_disponibilidad.pl').
@@ -25,5 +26,6 @@
 :- consult('tests/test_salida.pl').
 :- consult('tests/test_e2e.pl').
 :- consult('tests/test_nivel.pl').
+:- consult('tests/test_pesos.pl').
 
 :- initialization(plunit:run_tests, main).
