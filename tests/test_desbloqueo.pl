@@ -53,6 +53,78 @@ test(tema_sin_prerrequisito_cubierto_no_trabajable) :-
                             1200, Plan),
     \+ dia_de(Plan, pc, _).
 
+% ---- Regresion: ultimo_dia_estados/2 devuelve el ULTIMO dia de la lista ----
+% La lista de estados se construye en orden ascendente (dia_estados(1,...),
+% dia_estados(2,...), ...). ultimo_dia_estados/2 casaba con la CABEZA, asi que
+% su primera solucion era siempre el dia 1: min_dia/4 solo encontraba dias por
+% backtracking y, con un dia sin asignaciones (hueco en la lista), los estados
+% acumulados se recal culaban sobre el dia 1 y se perdi'an aciertos.
+
+% La primera solucion es el ultimo dia, no el primero (once/1 compromete la
+% primera solucion: sin el arreglo esta prueba falla con MaxD = 1).
+test(ultimo_dia_estados_devuelve_el_ultimo_dia) :-
+    EstadosDia = [dia_estados(1, [estado(a, en_progreso)]),
+                  dia_estados(2, [estado(a, en_progreso), estado(b, en_progreso)]),
+                  dia_estados(3, [estado(a, en_progreso), estado(b, en_progreso),
+                                  estado(c, en_progreso)])],
+    once(ultimo_dia_estados(EstadosDia, MaxD)),
+    MaxD =:= 3.
+
+% Estados de un dia sin entrada propia (hueco): los del ultimo dia con
+% entrada ANTERIOR, no los del dia 1 ni los de un dia posterior.
+test(estados_de_dia_con_hueco_usa_el_ultimo_anterior) :-
+    EstadosDia = [dia_estados(1, [estado(b, sin_datos)]),
+                  dia_estados(4, [estado(b, en_progreso)])],
+    once(estados_de_dia(EstadosDia, 3, E3)),
+    memberchk(estado(b, sin_datos), E3),
+    once(estados_de_dia(EstadosDia, 5, E5)),
+    memberchk(estado(b, en_progreso), E5).
+
+% min_dia/4 debe ser determinista: la primera solucion ya es el primer dia
+% trabajable (sin depender del backtracking sobre las soluciones).
+test(min_dia_primer_dia_trabajable_determinista) :-
+    Pares = [b-a, c-b],
+    EstadosDia = [dia_estados(1, [estado(a, en_progreso), estado(b, sin_datos),
+                                  estado(c, sin_datos)]),
+                  dia_estados(2, [estado(a, en_progreso), estado(b, en_progreso),
+                                  estado(c, sin_datos)])],
+    once(min_dia(candidato(pc, 1300, 30, [c], con_tema), Pares, EstadosDia, Dc)),
+    Dc =:= 2.
+
+% estados_con_asignados/3 (especificacion de F1-04): un problema asignado el
+% dia k cuenta como acierto de sus temas desde el dia k+1, progreso monotono.
+test(estados_con_asignados_progreso_monotono) :-
+    Estados = [estado(a, en_progreso), estado(b, sin_datos)],
+    Asignados = [dia(1, f1, 30, 30, [candidato(pb, 1300, 30, [b], con_tema)])],
+    estados_con_asignados(Estados, Asignados, EstadosDia),
+    memberchk(dia_estados(1, E1), EstadosDia),
+    memberchk(estado(b, sin_datos), E1),
+    memberchk(dia_estados(2, E2), EstadosDia),
+    memberchk(estado(b, en_progreso), E2).
+
+% ---- Regresion de punta a punta: hueco en la lista de estados ----
+% Cadena b-a, c-b, w-b, w-c (w exige b y c). Disponibilidad 30/0/30/30:
+%   dia 1: pb (b, min_dia 1). Dia 2: sin disponibilidad (HUECO: no hay
+%   entrada de estados para el dia 2). Dia 3: pc (c, min_dia 2). Dia 4: pw
+%   (w) es trabajable desde el dia 4 (b cubierto el dia 1, c el dia 3) y hay
+%   cupo: debe asignarse el dia 4.
+% Con ultimo_dia_estados devolviendo la cabeza, la entrada del dia 4 se
+% calculaba sobre los estados del dia 1 (sin el acierto de b), w figuraba
+% con su prerrequisito b sin cubrir y NUNCA se ofrecia: el dia 4 quedaba
+% vacio teniendo cupo, es decir el desbloqueo no operaba.
+test(tema_desbloqueado_con_hueco_se_asigna) :-
+    Pares = [b-a, c-b, w-b, w-c],
+    Estados = [estado(a, en_progreso), estado(b, sin_datos),
+               estado(c, sin_datos), estado(w, sin_datos)],
+    Candidatos = [candidato(pb, 1300, 30, [b], con_tema),
+                  candidato(pc, 1300, 30, [c], con_tema),
+                  candidato(pw, 1300, 30, [w], con_tema)],
+    asignar_por_preferencia(4, [d1, d2, d3, d4], [30, 0, 30, 30],
+                            Candidatos, Estados, Pares, 1200, Plan),
+    dia_de(Plan, pb, 1),
+    dia_de(Plan, pc, 3),
+    dia_de(Plan, pw, 4).
+
 % ---- AC4.4 / AC4: cadena A->B->C, historial solo cubre A.
 % Los problemas de B se asignan desde el dia 1; los de C solo a partir del dia
 % siguiente a la asignacion de un problema de B.
