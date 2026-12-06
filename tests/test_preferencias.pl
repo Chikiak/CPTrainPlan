@@ -61,18 +61,21 @@ sin_hueco_aprovechable(PlanDias, Candidatos) :-
 % ---- AC1: debiles antes que en progreso ----
 test(debles_antes_que_en_progreso) :-
     Nivel = 1200,
-    Candidatos = [candidato(pro1, 1350, 30, [dp], con_tema),
-                  candidato(deb1, 1350, 30, [math], con_tema)],
+    % Mismo rating: dia y puntuacion empatan, asi que solo el peso de debil
+    % decide. Los identificadores van al reves (el en_progreso es el primero
+    % alfabeticamente) para que el desempate no de por si solo el resultado.
+    Candidatos = [candidato(a_pro, 1350, 30, [dp], con_tema),
+                  candidato(z_deb, 1350, 30, [math], con_tema)],
     Estados = [estado(math, debil), estado(dp, en_progreso)],
     % Dias anteriores: un problema por dia, el debil cae en el dia 1.
     asignar_por_preferencia(2, [d1, d2], [30, 30], Candidatos, Estados, Nivel, Plan1),
-    dia_de(Plan1, deb1, 1),
-    dia_de(Plan1, pro1, 2),
+    dia_de(Plan1, z_deb, 1),
+    dia_de(Plan1, a_pro, 2),
     % A igual dia: con cupo amplio caben los dos el dia 1 y el debil va antes
     % en la lista del dia.
     asignar_por_preferencia(2, [d1, d2], [60, 60], Candidatos, Estados, Nivel, Plan2),
-    items_del_dia(Plan2, 1, [candidato(deb1, 1350, 30, [math], con_tema),
-                             candidato(pro1, 1350, 30, [dp], con_tema)]).
+    items_del_dia(Plan2, 1, [candidato(z_deb, 1350, 30, [math], con_tema),
+                             candidato(a_pro, 1350, 30, [dp], con_tema)]).
 
 % ---- AC2: dificultad dentro de banda y creciente a lo largo del plan ----
 test(dificultad_dentro_de_banda_y_creciente) :-
