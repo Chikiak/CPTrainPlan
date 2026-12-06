@@ -96,10 +96,13 @@ dias_vacios(N, [Fecha|Fechas], [Disponible|Disponibles], D,
 
 % rellenar(+Plan, +SinAsignar, +Ctx, +TemasPrevios, -Plan, -SinAsignar)
 %   Un pase por todos los dias (del 1 al N). Si se ha colocado algun
-%   candidato, se repite el pase con los que quedan.
+%   candidato Y quedan candidatos sin asignar, se repite el pase con los
+%   que quedan. Cuando SinAsignar1 = [] el pase extra no puede colocar
+%   nada (pase_dias/7 con la lista vacia deja el plan intacto), asi que se
+%   evita recorrer los dias una vez mas.
 rellenar(Plan, SinAsignar, Ctx, Previos, PlanFinal, Restantes) :-
     pase_dias(Plan, SinAsignar, Ctx, Previos, Plan1, SinAsignar1, Cambio),
-    (   Cambio ->
+    (   Cambio == true, SinAsignar1 \== [] ->
         rellenar(Plan1, SinAsignar1, Ctx, Previos, PlanFinal, Restantes)
     ;   PlanFinal = Plan1,
         Restantes = SinAsignar1
@@ -150,9 +153,10 @@ pase_dias([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
 
 % ofrecer_para_dia(+SinAsignar, +Dia, +TemasDiaAnterior, +Ctx, -Ofrecidos)
 %   Ordena por la clave de oferta del dia: debil primero, luego el mas cercano
-%   al objetivo creciente del dia, luego la puntuacion ponderada descendente y
-%   por ultimo el identificador alfabetico. keysort (ascendente) sobre
-%   clave(-Debil, Distancia, -Score, Id).
+%   al objetivo creciente del dia, luego la puntuacion ponderada descendente,
+%   a igualdad el primer tema alfabetico (agrupacion) y por ultimo el
+%   identificador alfabetico. keysort (ascendente) sobre
+%   clave(-Debil, Distancia, -Score, Tema, Id).
 ofrecer_para_dia(SinAsignar, Dia, Previos, Ctx, Ofrecidos) :-
     maplist(puntuacion(Dia, Previos, Ctx), SinAsignar, ParesClave),
     keysort(ParesClave, Ordenados),
@@ -241,7 +245,7 @@ progresiva_componente(Rating, Min, Max, Objetivo, Progresiva) :-
 
 % variedad: 0 si el candidato comparte algun tema con los asignados el dia
 % anterior (tendencia a repetir tema en dias consecutivos), 1 si varia.
-variedad_componente([], _Temas, 1).
+variedad_componente([], _Temas, 1) :- !.
 variedad_componente(TemasPrevio, Temas, Variedad) :-
     (   compartir_tema(Temas, TemasPrevio) -> Variedad = 0
     ;   Variedad = 1
