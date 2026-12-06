@@ -26,6 +26,8 @@
     atom_concat(Pre, "src/plan.pl", PlanSrc),
     atom_concat(Pre, "src/salida.pl", SalSrc),
     atom_concat(Pre, "src/nivel.pl", NivSrc),
+    atom_concat(Pre, "src/pesos.pl", PesosSrc),
+    atom_concat(Pre, "src/preferencias.pl", PreferenciasSrc),
     consult(CatSrc),
     consult(LimSrc),
     consult(HisSrc),
@@ -36,7 +38,9 @@
     consult(DispSrc),
     consult(PlanSrc),
     consult(SalSrc),
-    consult(NivSrc)
+    consult(NivSrc),
+    consult(PesosSrc),
+    consult(PreferenciasSrc)
 )).
 
 :- initialization(main, main).
@@ -417,7 +421,7 @@ cmd_plan(Opts) :-
     temas_del_catalogo(Cat, TodosTemas),
     maplist(estado_de_tema_candidatos(Intentos, Cat), TodosTemas, Estados),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
-    construir_plan(Dias, Fechas, Disponibles, Candidatos, PlanDias),
+    asignar_por_preferencia(Dias, Fechas, Disponibles, Candidatos, Estados, Nivel, PlanDias),
     maplist(imprimir_dia(Cat, Estados), PlanDias),
     (   SalidaStr0 = none ->
         true
