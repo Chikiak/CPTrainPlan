@@ -421,7 +421,8 @@ cmd_plan(Opts) :-
     temas_del_catalogo(Cat, TodosTemas),
     maplist(estado_de_tema_candidatos(Intentos, Cat), TodosTemas, Estados),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
-    asignar_por_preferencia(Dias, Fechas, Disponibles, Candidatos, Estados, Nivel, PlanDias),
+    asignar_por_preferencia(Dias, Fechas, Disponibles, Candidatos, Estados,
+                            Pares, Nivel, PlanDias),
     maplist(imprimir_dia(Cat, Estados), PlanDias),
     (   SalidaStr0 = none ->
         true

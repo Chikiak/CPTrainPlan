@@ -68,12 +68,12 @@ test(debles_antes_que_en_progreso) :-
                   candidato(z_deb, 1350, 30, [math], con_tema)],
     Estados = [estado(math, debil), estado(dp, en_progreso)],
     % Dias anteriores: un problema por dia, el debil cae en el dia 1.
-    asignar_por_preferencia(2, [d1, d2], [30, 30], Candidatos, Estados, Nivel, Plan1),
+    asignar_por_preferencia(2, [d1, d2], [30, 30], Candidatos, Estados, [], Nivel, Plan1),
     dia_de(Plan1, z_deb, 1),
     dia_de(Plan1, a_pro, 2),
     % A igual dia: con cupo amplio caben los dos el dia 1 y el debil va antes
     % en la lista del dia.
-    asignar_por_preferencia(2, [d1, d2], [60, 60], Candidatos, Estados, Nivel, Plan2),
+    asignar_por_preferencia(2, [d1, d2], [60, 60], Candidatos, Estados, [], Nivel, Plan2),
     items_del_dia(Plan2, 1, [candidato(z_deb, 1350, 30, [math], con_tema),
                              candidato(a_pro, 1350, 30, [dp], con_tema)]).
 
@@ -90,7 +90,7 @@ test(dificultad_dentro_de_banda_y_creciente) :-
     Estados = [],
     % Tres dias, dos problemas por dia: todos los candidatos entran.
     asignar_por_preferencia(3, [d1, d2, d3], [60, 60, 60], Candidatos, Estados,
-                            Nivel, PlanDias),
+                            [], Nivel, PlanDias),
     todos_de_lista(PlanDias, Candidatos),
     % Todo asignado esta dentro de la banda [nivel+100, nivel+200].
     maplist(items_en_banda(Nivel, 100, 200), PlanDias),
@@ -138,7 +138,7 @@ test(no_repete_tema_dias_consecutivos) :-
                   candidato(b1, 1320, 30, [temaB], con_tema),
                   candidato(b2, 1330, 30, [temaB], con_tema)],
     Estados = [estado(temaA, sin_datos), estado(temaB, sin_datos)],
-    asignar_por_preferencia(2, [d1, d2], [60, 60], Candidatos, Estados, 1200,
+    asignar_por_preferencia(2, [d1, d2], [60, 60], Candidatos, Estados, [], 1200,
                             PlanDias),
     todos_de_lista(PlanDias, Candidatos),
     items_del_dia(PlanDias, 1, Items1),
@@ -171,7 +171,7 @@ test(restricciones_duras_ainda_cumplidas) :-
     Estados = [estado(math, debil), estado(dp, en_progreso)],
     % Dia 3 sin disponibilidad: debe quedar vacio.
     asignar_por_preferencia(4, [d1, d2, d3, d4], [90, 90, 0, 90], Candidatos,
-                            Estados, Nivel, PlanDias),
+                            Estados, [], Nivel, PlanDias),
     memberchk(dia(3, d3, 0, 0, []), PlanDias),
     carga_cabe(PlanDias),
     sin_repetidos(PlanDias),
@@ -196,7 +196,7 @@ restricciones_duras_fixtures_compartidos :-
     problemas_candidatos(Cat, Intentos, [], Pares, Estados, Nivel, Candidatos),
     Candidatos \== [],
     asignar_por_preferencia(14, Fechas, Disponibles, Candidatos, Estados,
-                            Nivel, PlanDias),
+                            Pares, Nivel, PlanDias),
     carga_cabe(PlanDias),
     sin_repetidos(PlanDias),
     todos_de_lista(PlanDias, Candidatos),
@@ -236,7 +236,7 @@ test(orden_importancia_pesos) :-
     C1 = [candidato(a_pro, 1350, 30, [dp], con_tema),
           candidato(z_deb, 1200, 30, [math], con_tema)],
     Estados1 = [estado(math, debil), estado(dp, en_progreso)],
-    asignar_por_preferencia(1, [d1], [30], C1, Estados1, Nivel, Plan1),
+    asignar_por_preferencia(1, [d1], [30], C1, Estados1, [], Nivel, Plan1),
     items_del_dia(Plan1, 1, [candidato(z_deb, 1200, 30, [math], con_tema)]),
 
     % Caso 2: debiles equivalentes, gana el mas centrado en la banda: los dos
@@ -244,7 +244,7 @@ test(orden_importancia_pesos) :-
     C2 = [candidato(z_borde, 1300, 30, [math], con_tema),
           candidato(a_centro, 1350, 30, [math], con_tema)],
     Estados2 = [estado(math, debil)],
-    asignar_por_preferencia(1, [d1], [60], C2, Estados2, Nivel, Plan2),
+    asignar_por_preferencia(1, [d1], [60], C2, Estados2, [], Nivel, Plan2),
     items_del_dia(Plan2, 1, [candidato(a_centro, 1350, 30, [math], con_tema),
                              candidato(z_borde, 1300, 30, [math], con_tema)]),
 
@@ -254,7 +254,7 @@ test(orden_importancia_pesos) :-
     C3 = [candidato(a_alto, 1400, 30, [math], con_tema),
           candidato(z_bajo, 1300, 30, [math], con_tema)],
     Estados3 = [estado(math, debil)],
-    asignar_por_preferencia(1, [d1], [60], C3, Estados3, Nivel, Plan3),
+    asignar_por_preferencia(1, [d1], [60], C3, Estados3, [], Nivel, Plan3),
     items_del_dia(Plan3, 1, [candidato(z_bajo, 1300, 30, [math], con_tema),
                              candidato(a_alto, 1400, 30, [math], con_tema)]),
 
@@ -266,7 +266,7 @@ test(orden_importancia_pesos) :-
           candidato(a_math, 1400, 45, [math], con_tema),
           candidato(z_dp, 1400, 45, [dp], con_tema)],
     Estados4 = [estado(math, debil), estado(dp, debil)],
-    asignar_por_preferencia(2, [d1, d2], [30, 45], C4, Estados4, Nivel, Plan4),
+    asignar_por_preferencia(2, [d1, d2], [30, 45], C4, Estados4, [], Nivel, Plan4),
     items_del_dia(Plan4, 1, [candidato(c_math, 1350, 30, [math], con_tema)]),
     items_del_dia(Plan4, 2, [candidato(z_dp, 1400, 45, [dp], con_tema)]).
 
