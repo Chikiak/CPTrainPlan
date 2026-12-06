@@ -80,24 +80,38 @@ test(debles_antes_que_en_progreso) :-
 % ---- AC2: dificultad dentro de banda y creciente a lo largo del plan ----
 test(dificultad_dentro_de_banda_y_creciente) :-
     Nivel = 1200,
-    % Seis candidatos, coste 30, ratings repartidos por toda la banda [1300,1400].
-    Candidatos = [candidato(p1, 1300, 30, [], sin_tema),
-                  candidato(p2, 1310, 30, [], sin_tema),
-                  candidato(p3, 1350, 30, [], sin_tema),
-                  candidato(p4, 1360, 30, [], sin_tema),
-                  candidato(p5, 1390, 30, [], sin_tema),
-                  candidato(p6, 1400, 30, [], sin_tema)],
-    Estados = [],
-    % Tres dias, dos problemas por dia: todos los candidatos entran.
-    asignar_por_preferencia(3, [d1, d2, d3], [60, 60, 60], Candidatos, Estados,
-                            Nivel, PlanDias),
+    % Los limites de banda se leen de config (F0-04), no se hardcodean.
+    banda_nivel_min(Min),
+    banda_nivel_max(Max),
+    % Seis candidatos, coste 30, ratings repartidos por toda la banda
+    % [nivel+Min, nivel+Max], de temas debiles y en progreso. La lista de
+    % entrada llega DESORDENADA a proposito: el orden ascendente no puede
+    % venir heredado de la entrada (si la ordenacion no ordenara, el test
+    % pasaria por accidente).
+    Candidatos = [candidato(p4, 1360, 30, [t4], con_tema),
+                  candidato(p1, 1300, 30, [t1], con_tema),
+                  candidato(p6, 1400, 30, [t6], con_tema),
+                  candidato(p3, 1340, 30, [t3], con_tema),
+                  candidato(p5, 1380, 30, [t5], con_tema),
+                  candidato(p2, 1320, 30, [t2], con_tema)],
+    Estados = [estado(t1, debil), estado(t2, debil),
+               estado(t3, sin_datos), estado(t4, sin_datos),
+               estado(t5, en_progreso), estado(t6, en_progreso)],
+    % Cuatro dias: el dia 2 no tiene disponibilidad (salto de dia vacio) y
+    % los dias 1, 3 y 4 tienen disponibilidad amplia (dos problemas cada uno).
+    asignar_por_preferencia(4, [d1, d2, d3, d4], [60, 0, 60, 60],
+                            Candidatos, Estados, Nivel, PlanDias),
+    % Los seis candidatos entran: conteo total, no solo inclusion parcial.
+    asignados_totales(PlanDias, 6),
     todos_de_lista(PlanDias, Candidatos),
-    % Todo asignado esta dentro de la banda [nivel+100, nivel+200].
-    maplist(items_en_banda(Nivel, 100, 200), PlanDias),
+    % El dia sin disponibilidad queda vacio.
+    memberchk(dia(2, d2, 0, 0, []), PlanDias),
+    % Todo asignado esta dentro de la banda [nivel+Min, nivel+Max].
+    maplist(items_en_banda(Nivel, Min, Max), PlanDias),
     % La dificultad (promedio de rating) no decrece de un dia al siguiente,
     % saltando los dias sin asignacion.
     promedios_por_dia(PlanDias, Promedios),
-    include(es_positivo, Promedios, ConAsignacion),
+    exclude(es_sin_items, Promedios, ConAsignacion),
     creciente(ConAsignacion),
     ConAsignacion = [A1, A2, A3],
     A1 =< A2,
@@ -112,15 +126,27 @@ rating_en_banda(Nivel, Min, Max, candidato(_I, R, _M, _T, _G)) :-
     R >= Lo,
     R =< Hi.
 
+% promedios_por_dia(+PlanDias, -Promedios)
+%   Promedio de rating de los problemas asignados a cada dia. Los dias sin
+%   asignacion llevan el atomo explicito sin_items, que se filtra con
+%   es_sin_items/1 (un 0 podria confundirse con un promedio real).
 promedios_por_dia([], []).
 promedios_por_dia([dia(_Dia, _Fecha, _Disp, _Carga, Items)|Rest], [Prom|RProms]) :-
-    (   Items = [] -> Prom = 0
+    (   Items = [] -> Prom = sin_items
     ;   maplist(rating_de, Items, Rs),
         sumlist(Rs, S),
         length(Rs, L),
         Prom is S / L
     ),
     promedios_por_dia(Rest, RProms).
+
+es_sin_items(sin_items).
+
+% asignados_totales(+PlanDias, +N): hay exactamente N problemas asignados.
+asignados_totales(PlanDias, N) :-
+    findall(Id, (member(dia(_, _, _, _, Items), PlanDias),
+                 member(candidato(Id, _, _, _, _), Items)), Ids),
+    length(Ids, N).
 
 rating_de(candidato(_I, R, _M, _T, _G), R).
 
@@ -129,24 +155,51 @@ creciente([_]) :- !.
 creciente([A, B|Rest]) :- A =< B, creciente([B|Rest]).
 
 % ---- AC3: no repite tema en dias consecutivos (cuando hay alternativas) ----
+% Sintetico: temas debiles y en progreso, ratings repartidos por toda la
+% banda, varios dias con disponibilidad amplia y un dia con disponibilidad 0
+% (seccion Tests de F1-03).
+%
+% El caso es discriminatorio PARA variedad_componente/3. En el dia 2 compiten
+% p (1325, temaP, el tema del dia 1) y q (1325, temaZ) con el MISMO rating:
+% los dos quedan a la misma distancia del objetivo del dia 2 (1325) y empatan
+% en debil (ninguno es debil), banda y progresiva, asi que solo
+% variedad_componente/3 los separa: p comparte temaP con el dia 1 (variedad 0)
+% y q varia (variedad 1), y con los pesos por defecto gana q. El tema del dia 1
+% que se repetiria NO es debil (si lo fuera, AC1 mandaria antes que AC3 y el
+% caso mediria el orden de pesos, no la variedad). Los nombres de tema van al
+% reves (temaP < temaZ) para que, si variedad fuera inerte, el desempate por
+% tema eligiera p, repitiera temaP en dos dias consecutivos y las
+% comprobaciones de disjoint fallaran: el test mide de verdad el componente.
 test(no_repete_tema_dias_consecutivos) :-
-    % Dos temas alternativos A y B, dos problemas de cada uno, coste 30.
-    % Cupo para dos problemas por dia en dos dias: hay alternativa, asi que
-    % ningun tema puede caer en los dos dias.
-    Candidatos = [candidato(a1, 1300, 30, [temaA], con_tema),
-                  candidato(a2, 1310, 30, [temaA], con_tema),
-                  candidato(b1, 1320, 30, [temaB], con_tema),
-                  candidato(b2, 1330, 30, [temaB], con_tema)],
-    Estados = [estado(temaA, sin_datos), estado(temaB, sin_datos)],
-    asignar_por_preferencia(2, [d1, d2], [60, 60], Candidatos, Estados, 1200,
-                            PlanDias),
+    Candidatos = [candidato(w, 1300, 30, [temaP], con_tema),
+                  candidato(v, 1320, 30, [temaD], con_tema),
+                  candidato(q, 1325, 30, [temaZ], con_tema),
+                  candidato(p, 1325, 30, [temaP], con_tema),
+                  candidato(m, 1350, 30, [temaM], con_tema),
+                  candidato(n, 1350, 30, [temaN], con_tema),
+                  candidato(r1, 1375, 45, [temaR], con_tema),
+                  candidato(r2, 1400, 45, [temaS], con_tema)],
+    Estados = [estado(temaP, en_progreso), estado(temaD, debil),
+               estado(temaM, en_progreso)],
+    % Dia 1 (60 min, objetivo 1300): dos problemas, el debil (v) y el de
+    % temaP (w). Dia 2 (30 min, objetivo 1325): solo cabe uno y compiten
+    % p y q, ver la cabecera. Dias 3 y 4 (90 min): disponibilidad amplia.
+    % Dia 5: sin disponibilidad.
+    asignar_por_preferencia(5, [d1, d2, d3, d4, d5], [60, 30, 90, 90, 0],
+                            Candidatos, Estados, 1200, PlanDias),
+    asignados_totales(PlanDias, 8),
     todos_de_lista(PlanDias, Candidatos),
-    items_del_dia(PlanDias, 1, Items1),
-    length(Items1, 2),
+    % Dia sin disponibilidad vacio.
+    memberchk(dia(5, d5, 0, 0, []), PlanDias),
+    % El dia 2 se lleva el que varia de tema (q), no el que repite temaP.
     items_del_dia(PlanDias, 2, Items2),
-    length(Items2, 2),
-    temas_por_dia(PlanDias, [T1, T2]),
-    disjoint(T1, T2).
+    Items2 = [candidato(q, 1325, 30, [temaZ], con_tema)],
+    % Ningun tema aparece en dos dias consecutivos.
+    temas_por_dia(PlanDias, [T1, T2, T3, T4, T5]),
+    disjoint(T1, T2),
+    disjoint(T2, T3),
+    disjoint(T3, T4),
+    disjoint(T4, T5).
 
 temas_por_dia([], []).
 temas_por_dia([dia(_Dia, _Fecha, _Disp, _Carga, Items)|Rest], [Temas|RestTemas]) :-
@@ -206,10 +259,9 @@ restricciones_duras_fixtures_compartidos :-
     forall((member(dia(_, _, _, _, Items), PlanDias),
             member(candidato(_, _, _, Temas, _), Items)),
            forall(member(Tema, Temas), tema_trabajable(Tema, Pares, Estados))),
-    % Dia con disponibilidad 0 vacio.
-    forall((nth1(D, Disponibles, 0),
-            memberchk(dia(D, _, 0, 0, []), PlanDias)),
-           true).
+    % Dia con disponibilidad 0 vacio: nth1/3 recorre los dias con 0 minutos
+    % del fixture (2026-11-25 es uno) y cada uno debe quedar vacio.
+    forall(nth1(D, Disponibles, 0), memberchk(dia(D, _, 0, 0, []), PlanDias)).
 
 % Misma forma que obtener_disponibles/3 de src/main.pl, sin cargar main.
 % once/1 porque minutos_de_fecha/3 busca con member/2 y dejaria un
@@ -269,7 +321,5 @@ test(orden_importancia_pesos) :-
     asignar_por_preferencia(2, [d1, d2], [30, 45], C4, Estados4, Nivel, Plan4),
     items_del_dia(Plan4, 1, [candidato(c_math, 1350, 30, [math], con_tema)]),
     items_del_dia(Plan4, 2, [candidato(z_dp, 1400, 45, [dp], con_tema)]).
-
-es_positivo(X) :- X > 0.
 
 :- end_tests(preferencias).
