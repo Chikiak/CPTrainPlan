@@ -80,7 +80,7 @@ test(debles_antes_que_en_progreso) :-
 % ---- AC2: dificultad dentro de banda y creciente a lo largo del plan ----
 test(dificultad_dentro_de_banda_y_creciente) :-
     Nivel = 1200,
-% Los limites de banda se leen de config (F0-04), no se hardcodean.
+    % Los limites de banda se leen de config (F0-04), no se hardcodean.
     banda_nivel_min(Min),
     banda_nivel_max(Max),
     % Seis candidatos, coste 30, ratings repartidos por toda la banda
@@ -103,7 +103,7 @@ test(dificultad_dentro_de_banda_y_creciente) :-
     asignar_por_preferencia(4, [d1, d2, d3, d4], [60, 0, 60, 60],
                             Candidatos, Estados, [], Nivel, PlanDias),
     % Los seis candidatos entran: conteo total, no solo inclusion parcial.
-    asignados_totales(PlanDias, 6),)
+    asignados_totales(PlanDias, 6),
     todos_de_lista(PlanDias, Candidatos),
     % El dia sin disponibilidad queda vacio.
     memberchk(dia(2, d2, 0, 0, []), PlanDias),
@@ -172,7 +172,7 @@ creciente([A, B|Rest]) :- A =< B, creciente([B|Rest]).
 % tema eligiera p, repitiera temaP en dos dias consecutivos y las
 % comprobaciones de disjoint fallaran: el test mide de verdad el componente.
 test(no_repete_tema_dias_consecutivos) :-
-Candidatos = [candidato(w, 1300, 30, [temaP], con_tema),
+    Candidatos = [candidato(w, 1300, 30, [temaP], con_tema),
                   candidato(v, 1320, 30, [temaD], con_tema),
                   candidato(q, 1325, 30, [temaZ], con_tema),
                   candidato(p, 1325, 30, [temaP], con_tema),

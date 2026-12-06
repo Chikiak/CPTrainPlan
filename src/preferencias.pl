@@ -102,7 +102,7 @@ dias_vacios(N, [Fecha|Fechas], [Disponible|Disponibles], D,
 %   Un pase por todos los dias (del 1 al N). Si se ha colocado algun
 %   candidato Y quedan candidatos sin asignar, se repite el pase con los
 %   que quedan (EstadosDia se actualiza dia a dia con los problemas
-%   asignados: progreso mononotono, F1-04). Cuando SinAsignar1 = [] el pase
+%   asignados: progreso monótono, F1-04). Cuando SinAsignar1 = [] el pase
 %   extra no puede colocar nada (pase_dias/7 con la lista vacia deja el plan
 %   intacto), asi que se evita recorrer los dias una vez mas.
 rellenar(Plan, SinAsignar, Ctx, Previos, EstadosDia, PlanFinal, Restantes,

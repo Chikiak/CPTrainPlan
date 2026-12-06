@@ -58,7 +58,7 @@ test(tema_sin_prerrequisito_cubierto_no_trabajable) :-
 % dia_estados(2,...), ...). ultimo_dia_estados/2 casaba con la CABEZA, asi que
 % su primera solucion era siempre el dia 1: min_dia/4 solo encontraba dias por
 % backtracking y, con un dia sin asignaciones (hueco en la lista), los estados
-% acumulados se recal culaban sobre el dia 1 y se perdi'an aciertos.
+% acumulados se recalculaban sobre el dia 1 y se perdían aciertos.
 
 % La primera solucion es el ultimo dia, no el primero (once/1 compromete la
 % primera solucion: sin el arreglo esta prueba falla con MaxD = 1).
