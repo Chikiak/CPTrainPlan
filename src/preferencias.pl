@@ -1,0 +1,296 @@
+% Seleccion de candidatos por preferencia, dia a dia (F1-03).
+% Los candidatos ya vienen acotados por F0-04 (src/candidatos.pl): banda de
+% nivel, temas trabajables y topes. Aqui solo se decide QUE problema se coloca
+% en cada dia y en que orden dentro del dia. Ninguna restriccion dura de F0-05
+% se relaja ni se reimplementa: el empaquetado de cada dia se delega en
+% construir_plan/5 (src/plan.pl) con un solo dia.
+%
+% Por que seleccion por dia y no reordenar la lista de candidatos:
+%   la mejora greedy de src/plan.pl (plan_mejorar/6) coloca cada candidato en el
+%   dia de MEJOR HUECO (el menor hueco donde quepa), no en el dia 1, y repite
+%   pases. El dia que le toca a un candidato depende de la disponibilidad de
+%   todos los dias del plan y del orden de la lista, de modo que reordenar la
+%   lista no decide que problema cae en que dia: con disponibilidad heterogenea
+%   los ratings mas bajos acaban en el dia mas ancho y la dificultad por dia
+%   deja de crecer (AC2), y los temas se reparten sin control (AC3). Ademas, la
+%   posicion del candidato en la lista no es el dia que la greedy elegira ni
+%   siquiera esta acotada por N (con N=2 y cuatro candidatos, las posiciones
+%   3 y 4 daban objetivos de 1500 y 1600, fuera de banda).
+%   Seleccionando por dia, el objetivo creciente de cada dia (progresiva) y los
+%   temas del dia anterior (variedad) son datos reales del dia que se esta
+%   rellenando, no una estimacion por posicion.
+%
+% Punto de entrada:
+%   asignar_por_preferencia(+N, +Fechas, +Disponibles, +Candidatos, +Estados,
+%                            +Nivel, -PlanDias)
+%     PlanDias = la misma lista dia(Dia, Fecha, Disponible, Carga, Items) que
+%     construye construir_plan/5 (src/plan.pl), lista para imprimir_dia/3 y para
+%     escribir_plan/8 (src/salida.pl).
+%
+% Criterio (determinista y total):
+%   Para cada dia, de dia 1 a dia N, se ordenan los candidatos aun sin asignar
+%   por la clave de oferta de ESE dia:
+%     1. debil primero: los candidatos con algun tema 'debil' en Estados se
+%        ofrecen antes (AC1: los debiles caen en dias anteriores).
+%     2. mas cercano al objetivo creciente del dia
+%        objetivo_dia(D,N,Nivel) = Nivel + Min + (Max-Min)*(D-1)//(N-1)
+%        (AC2: la dificultad crece a lo largo del plan).
+%     3. a igualdad, la puntuacion ponderada con los pesos de config:
+%          Score = peso(debil)*debil + peso(banda)*banda
+%                + peso(progresiva)*progresiva + peso(variedad)*variedad
+%        donde debil = 1 si algun tema del candidato esta 'debil';
+%        banda = cercania del rating al objetivo central de la banda;
+%        progresiva = cercania del rating al objetivo creciente del dia;
+%        variedad = 0 si comparte algun tema con los asignados el dia anterior.
+%        Todos los componentes estan en [0,1] y los pesos se leen con peso/2
+%        (F1-02) de config/parametros.pl: ningun numero de peso aparece
+%        escrito en este archivo.
+%     4. Empate final: identificador de problema alfabetico (orden total).
+%   Sin get_time/1, sin fechas del sistema ni aleatoriedad (RNF-5).
+%
+%   La clave 1 decide EN QUE DIA cae un problema (AC1) y la clave 2 cual es el
+%   dia que le corresponde (AC2: la dificultad crece). La puntuacion ponderada
+%   (clave 3) ordena la lista de cada dia y desempata cuando varios compiten
+%   por el mismo hueco (AC5) y cuando empatan en cercania al objetivo.
+%   Ordenar solo por la puntuacion pondera el centro de la banda por encima del
+%   objetivo del dia, y la dificultad deja de crecer.
+%
+%   Tras el primer pase se repite el recorrido por todos los dias con los
+%   candidatos que quedan, hasta que ninguno quepa en ningun hueco:
+%   aprovechamiento fino (AC5 de F0-05), igual que plan_mejorar/6.
+
+:- use_module(library(lists)).
+
+% ---------------------------------------------------------------------------
+% Punto de entrada
+% ---------------------------------------------------------------------------
+
+% asignar_por_preferencia(+N, +Fechas, +Disponibles, +Candidatos, +Estados,
+%                         +Nivel, -PlanDias)
+asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Nivel,
+                        PlanDias) :-
+    peso(debil, Wd),
+    peso(banda, Wb),
+    peso(progresiva, Wp),
+    peso(variedad, Wv),
+    banda_nivel_min(Min),
+    banda_nivel_max(Max),
+    contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Ctx),
+    dias_vacios(N, Fechas, Disponibles, 1, Plan0),
+    rellenar(Plan0, Candidatos, Ctx, [], PlanDias, _SinAsignar),
+    !.  % un unico plan: determinismo (RNF-5) y sin choicepoints
+
+contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados,
+         pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados)).
+
+% Un dia vacio por posicion: dia(Dia, Fecha, Disponible, 0, []).
+dias_vacios(N, _Fechas, _Disponibles, D, []) :- D > N, !.
+dias_vacios(N, [Fecha|Fechas], [Disponible|Disponibles], D,
+            [dia(D, Fecha, Disponible, 0, [])|Rest]) :-
+    D1 is D + 1,
+    dias_vacios(N, Fechas, Disponibles, D1, Rest).
+
+% ---------------------------------------------------------------------------
+% Recorrido de dias hasta que ningun candidato quepa en ningun hueco
+% ---------------------------------------------------------------------------
+
+% rellenar(+Plan, +SinAsignar, +Ctx, +TemasPrevios, -Plan, -SinAsignar)
+%   Un pase por todos los dias (del 1 al N). Si se ha colocado algun
+%   candidato Y quedan candidatos sin asignar, se repite el pase con los
+%   que quedan. Cuando SinAsignar1 = [] el pase extra no puede colocar
+%   nada (pase_dias/7 con la lista vacia deja el plan intacto), asi que se
+%   evita recorrer los dias una vez mas.
+rellenar(Plan, SinAsignar, Ctx, Previos, PlanFinal, Restantes) :-
+    pase_dias(Plan, SinAsignar, Ctx, Previos, Plan1, SinAsignar1, Cambio),
+    (   Cambio == true, SinAsignar1 \== [] ->
+        rellenar(Plan1, SinAsignar1, Ctx, Previos, PlanFinal, Restantes)
+    ;   PlanFinal = Plan1,
+        Restantes = SinAsignar1
+    ).
+
+% pase_dias(+Plan, +SinAsignar, +Ctx, +TemasDiaAnterior,
+%           -Plan, -SinAsignar, -Cambio)
+%   Un dia solo se rellena con su hueco RESTANTE (Disponible - Carga): el
+%   empaquetado de construir_plan/5 empieza siempre con el dia vacio, asi que
+%   ofrecerle la disponibilidad completa volveria a colocar problemas que ya
+%   estan en el dia y pasaria de la carga permitida.
+pase_dias([], SinAsignar, _Ctx, _Previos, [], SinAsignar, false).
+pase_dias([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
+          Previos, [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
+          SinAsignar1, Cambio) :-
+    (   SinAsignar = [] ->
+        Items1 = Items,
+        Carga1 = Carga,
+        Resto = SinAsignar,
+        CambioDia = false
+    ;   Hueco is Disponible - Carga,
+        ofrecer_para_dia(SinAsignar, Dia, Previos, Ctx, Ofrecidos),
+        construir_plan(1, [Fecha], [Hueco], Ofrecidos,
+                       [dia(_, _, _, CargaAnadida, ItemsAnadidos)]),
+        (   ItemsAnadidos = [] ->
+            Items1 = Items,
+            Carga1 = Carga,
+            Resto = SinAsignar,
+            CambioDia = false
+        ;   append(Items, ItemsAnadidos, Items2),
+            Carga1 is Carga + CargaAnadida,
+            quitar_asignados(SinAsignar, ItemsAnadidos, Resto),
+            % La lista del dia se presenta por orden de preferencia (AC5), no
+            % por el orden en que se han ido rellenando sus huecos.
+            ordenar_lista_dia(Items2, Dia, Previos, Ctx, Items1),
+            CambioDia = true
+        )
+    ),
+    temas_de_items(Items1, TemasDia),
+    pase_dias(Dias, Resto, Ctx, TemasDia, Plan1, SinAsignar1, CambioResto),
+    (   CambioDia -> Cambio = true
+    ;   Cambio = CambioResto
+    ).
+
+% ---------------------------------------------------------------------------
+% Orden de oferta para un dia concreto
+% ---------------------------------------------------------------------------
+
+% ofrecer_para_dia(+SinAsignar, +Dia, +TemasDiaAnterior, +Ctx, -Ofrecidos)
+%   Ordena por la clave de oferta del dia: debil primero, luego el mas cercano
+%   al objetivo creciente del dia, luego la puntuacion ponderada descendente,
+%   a igualdad el primer tema alfabetico (agrupacion) y por ultimo el
+%   identificador alfabetico. keysort (ascendente) sobre
+%   clave(-Debil, Distancia, -Score, Tema, Id).
+ofrecer_para_dia(SinAsignar, Dia, Previos, Ctx, Ofrecidos) :-
+    maplist(puntuacion(Dia, Previos, Ctx), SinAsignar, ParesClave),
+    keysort(ParesClave, Ordenados),
+    maplist(valor_puntuacion, Ordenados, Ofrecidos).
+
+% puntuacion(+Dia, +TemasDiaAnterior, +Ctx, +Candidato, -Clave-Candidato)
+%   Clave = clave(-Debil, Distancia, -Score, Tema, Id): con keysort
+%   (ascendente) queda primero el candidato que debe ofrecerse antes a ese
+%   dia. El tema solo decide entre candidatos que ya empatan en todo lo
+%   demas, y los agrupa para que un dia que necesita dos problemas del mismo
+%   rating se lleve los del mismo tema: asi el tema no se reparte entre dos
+%   dias consecutivos (AC3). El identificador sigue siendo el ultimo desempate.
+puntuacion(Dia, Previos, Ctx, Candidato,
+           clave(NegDebil, Distancia, NegScore, Tema, Id)-Candidato) :-
+    Ctx = pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados),
+    Candidato = candidato(Id, Rating, _Minutos, Temas, _Grupo),
+    objetivo_dia(Dia, N, Nivel, Min, Max, Objetivo),
+    debil_componente(Estados, Temas, Debil),
+    NegDebil is -Debil,
+    Distancia is abs(Rating - Objetivo),
+    tema_orden(Temas, Tema),
+    banda_componente(Rating, Nivel, Min, Max, Banda),
+    progresiva_componente(Rating, Min, Max, Objetivo, Progresiva),
+    variedad_componente(Previos, Temas, Variedad),
+    Score is Wd * Debil + Wb * Banda + Wp * Progresiva + Wv * Variedad,
+    NegScore is -Score.
+
+% Primer tema alfabetico del candidato (para agrupar por tema a igualdad de
+% puntuacion). Sin temas: el valor vacio, que ordena antes que cualquier tema.
+tema_orden([], '').
+tema_orden(Temas, Tema) :- sort(Temas, [Tema|_]).
+
+valor_puntuacion(_Clave-Candidato, Candidato).
+
+% ---------------------------------------------------------------------------
+% Orden de la lista de un dia (preferencia)
+% ---------------------------------------------------------------------------
+
+% ordenar_lista_dia(+Items, +Dia, +TemasDiaAnterior, +Ctx, -Ordenados)
+%   Ordena los problemas ya asignados al dia por la puntuacion ponderada
+%   descendente (debil > banda > progresiva > variedad), con desempate por
+%   identificador: es el orden en que el plan presenta el dia (AC1, AC5).
+ordenar_lista_dia(Items, Dia, Previos, Ctx, Ordenados) :-
+    maplist(preferencia_pura(Dia, Previos, Ctx), Items, ParesClave),
+    keysort(ParesClave, OrdenadosPares),
+    maplist(valor_puntuacion, OrdenadosPares, Ordenados).
+
+preferencia_pura(Dia, Previos, Ctx, Candidato, clave(NegScore, Id)-Candidato) :-
+    Ctx = pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados),
+    Candidato = candidato(Id, Rating, _Minutos, Temas, _Grupo),
+    objetivo_dia(Dia, N, Nivel, Min, Max, Objetivo),
+    debil_componente(Estados, Temas, Debil),
+    banda_componente(Rating, Nivel, Min, Max, Banda),
+    progresiva_componente(Rating, Min, Max, Objetivo, Progresiva),
+    variedad_componente(Previos, Temas, Variedad),
+    Score is Wd * Debil + Wb * Banda + Wp * Progresiva + Wv * Variedad,
+    NegScore is -Score.
+
+% ---------------------------------------------------------------------------
+% Componentes normalizados a [0,1]
+% ---------------------------------------------------------------------------
+
+% debil: 1 si algun tema del candidato esta debil en Estados, si no 0.
+debil_componente(_Estados, [], 0).
+debil_componente(Estados, [Tema|Temas], Debil) :-
+    (   member(estado(Tema, debil), Estados) -> Debil = 1
+    ;   debil_componente(Estados, Temas, Debil)
+    ).
+
+% banda: cercania del rating al objetivo central de la banda, normalizada
+% dentro de [nivel+min, nivel+max]. 1 en el objetivo, decae linealmente hacia
+% 0 al alejarse (anchura de banda como escala).
+banda_componente(Rating, Nivel, Min, Max, Banda) :-
+    Centro is Nivel + Min + (Max - Min) // 2,
+    Escala is Max - Min + 1,
+    Dist is abs(Rating - Centro),
+    Raw is 1 - Dist / Escala,
+    clamp01(Raw, Banda).
+
+% progresiva: cercania del rating al objetivo creciente del dia.
+progresiva_componente(Rating, Min, Max, Objetivo, Progresiva) :-
+    Escala is Max - Min + 1,
+    Dist is abs(Rating - Objetivo),
+    Raw is 1 - Dist / Escala,
+    clamp01(Raw, Progresiva).
+
+% variedad: 0 si el candidato comparte algun tema con los asignados el dia
+% anterior (tendencia a repetir tema en dias consecutivos), 1 si varia.
+variedad_componente([], _Temas, 1) :- !.
+variedad_componente(TemasPrevio, Temas, Variedad) :-
+    (   compartir_tema(Temas, TemasPrevio) -> Variedad = 0
+    ;   Variedad = 1
+    ).
+
+% compartir_tema(+Temas, +TemasPrevio): algun tema en las dos listas.
+% Caso base: lista vacia NO comparte nada (sin esta clausula, vacio se
+% interpretaria como "comparte" y todo candidato sin temas comunes con el dia
+% anterior se penalizaria igual que uno que repite tema).
+compartir_tema([H|_], Previo) :- member(H, Previo), !.
+compartir_tema([_|T], Previo) :- compartir_tema(T, Previo).
+
+clamp01(R, C) :-
+    (   R < 0 -> C = 0
+    ;   R > 1 -> C = 1
+    ;   C = R
+    ).
+
+% ---------------------------------------------------------------------------
+% Objetivo creciente del dia
+% ---------------------------------------------------------------------------
+
+% objetivo_dia(+Dia, +N, +Nivel, +Min, +Max, -Objetivo)
+%   Dia = 1 -> Nivel + Min.
+%   Dia > 1 -> Nivel + Min + (Max-Min)*(Dia-1)//(N-1)  (requiere N > 1).
+objetivo_dia(1, _N, Nivel, Min, _Max, Objetivo) :-
+    Objetivo is Nivel + Min.
+objetivo_dia(D, N, Nivel, Min, Max, Objetivo) :-
+    D > 1,
+    N1 is N - 1,
+    N1 > 0,
+    Paso is (Max - Min) * (D - 1) // N1,
+    Objetivo is Nivel + Min + Paso.
+
+% ---------------------------------------------------------------------------
+% Auxiliares sobre dia(Dia, Fecha, Disponible, Carga, Items)
+% ---------------------------------------------------------------------------
+
+temas_de_items([], []).
+temas_de_items([candidato(_Id, _Rating, _Minutos, Temas, _Grupo)|Rest], Todos) :-
+    temas_de_items(Rest, RestoTemas),
+    append(Temas, RestoTemas, Todos).
+
+quitar_asignados(SinAsignar, ItemsAnadidos, Resto) :-
+    findall(Id, member(candidato(Id, _R, _M, _T, _G), ItemsAnadidos), Ids),
+    exclude(asignado_ya(Ids), SinAsignar, Resto).
+
+asignado_ya(Ids, candidato(Id, _R, _M, _T, _G)) :- member(Id, Ids).
