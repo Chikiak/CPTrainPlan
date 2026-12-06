@@ -222,16 +222,30 @@ todos_trabajables_en([Tema|Temas], Pares, EstadosD, D) :-
     tema_trabajable(Tema, Pares, EstadosD),
     todos_trabajables_en(Temas, Pares, EstadosD, D).
 
-% Estados del día D: la entrada exacta si existe, si no la última disponible (monótono).
+% Estados del día D: la entrada exacta si existe, si no los de la última
+% etiqueta anterior a D (progreso monótono: entre esa etiqueta y D no hay
+% ningún día con problemas asignados, así que sus estados son los del día D).
+% Determinista: una única solución (sin backtracking que arrastre días futuros).
 estados_de_dia(EstadosDia, D, EstadosD) :-
     (   member(dia_estados(D, EstadosD), EstadosDia) -> true
-    ;   ultimo_dia_estados(EstadosDia, D0),
-        D0 < D,
-        member(dia_estados(D0, EstadosD), EstadosDia)
+    ;   estados_dia_anterior(EstadosDia, D, EstadosD)
     ).
 
-ultimo_dia_estados([dia_estados(D, _)|_], D).
-ultimo_dia_estados([_|Rest], D) :- ultimo_dia_estados(Rest, D).
+% Entrada con la mayor etiqueta < D. La lista se construye en orden ascendente
+% de días (anadir_dia_siguiente/4 añade al final y las etiquetas no se repiten),
+% así que basta con quedarse con la última del prefijo de etiquetas menores.
+% Falla si no hay ninguna entrada anterior (no ocurre: el día 1 siempre está).
+estados_dia_anterior([dia_estados(D0, E0)|Resto], D, Estados) :-
+    D0 < D,
+    (   estados_dia_anterior(Resto, D, E1) -> Estados = E1
+    ;   Estados = E0
+    ).
+
+% Último día con estados de la lista: el de la ÚLTIMA entrada (la lista va en
+% orden ascendente de días). Determinista: una única solución. Antes casaba con
+% la cabeza, así que su primera solución era siempre el día 1.
+ultimo_dia_estados([dia_estados(D, _)], D) :- !.
+ultimo_dia_estados([_|Resto], D) :- ultimo_dia_estados(Resto, D).
 
 % ---------------------------------------------------------------------------
 % Progreso incremental de estados por día (F1-04).
