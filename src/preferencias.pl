@@ -22,14 +22,17 @@
 %
 % Punto de entrada:
 %   asignar_por_preferencia(+N, +Fechas, +Disponibles, +Candidatos, +Estados,
-%                            +Nivel, -PlanDias)
+%                           +Pares, +Nivel, -PlanDias)
+%     Pares = lista tema-prerrequisito, usada para calcular min_dia por
+%     candidato y excluir de la oferta del dia los candidatos cuyo prerrequisito
+%     aun no esta cubierto (F1-04: desbloqueo durante el plan).
 %     PlanDias = la misma lista dia(Dia, Fecha, Disponible, Carga, Items) que
 %     construye construir_plan/5 (src/plan.pl), lista para imprimir_dia/3 y para
 %     escribir_plan/8 (src/salida.pl).
 %
 % Criterio (determinista y total):
 %   Para cada dia, de dia 1 a dia N, se ordenan los candidatos aun sin asignar
-%   por la clave de oferta de ESE dia:
+%   POR LA CLAVE DE OFERTA DE ESE DIA:
 %     1. debil primero: los candidatos con algun tema 'debil' en Estados se
 %        ofrecen antes (AC1: los debiles caen en dias anteriores).
 %     2. mas cercano al objetivo creciente del dia
@@ -46,14 +49,11 @@
 %        (F1-02) de config/parametros.pl: ningun numero de peso aparece
 %        escrito en este archivo.
 %     4. Empate final: identificador de problema alfabetico (orden total).
+%   F1-04: antes de ordenar la oferta de un dia, se excluyen los candidatos
+%   cuyo min_dia (primer dia en que todos sus temas son trabajables) es mayor
+%   que el dia actual. Un tema cuyo prerrequisito se cubre dentro del plan pasa
+%   a trabajable desde el dia siguiente.
 %   Sin get_time/1, sin fechas del sistema ni aleatoriedad (RNF-5).
-%
-%   La clave 1 decide EN QUE DIA cae un problema (AC1) y la clave 2 cual es el
-%   dia que le corresponde (AC2: la dificultad crece). La puntuacion ponderada
-%   (clave 3) ordena la lista de cada dia y desempata cuando varios compiten
-%   por el mismo hueco (AC5) y cuando empatan en cercania al objetivo.
-%   Ordenar solo por la puntuacion pondera el centro de la banda por encima del
-%   objetivo del dia, y la dificultad deja de crecer.
 %
 %   Tras el primer pase se repite el recorrido por todos los dias con los
 %   candidatos que quedan, hasta que ninguno quepa en ningun hueco:
@@ -66,22 +66,25 @@
 % ---------------------------------------------------------------------------
 
 % asignar_por_preferencia(+N, +Fechas, +Disponibles, +Candidatos, +Estados,
-%                         +Nivel, -PlanDias)
-asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Nivel,
-                        PlanDias) :-
+%                         +Pares, +Nivel, -PlanDias)
+asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Pares,
+                        Nivel, PlanDias) :-
     peso(debil, Wd),
     peso(banda, Wb),
     peso(progresiva, Wp),
     peso(variedad, Wv),
     banda_nivel_min(Min),
     banda_nivel_max(Max),
-    contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Ctx),
+    contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
     dias_vacios(N, Fechas, Disponibles, 1, Plan0),
-    rellenar(Plan0, Candidatos, Ctx, [], PlanDias, _SinAsignar),
+    % Estados del dia 1 = estados iniciales (del historial real).
+    EstadosDia0 = [dia_estados(1, Estados)],
+    rellenar(Plan0, Candidatos, Ctx, [], EstadosDia0, PlanDias, _SinAsignar,
+             _EstadosDiaFinal),
     !.  % un unico plan: determinismo (RNF-5) y sin choicepoints
 
-contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados,
-         pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados)).
+contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares,
+         pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares)).
 
 % Un dia vacio por posicion: dia(Dia, Fecha, Disponible, 0, []).
 dias_vacios(N, _Fechas, _Disponibles, D, []) :- D > N, !.
@@ -94,47 +97,64 @@ dias_vacios(N, [Fecha|Fechas], [Disponible|Disponibles], D,
 % Recorrido de dias hasta que ningun candidato quepa en ningun hueco
 % ---------------------------------------------------------------------------
 
-% rellenar(+Plan, +SinAsignar, +Ctx, +TemasPrevios, -Plan, -SinAsignar)
+% rellenar(+Plan, +SinAsignar, +Ctx, +TemasPrevios, +EstadosDia,
+%          -Plan, -SinAsignar, -EstadosDiaFinal)
 %   Un pase por todos los dias (del 1 al N). Si se ha colocado algun
 %   candidato Y quedan candidatos sin asignar, se repite el pase con los
-%   que quedan. Cuando SinAsignar1 = [] el pase extra no puede colocar
-%   nada (pase_dias/7 con la lista vacia deja el plan intacto), asi que se
-%   evita recorrer los dias una vez mas.
-rellenar(Plan, SinAsignar, Ctx, Previos, PlanFinal, Restantes) :-
-    pase_dias(Plan, SinAsignar, Ctx, Previos, Plan1, SinAsignar1, Cambio),
+%   que quedan (EstadosDia se actualiza dia a dia con los problemas
+%   asignados: progreso mononotono, F1-04). Cuando SinAsignar1 = [] el pase
+%   extra no puede colocar nada (pase_dias/7 con la lista vacia deja el plan
+%   intacto), asi que se evita recorrer los dias una vez mas.
+rellenar(Plan, SinAsignar, Ctx, Previos, EstadosDia, PlanFinal, Restantes,
+         EstadosDiaFinal) :-
+    pase_dias(Plan, SinAsignar, Ctx, Previos, EstadosDia, Plan1, SinAsignar1,
+              EstadosDia1, Cambio),
     (   Cambio == true, SinAsignar1 \== [] ->
-        rellenar(Plan1, SinAsignar1, Ctx, Previos, PlanFinal, Restantes)
+        rellenar(Plan1, SinAsignar1, Ctx, Previos, EstadosDia1, PlanFinal,
+                 Restantes, EstadosDiaFinal)
     ;   PlanFinal = Plan1,
-        Restantes = SinAsignar1
+        Restantes = SinAsignar1,
+        EstadosDiaFinal = EstadosDia1
     ).
 
-% pase_dias(+Plan, +SinAsignar, +Ctx, +TemasDiaAnterior,
-%           -Plan, -SinAsignar, -Cambio)
+% pase_dias(+DiasRestantes, +SinAsignar, +Ctx, +TemasDiaAnterior, +EstadosDiaIn,
+%           -Plan, -SinAsignar, -EstadosDiaOut, -Cambio)
 %   Un dia solo se rellena con su hueco RESTANTE (Disponible - Carga): el
 %   empaquetado de construir_plan/5 empieza siempre con el dia vacio, asi que
 %   ofrecerle la disponibilidad completa volveria a colocar problemas que ya
 %   estan en el dia y pasaria de la carga permitida.
-pase_dias([], SinAsignar, _Ctx, _Previos, [], SinAsignar, false).
+pase_dias([], _, _, _, EstadosDia, [], _, EstadosDia, false).
 pase_dias([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
-          Previos, [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
-          SinAsignar1, Cambio) :-
+          Previos, EstadosDiaIn,
+          [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
+          SinAsignar1, EstadosDiaOut, Cambio) :-
+    Ctx = pref(_N, _Wd, _Wb, _Wp, _Wv, _Min, _Max, _Nivel, _Estados, Pares),
     (   SinAsignar = [] ->
         Items1 = Items,
         Carga1 = Carga,
         Resto = SinAsignar,
-        CambioDia = false
+        CambioDia = false,
+        EstadosDiaDia = EstadosDiaIn
     ;   Hueco is Disponible - Carga,
-        ofrecer_para_dia(SinAsignar, Dia, Previos, Ctx, Ofrecidos),
+        % F1-04: solo se ofrece al dia los candidatos cuyo min_dia <= Dia,
+        % es decir, cuyos temas son trabajables desde este dia (o antes).
+        include(cabe_en_dia(Dia, Pares, EstadosDiaIn), SinAsignar, Elegibles),
+        ofrecer_para_dia(Elegibles, Dia, Previos, Ctx, Ofrecidos),
         construir_plan(1, [Fecha], [Hueco], Ofrecidos,
                        [dia(_, _, _, CargaAnadida, ItemsAnadidos)]),
         (   ItemsAnadidos = [] ->
             Items1 = Items,
             Carga1 = Carga,
             Resto = SinAsignar,
-            CambioDia = false
+            CambioDia = false,
+            EstadosDiaDia = EstadosDiaIn
         ;   append(Items, ItemsAnadidos, Items2),
             Carga1 is Carga + CargaAnadida,
             quitar_asignados(SinAsignar, ItemsAnadidos, Resto),
+            % Progreso mononotono (F1-04): los estados del dia siguiente
+            % incluyen el efecto de los problemas asignados este dia.
+            anadir_dia_siguiente(EstadosDiaIn, Dia, ItemsAnadidos,
+                                 EstadosDiaDia),
             % La lista del dia se presenta por orden de preferencia (AC5), no
             % por el orden en que se han ido rellenando sus huecos.
             ordenar_lista_dia(Items2, Dia, Previos, Ctx, Items1),
@@ -142,10 +162,18 @@ pase_dias([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
         )
     ),
     temas_de_items(Items1, TemasDia),
-    pase_dias(Dias, Resto, Ctx, TemasDia, Plan1, SinAsignar1, CambioResto),
+    pase_dias(Dias, Resto, Ctx, TemasDia, EstadosDiaDia, Plan1, SinAsignar1,
+              EstadosDiaOut, CambioResto),
     (   CambioDia -> Cambio = true
     ;   Cambio = CambioResto
     ).
+
+% cabe_en_dia(+Dia, +Pares, +EstadosDia, +Candidato)
+%   Cierto si el candidato puede ofrecerse el dia D: su min_dia (primer dia en
+%   que todos sus temas son trabajables) es <= D. Falla si nunca lo es.
+cabe_en_dia(Dia, Pares, EstadosDia, Candidato) :-
+    min_dia(Candidato, Pares, EstadosDia, Dc),
+    Dc =< Dia.
 
 % ---------------------------------------------------------------------------
 % Orden de oferta para un dia concreto
@@ -171,7 +199,7 @@ ofrecer_para_dia(SinAsignar, Dia, Previos, Ctx, Ofrecidos) :-
 %   dias consecutivos (AC3). El identificador sigue siendo el ultimo desempate.
 puntuacion(Dia, Previos, Ctx, Candidato,
            clave(NegDebil, Distancia, NegScore, Tema, Id)-Candidato) :-
-    Ctx = pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados),
+    Ctx = pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, _Pares),
     Candidato = candidato(Id, Rating, _Minutos, Temas, _Grupo),
     objetivo_dia(Dia, N, Nivel, Min, Max, Objetivo),
     debil_componente(Estados, Temas, Debil),
@@ -205,7 +233,7 @@ ordenar_lista_dia(Items, Dia, Previos, Ctx, Ordenados) :-
     maplist(valor_puntuacion, OrdenadosPares, Ordenados).
 
 preferencia_pura(Dia, Previos, Ctx, Candidato, clave(NegScore, Id)-Candidato) :-
-    Ctx = pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados),
+    Ctx = pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, _Pares),
     Candidato = candidato(Id, Rating, _Minutos, Temas, _Grupo),
     objetivo_dia(Dia, N, Nivel, Min, Max, Objetivo),
     debil_componente(Estados, Temas, Debil),

@@ -122,3 +122,145 @@ intento_de_tema(Tema, Catalogo, Intento) :-
 % Argumentos (Catalogo, Intento, Veredicto) para usarse directamente con maplist/3.
 veredicto_de_intento(Catalogo, Intento, Veredicto) :-
     veredicto_intento(Intento, Catalogo, Veredicto, _Motivos).
+
+% ---------------------------------------------------------------------------
+% Estados de tema por día, con los problemas asignados del plan (F1-04).
+% Progreso monótono: un problema asignado cuenta como acierto de sus temas
+% desde el día siguiente. Los estados solo avanzan, nunca retroceden.
+% ---------------------------------------------------------------------------
+
+% estados_con_asignados(+EstadosIniciales, +Asignados, -EstadosDia)
+%   EstadosDia = lista de dia_estados(D, EstadosD) para D = 1..MaxD,
+%   donde MaxD es el último día que tiene asignados (o 1 si no los hay).
+%   EstadosD = EstadosIniciales más el efecto de un acierto sobre los temas
+%   de cada problema asignado en días 1..D-1. Día 1 = EstadosIniciales.
+estados_con_asignados(EstadosIniciales, Asignados, EstadosDia) :-
+    (   Asignados = [] ->
+        EstadosDia = [dia_estados(1, EstadosIniciales)]
+    ;
+        max_dia_asignado(Asignados, MaxD),
+        % Un día extra tras el último asignado: el desbloqueo ocurre el día
+        % siguiente a la asignación que cubre el prerrequisito, y tras eso los
+        % estados ya no cambian (progreso monótono).
+        Limite is MaxD + 2,
+        estados_para_dias(1, Limite, Asignados, EstadosIniciales, EstadosDia)
+    ).
+
+estados_para_dias(D, Limite, _Asignados, _Estados, []) :- D >= Limite, !.
+estados_para_dias(D, Limite, Asignados, EstadosPrevios,
+                  [dia_estados(D, EstadosDia)|Resto]) :-
+    estados_dia(EstadosPrevios, Asignados, D, EstadosDia),
+    D1 is D + 1,
+    estados_para_dias(D1, Limite, Asignados, EstadosDia, Resto).
+
+% Estados del día D: Estados base más aciertos de asignados en días estrictamente menores.
+estados_dia(EstadosBase, Asignados, D, EstadosDia) :-
+    findall(estado(Tema, EstadoNuevo),
+            (   member(estado(Tema, EstadoBase), EstadosBase),
+                efecto_acierto_para_dia(Tema, Asignados, D, EstadoBase, EstadoNuevo)
+            ),
+            EstadosDia).
+
+% Si el tema recibe al menos un acierto en días < D, aplica la transición;
+% si no, se mantiene su estado base (progreso monótono).
+efecto_acierto_para_dia(Tema, Asignados, D, EstadoBase, EstadoNuevo) :-
+    (   existe_acierto_en(Tema, Asignados, D) ->
+        efecto_acierto(EstadoBase, EstadoNuevo)
+    ;   EstadoNuevo = EstadoBase
+    ).
+
+existe_acierto_en(Tema, Asignados, D) :-
+    member(dia(Dia, _F, _Disp, _Carga, Items), Asignados),
+    Dia < D,
+    member(candidato(_Id, _R, _M, Temas, _G), Items),
+    member(Tema, Temas).
+
+% Transición de estado ante un acierto del tema.
+% Un acierto lleva sin_datos y debil a en_progreso (cubierto);
+% en_progreso y dominado se mantienen cubiertos.
+efecto_acierto(dominado, dominado).
+efecto_acierto(en_progreso, en_progreso).
+efecto_acierto(sin_datos, en_progreso).
+efecto_acierto(debil, en_progreso).
+
+max_dia_asignado([], 1).
+max_dia_asignado(Asignados, Max) :-
+    max_dia_idx(Asignados, 1, Max).
+
+max_dia_idx([], Max, Max).
+max_dia_idx([dia(D, _F, _Disp, _Carga, _Items)|Rest], Max0, Max) :-
+    (   D > Max0 -> Max1 = D
+    ;   Max1 = Max0
+    ),
+    max_dia_idx(Rest, Max1, Max).
+
+% min_dia(+Candidato, +Pares, +EstadosDia, -Dia)
+%   Dia = 1 si todos los temas del candidato son trabajables con los estados
+%   iniciales; si no, el primer día D >= 2 tal que todos sus temas sean
+%   trabajables con los estados de ese día (o falla si nunca lo son).
+min_dia(Candidato, Pares, EstadosDia, Dia) :-
+    Candidato = candidato(_Id, _R, _M, Temas, _G),
+    estados_de_dia(EstadosDia, 1, Estados1),
+    (   todos_trabajables_en(Temas, Pares, Estados1, 1) -> Dia = 1
+    ;   ultimo_dia_estados(EstadosDia, MaxD),
+        min_dia_desde(2, MaxD, Temas, Pares, EstadosDia, Dia)
+    ).
+
+min_dia_desde(D, MaxD, Temas, Pares, EstadosDia, D) :-
+    D =< MaxD,
+    estados_de_dia(EstadosDia, D, EstadosD),
+    todos_trabajables_en(Temas, Pares, EstadosD, D),
+    !.
+min_dia_desde(D0, MaxD, Temas, Pares, EstadosDia, Dia) :-
+    D0 < MaxD,
+    D1 is D0 + 1,
+    min_dia_desde(D1, MaxD, Temas, Pares, EstadosDia, Dia).
+
+% Todos los temas trabajables en el día D (usando estados acumulados hasta ese día).
+todos_trabajables_en([], _Pares, _EstadosD, _D).
+todos_trabajables_en([Tema|Temas], Pares, EstadosD, D) :-
+    tema_trabajable(Tema, Pares, EstadosD),
+    todos_trabajables_en(Temas, Pares, EstadosD, D).
+
+% Estados del día D: la entrada exacta si existe, si no la última disponible (monótono).
+estados_de_dia(EstadosDia, D, EstadosD) :-
+    (   member(dia_estados(D, EstadosD), EstadosDia) -> true
+    ;   ultimo_dia_estados(EstadosDia, D0),
+        D0 < D,
+        member(dia_estados(D0, EstadosD), EstadosDia)
+    ).
+
+ultimo_dia_estados([dia_estados(D, _)|_], D).
+ultimo_dia_estados([_|Rest], D) :- ultimo_dia_estados(Rest, D).
+
+% ---------------------------------------------------------------------------
+% Progreso incremental de estados por día (F1-04).
+% Un problema asignado por el plan es, a efectos de progreso, un acierto
+% nuevo de su problema: sus temas pasan al siguiente estado cubierto.
+% ---------------------------------------------------------------------------
+
+% anadir_dia_siguiente(+EstadosDia, +D, +Items, -EstadosDiaNuevo)
+%   Añade dia_estados(D+1, EstadosD1) donde EstadosD1 = estados del día D
+%   más el efecto de un acierto sobre los temas de Items.
+anadir_dia_siguiente(EstadosDia, D, Items, EstadosDiaNuevo) :-
+    D1 is D + 1,
+    estados_de_dia(EstadosDia, D, EstadosD),
+    aplicar_aciertos_items(Items, EstadosD, EstadosD1),
+    append(EstadosDia, [dia_estados(D1, EstadosD1)], EstadosDiaNuevo).
+
+% Aplica el efecto de un acierto sobre los temas de cada candidato de Items.
+aplicar_aciertos_items([], Estados, Estados).
+aplicar_aciertos_items([candidato(_I, _R, _M, Temas, _G)|Rest], Estados0, Estados2) :-
+    aplicar_aciertos_temas(Temas, Estados0, Estados1),
+    aplicar_aciertos_items(Rest, Estados1, Estados2).
+
+aplicar_aciertos_temas([], Estados, Estados).
+aplicar_aciertos_temas([T|Ts], Estados0, Estados2) :-
+    (   member(estado(T, E0), Estados0),
+        efecto_acierto(E0, E1),
+        E1 \= E0 ->
+        select(estado(T, E0), Estados0, EstadosTmp),
+        append(EstadosTmp, [estado(T, E1)], Estados1)
+    ;   Estados1 = Estados0
+    ),
+    aplicar_aciertos_temas(Ts, Estados1, Estados2).
