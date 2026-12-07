@@ -46,3 +46,8 @@ peso_debil(40).
 peso_banda(30).
 peso_progresiva(20).
 peso_variedad(10).
+
+% F2-02: cupo diario de repasos (% de la disponibilidad del día).
+% Valor inicial 40: los repasos de un día no superan el 40 % de su disponibilidad.
+% Editable sin tocar src/ (RNF-3): se lee desde el archivo de parámetros en uso.
+repaso_pct_max(40).
