@@ -8,6 +8,7 @@
 :- consult('../config/parametros.pl').
 :- consult('../src/historial.pl').
 :- consult('../src/fallo.pl').
+:- consult('../src/repasos.pl').
 :- consult('../src/prerrequisitos.pl').
 :- consult('../src/temas.pl').
 :- consult('../src/candidatos.pl').
@@ -20,6 +21,7 @@
 :- consult('test_catalogo.pl').
 :- consult('tests/test_disponibilidad.pl').
 :- consult('test_fallo.pl').
+:- consult('test_repasos.pl').
 :- consult('test_temas.pl').
 :- consult('test_b5.pl').
 :- consult('test_candidatos.pl').
