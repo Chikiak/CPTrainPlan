@@ -182,7 +182,7 @@ test(multiples_pases_no_pierden_items_ac3) :-
     Disp = [0,0,130,0,0],
     length(Fechas, N),
     asignar_por_preferencia_repasos(N, Fechas, Disp, Candidatos, Repasos,
-                                    Estados, Pares, 1200, PlanDias),
+                                    R0, Estados, Pares, 1200, PlanDias),
     % Día 3 (el único con cupo): los dos repasos ANTES que el nuevo 'pa'.
     items_del_dia(PlanDias, 3, Items3),
     Items3 = [candidato('1850B1',_,_,_,_), candidato('1850A',_,_,_,_),
@@ -205,7 +205,7 @@ test(multiples_pases_no_pierden_items_ac3) :-
 % 1850B2 (topic math). El dependiente 1850C (topic dp) sólo debe asignarse
 % DESPUÉS de que 'math' quede cubierto (nunca antes), y los repasos mantienen
 % su cupo diario y su orden (fallado más reciente primero) por delante de los
-% nuevos. El argumento Estados es el 6º y Pares el 7º de asignar_por_preferencia_repasos/9.
+% nuevos. El argumento Estados es el 7º y Pares el 8º de asignar_por_preferencia_repasos/10.
 test(con_prerrequisitos_ac3) :-
     once((
     repasos0(R0),
@@ -217,7 +217,7 @@ test(con_prerrequisitos_ac3) :-
     Pares = [dp-math],
     Estados = [estado(dp, sin_datos), estado(math, sin_datos)],
     asignar_por_preferencia_repasos(N, Fechas, Disp, Cand, Repasos,
-                                    Estados, Pares, 1200, PlanDias),
+                                    R0, Estados, Pares, 1200, PlanDias),
     % Cargas dentro de disponibilidad y consistentes con los ítems; sin duplicados.
     maplist(carga_ok, PlanDias),
     maplist(carga_coincide_con_items, PlanDias),

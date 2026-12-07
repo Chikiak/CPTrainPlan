@@ -421,7 +421,7 @@ rellenar_repasos(Plan, SinAsignar, Repasos, RepasosCompletos, Ctx, Previos,
 %   En la base se propaga SinAsignar (los que quedaron sin colocar) para que
 %   rellenar_repasos/9 pueda reintentarlos en un segundo pasada: si aquí se
 %   devolviera [], los sobrantes se perderían y nunca habría pasada 2.
-pase_dias_repasos([], SinAsignar, _, _, _, EstadosDiaIn, [], SinAsignar, EstadosDiaIn, false, []).
+pase_dias_repasos([], SinAsignar, _, _, _, _, EstadosDiaIn, [], SinAsignar, EstadosDiaIn, false, []).
 pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
                   RepasosIn, RepasosCompletos, Ctx, Previos, EstadosDiaIn,
                   [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
@@ -483,3 +483,28 @@ pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
     ;   Cambio = CambioResto
     ),
     RepasosOut = RepasosFinal.
+
+% ---------------------------------------------------------------------------
+% Repasos como candidatos (F2-03): orden y conversion a candidato.
+% ---------------------------------------------------------------------------
+
+% orden_repaso_fecha(+Op, +Repaso1, +Repaso2): predsort descendente por
+% FechaFallado (mas reciente primero), desempate por identificador alfabetico.
+% predsort llama al comparador como Goal(Op, Elem1, Elem2).
+orden_repaso_fecha(Op, repaso(Id1, F1, _, _, _, _), repaso(Id2, F2, _, _, _, _)) :-
+    (   F1 == F2 ->
+        compare(Op, Id1, Id2)
+    ;   compare(Op, F2, F1)
+    ).
+
+% repaso_a_candidato(+Cat, +Repaso, -Candidato): convierte un repaso en un
+% candidato cuyo coste es limite_por_rating(Rating) (F2-02: coste del repaso).
+% FechaFallado y Motivo se conservan en el termino repaso para la regla de
+% fecha y el motivo de salida; el candidato solo lleva los campos de
+% candidato/5 (sin romper los usos existentes).
+repaso_a_candidato(_Cat, repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
+                   candidato(Id, Rating, Coste, Temas, Grupo)) :-
+    limite_por_rating(Rating, Coste),
+    (   Temas = [] -> Grupo = sin_tema
+    ;   Grupo = con_tema
+    ).

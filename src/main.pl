@@ -433,7 +433,7 @@ cmd_plan(Opts) :-
     excluir_resueltos(Intentos, Resueltos, IntentosFiltrados),
     lista_repasos(IntentosFiltrados, Cat, Repasos0),
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
-    maplist(repaso_a_candidato, RepasosOrdenados, RepasosCand),
+    maplist(repaso_a_candidato(Cat), RepasosOrdenados, RepasosCand),
     asignar_por_preferencia_repasos(Dias, Fechas, Disponibles, Candidatos,
                                     RepasosCand, RepasosOrdenados, Estados,
                                     Pares, Nivel, PlanDias),
@@ -519,29 +519,3 @@ imprimir_candidato(candidato(Id, Rating, Minutos, Temas, Grupo)) :-
 temas_para_salida(sin_tema, [], '(sin_tema)').
 temas_para_salida(con_tema, Temas, Texto) :-
     atomic_list_concat(Temas, ', ', Texto).
-
-% ---------------------------------------------------------------------------
-% Repasos como candidatos (F2-02): se obtienen del historial, se ordenan por
-% fallado más reciente primero (desempate alfabético) y se convierten a
-% candidatos con coste = límite por rating (no los minutos del intento).
-% -------------------------------------------------------------------------%
-
-% orden_repaso_fecha(+Op, +Repaso1, +Repaso2): orden del comparador de
-% predsort/3, que llama al predicado como Goal(Order, Elem1, Elem2).
-% Orden: descendente por FechaFallado (más reciente primero), desempate por
-% identificador alfabético.
-orden_repaso_fecha(Op, repaso(Id1, F1, _, _, _, _), repaso(Id2, F2, _, _, _, _)) :-
-    (   F1 == F2 ->
-        compare(Op, Id1, Id2)
-    ;   compare(Op, F2, F1)
-    ).
-
-% repaso_a_candidato(+Repaso, -Candidato): convierte un repaso en un
-% candidato cuyo coste es límite_por_rating(Rating) (F2-02: coste del repaso).
-% El catálogo no se usa: el coste proviene de la tabla de parámetros en uso.
-repaso_a_candidato(repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
-                   candidato(Id, Rating, Coste, Temas, Grupo)) :-
-    limite_por_rating(Rating, Coste),
-    (   Temas = [] -> Grupo = sin_tema
-    ;   Grupo = con_tema
-    ).
