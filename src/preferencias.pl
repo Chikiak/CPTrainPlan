@@ -353,39 +353,36 @@ cupo_repasos(Disponible, Cupo) :-
     repaso_pct_max(Pct),
     Cupo is Pct * Disponible // 100.
 
-% colocar_repasos_para_dia(+RepasosIn, +Dia, +Previos, +Ctx, +Hueco,
-%                            -Items, -Carga, -Rest, -Cambio)
-%   Coloca los repasos (ya ordenados: fallado más reciente primero,
-%   desempate alfabético) en el día mientras quepan en Hueco (límite = cupo).
-%   Los que no caben pasan a Rest para el día siguiente. Cambio=true si se
-%   colocó al menos uno.
-% Coloca los repasos (ya ordenados: fallado más reciente primero,
-% desempate alfabético) en el día mientras quepan en Hueco (límite = cupo) y
-% se cumpla la regla de fecha (FechaFallado < Fecha del día).
-% RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
-% Los que no caben o aún no son asignables pasan a Rest para el día siguiente.
-% Cambio=true si se colocó al menos uno.
-colocar_repasos_para_dia([], _, _, _, _, _, [], 0, [], false).
-colocar_repasos_para_dia([R|Rs], RepasosCompletos, Fecha, _, _, Hueco,
+% colocar_repasos_para_dia(+RepasosIn, +RepasosCompletos, +Fecha, +Hueco,
+%                           -Items, -Carga, -Rest, -Cambio)
+%   Coloca los repasos (ya ordenados: fallado más reciente primero, desempate
+%   alfabético) en el día mientras quepan en Hueco (límite = cupo diario
+%   repaso_pct_max % de la disponibilidad) y se cumpla la regla de fecha
+%   FechaFallado @< Fecha (el día es estrictamente posterior al fallo).
+%   RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
+%   Los que no caben o aún no son asignables pasan a Rest para el día
+%   siguiente. Cambio=true si se colocó al menos uno.
+colocar_repasos_para_dia([], _, _, _, [], 0, [], false).
+colocar_repasos_para_dia([R|Rs], RepasosCompletos, Fecha, Hueco,
                          [R|Items], CargaTotal, Rest, true) :-
     candidato(Id, _, Coste, _, _) = R,
     member(repaso(Id, FechaFallado, _, _, _, _), RepasosCompletos),
-    FechaFallado @< Fecha,             % regla de fecha: el día es estrictamente posterior al fallo
-    Coste =< Hueco,                    % cupo diario
+    FechaFallado @< Fecha,
+    Coste =< Hueco,
     Hueco1 is Hueco - Coste,
-    colocar_repasos_para_dia(Rs, RepasosCompletos, Fecha, _, _, Hueco1,
+    colocar_repasos_para_dia(Rs, RepasosCompletos, Fecha, Hueco1,
                              Items, CargaRest, Rest, _),
     CargaTotal is Coste + CargaRest.
-colocar_repasos_para_dia([R|Rs], RepasosCompletos, Fecha, _, _, Hueco,
+colocar_repasos_para_dia([R|Rs], RepasosCompletos, Fecha, Hueco,
                          Items, CargaTotal, [R|Rest], Cambio) :-
     candidato(Id, _, Coste, _, _) = R,
     (   member(repaso(Id, FechaFallado, _, _, _, _), RepasosCompletos) ->
-        (   FechaFallado @>= Fecha -> true   % aún no ha llegado el día tras el fallo
-        ;   Coste > Hueco                   % no cabe en el cupo restante
+        (   FechaFallado @>= Fecha -> true
+        ;   Coste > Hueco
         )
-    ;   true                                % sin ficha de repaso: se deferra
+    ;   true
     ),
-    colocar_repasos_para_dia(Rs, RepasosCompletos, Fecha, _, _, Hueco,
+    colocar_repasos_para_dia(Rs, RepasosCompletos, Fecha, Hueco,
                              Items, CargaTotal, Rest, Cambio).
 
 % ---------------------------------------------------------------------------
@@ -437,8 +434,8 @@ pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
     ;   Hueco is Disponible - Carga,
         cupo_repasos(Disponible, Cupo),
         HuecoR is min(Cupo, Hueco),
-        colocar_repasos_para_dia(RepasosIn, RepasosCompletos, Fecha, Previos, Ctx,
-                                 HuecoR, ItemsR, CargaR, RepasosDespues, CambioR),
+        colocar_repasos_para_dia(RepasosIn, RepasosCompletos, Fecha, HuecoR,
+                                 ItemsR, CargaR, RepasosDespues, CambioR),
         HuecoN is Hueco - CargaR,
         (   SinAsignar = [] ->
             ItemsN = [],
