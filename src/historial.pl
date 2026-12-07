@@ -106,6 +106,7 @@ validar_fecha(Fecha, _Archivo, _LineaNum) :-
     integer(Ano), integer(Mes), integer(Dia),
     Mes >= 1, Mes =< 12,
     Dia >= 1, Dia =< 31,
+    dia_valido_mes(Ano, Mes, Dia),
     !.
 validar_fecha(Fecha, Archivo, LineaNum) :-
     format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, Fecha]),
@@ -115,6 +116,24 @@ es_digitos(S) :-
     string_chars(S, Chars),
     maplist(char_type_digit, Chars).
 char_type_digit(C) :- char_type(C, digit).
+
+% Año bisiesto según el calendario gregoriano.
+bisiesto(A) :-
+    A mod 4 =:= 0,
+    (   A mod 100 =:= 0 -> A mod 400 =:= 0 ; true ).
+
+% Días del mes M del año A (febrero 28/29 según bisiesto).
+dias_mes(A, 2, 29) :- bisiesto(A), !.
+dias_mes(_A, 2, 28).
+dias_mes(_A, 1, 31). dias_mes(_A, 3, 31). dias_mes(_A, 4, 30).
+dias_mes(_A, 5, 31). dias_mes(_A, 6, 30). dias_mes(_A, 7, 31).
+dias_mes(_A, 8, 31). dias_mes(_A, 9, 30). dias_mes(_A, 10, 31).
+dias_mes(_A, 11, 30). dias_mes(_A, 12, 31).
+
+% Día D válido para el mes M del año A.
+dia_valido_mes(A, M, D) :-
+    dias_mes(A, M, Max),
+    D =< Max.
 
 % Minutos: entero no negativo compuesto solo por dígitos (sin + ni - ni espacios).
 validar_minutos(Minutos, MinStr, _Archivo, _LineaNum) :-

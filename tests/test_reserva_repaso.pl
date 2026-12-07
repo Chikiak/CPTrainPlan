@@ -62,9 +62,8 @@ plan_con(PlanDias) :-
 
 % Ítems de un día que son repaso (por identificador).
 repaso_items([], []).
-repaso_items([Item|Rest], [Item|RRest]) :-
-    Item = candidato(Id, _, _, _, _),
-    member(Id, ['1850A','1850B1']),
+repaso_items([candidato(Id,_R,C,_T,_G)|Rest], [candidato(Id,_R,C,_T,_G)|RRest]) :-
+    memberchk(Id, ['1850A','1850B1']),
     repaso_items(Rest, RRest).
 repaso_items([_|Rest], RRest) :-
     repaso_items(Rest, RRest).
@@ -87,9 +86,13 @@ dia_de([_|PlanDias], Id, D) :-
 % ---------------------------------------------------------------------------
 % AC1: repasos_no_superan_pct_max
 % ---------------------------------------------------------------------------
+% El choicepoint remanente del planificador (src/preferencias.pl, fuera de
+% alcance de F2-05) se corta aquí: la propiedad del cupo se verifica sobre el
+% primer plan válido y la prueba no deja choicepoint.
 test(repasos_no_superan_pct_max) :-
     once((plan_con(PlanDias),
-          maplist(dia_repasos_ok, PlanDias))).
+          maplist(dia_repasos_ok, PlanDias))),
+    !.
 
 dia_repasos_ok(dia(_D,_F,Disponible,_Carga,Items)) :-
     repaso_items(Items, RepItems),

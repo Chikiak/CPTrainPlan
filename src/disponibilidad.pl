@@ -71,14 +71,10 @@ linea_a_par_disp(Linea, Archivo, LineaNum, Fecha-Minutos) :-
         halt(1)
     ).
 
-validar_fecha_disp(FechaStr, _Archivo, _LineaNum) :-
-    split_string(FechaStr, "-", "", [A, M, D]),
-    atom_string(AAtom, A), atom_number(AAtom, Ano),
-    atom_string(MAtom, M), atom_number(MAtom, Mes),
-    atom_string(DAtom, D), atom_number(DAtom, Dia),
-    integer(Ano), integer(Mes), integer(Dia),
-    Mes >= 1, Mes =< 12,
-    Dia >= 1, Dia =< 31,
+validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
+    % Reutiliza la validación completa de fecha de src/historial.pl
+    % (forma ISO + día válido según mes, incluido bisiesto).
+    validar_fecha(FechaStr, Archivo, LineaNum),
     !.
 validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
     format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, FechaStr]),
@@ -133,17 +129,6 @@ sumar_un_dia(A, M, D, A1, M1, D1) :-
         A1 = A, M1 is M + 1, D1 = 1
     ;   A1 is A + 1, M1 = 1, D1 = 1
     ).
-
-dias_mes(A, 2, 29) :- bisiesto(A), !.
-dias_mes(_A, 2, 28).
-dias_mes(_A, 1, 31). dias_mes(_A, 3, 31). dias_mes(_A, 4, 30).
-dias_mes(_A, 5, 31). dias_mes(_A, 6, 30). dias_mes(_A, 7, 31).
-dias_mes(_A, 8, 31). dias_mes(_A, 9, 30). dias_mes(_A, 10, 31).
-dias_mes(_A, 11, 30). dias_mes(_A, 12, 31).
-
-bisiesto(A) :-
-    A mod 4 =:= 0,
-    (   A mod 100 =:= 0 -> A mod 400 =:= 0 ; true ).
 
 formato_fecha(A, M, D, Fecha) :-
     numero_a_atomo_dos_digitos(M, Ms),

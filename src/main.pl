@@ -97,27 +97,42 @@ resolve(Path, Full) :-
         atom_concat(Prefix, Path, Full)
     ).
 
-% Analiza las opciones de los subcomandos de F0. Cualquier opción desconocida
-% o bandera sin valor emite 'error:' en user_error y termina con halt(1).
-parse_opts([], []).
-parse_opts(['--catalogo', V|R], [catalogo=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--problema', V|R], [problema=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--parametros', V|R], [parametros=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--historial', V|R], [historial=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--prerrequisitos', V|R], [prerrequisitos=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--resueltos', V|R], [resueltos=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--nivel', V|R], [nivel=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--disponibilidad', V|R], [disponibilidad=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--salida', V|R], [salida=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--hoy', V|R], [hoy=V|KV]) :- !, parse_opts(R, KV).
-parse_opts(['--dias', V|R], [dias=V|KV]) :- !, parse_opts(R, KV).
-parse_opts([Flag|_], _) :-
+% Analiza las opciones de los subcomandos de F0. Cualquier opción desconocida,
+% bandera sin valor o bandera repetida emite 'error:' en user_error y termina
+% con halt(1). Una bandera repetida (p. ej. --nivel 1200 --nivel 999) no gana
+% la primera en silencio: produce 'error: opción repetida: --<bandera>'.
+parse_opts(Opts, KV) :- parse_opts(Opts, [], KV).
+
+parse_opts([], _, []).
+parse_opts([Flag, V|R], Seen, KV) :-
+    atom(Flag), sub_atom(Flag, 0, 1, _, '-'),
+    option_name(Flag, Name), !,
+    (   member(Name, Seen) ->
+        format(user_error, 'error: opción repetida: ~s~n', [Flag]),
+        halt(1)
+    ;   true
+    ),
+    parse_opts(R, [Name|Seen], KV1),
+    KV = [Name=V|KV1].
+parse_opts([Flag|_], _, _) :-
     (   atom(Flag), sub_atom(Flag, 0, 1, _, '-') ->
         format(user_error, 'error: opción desconocida o bandera sin valor: ~s~n', [Flag]),
         halt(1)
     ;   format(user_error, 'error: argumento inesperado: ~s~n', [Flag]),
         halt(1)
     ).
+
+option_name('--catalogo', catalogo).
+option_name('--problema', problema).
+option_name('--parametros', parametros).
+option_name('--historial', historial).
+option_name('--prerrequisitos', prerrequisitos).
+option_name('--resueltos', resueltos).
+option_name('--nivel', nivel).
+option_name('--disponibilidad', disponibilidad).
+option_name('--salida', salida).
+option_name('--hoy', hoy).
+option_name('--dias', dias).
 
 opt_default(Key, KV, Def, Value) :-
     (   member(Key=Value, KV) -> true

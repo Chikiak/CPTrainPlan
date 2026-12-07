@@ -28,7 +28,8 @@ Sin `--problema` imprime el resumen (con rating, excluidos sin rating, rating mi
 - Subcomando `candidatos`: selecciona problemas candidatos acotados para el plan:
   `swipl src/main.pl candidatos --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> --nivel <nivel> [--parametros <archivo>]`
 - Subcomando `plan`: genera un plan de N días válido con restricciones CLP(FD):
-  `swipl src/main.pl plan --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> --disponibilidad <archivo> --nivel <nivel> --hoy <fecha> [--dias <N>] [--parametros <archivo>] [--salida <archivo>]`
+  `swipl src/main.pl plan --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> --disponibilidad <archivo> [--nivel <nivel>] --hoy <fecha> [--dias <N>] [--parametros <archivo>] [--salida <archivo>]`
+  `--nivel` es opcional: si se omite, se deduce del historial (mediana de aciertos nuevos o `nivel_inicial`, F1-01). La salida incluye el campo `tipo` (`nuevo` o `repaso` según el día) y respeta `repaso_pct_max` de `config/parametros.pl` (cupo máximo de minutos de repaso por día; las filas de repaso que lo superan se dejan de asignar).
 
 > `datos/catalogo.json` no se versiona en el repo (está en `.gitignore`). Si lo necesitas, descárgalo manualmente cuando haya conexión, por ejemplo:
 > `curl -sSL https://codeforces.com/api/problemset.problems -o datos/catalogo.json`
@@ -42,4 +43,4 @@ Sin `--problema` imprime el resumen (con rating, excluidos sin rating, rating mi
 3. Anota intentos en `datos/historial.csv` con las cinco columnas: `problema,fecha,minutos,ayuda,resuelto`.
 4. Declara `datos/disponibilidad.csv` con las columnas `fecha,minutos` (una por día del plan).
 5. Ejecuta el plan:
-   `swipl src/main.pl plan --nivel <nivel> --hoy <fecha> [--dias <N>] [--salida <archivo.json>]`
+   `swipl src/main.pl plan [--nivel <nivel>] --hoy <fecha> [--dias <N>] [--salida <archivo.json>]`

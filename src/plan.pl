@@ -147,8 +147,8 @@ mejorar_pase_idx(A, [C|Cs], Costes, N, Disponibles, Cargas, Idx, A2, Cargas2, Ca
         mejorar_pase_idx(A, Cs, Costes, N, Disponibles, Cargas, Idx1, A2, Cargas2, Cambio)
     ).
 
-% Mejor día para un coste: día con menor hueco >= coste, empata por día menor;
-% devuelve 0 si ningún día tiene hueco suficiente. Nunca falla.
+% Mejor día para un coste: día con el mayor hueco >= coste que cabe, empata
+% por día menor; devuelve 0 si ningún día tiene hueco suficiente. Nunca falla.
 mejor_dia(Coste, N, Disponibles, Cargas, MejorDia) :-
     mejor_dia_idx(Coste, Disponibles, Cargas, 1, N, 0, 0, MejorDia).
 
