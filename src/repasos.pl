@@ -2,16 +2,12 @@
 %
 % lista_repasos(+Intentos, +Catalogo, -Lista)
 %   Lista = [repaso(Problema, FechaFallado, Motivo, Rating, Minutos, Temas)]
-%   Un repaso por problema cuyo ÚLTIMO veredicto es distinto de acierto
-%   (fallo: motivos no_resuelto, ayuda o tiempo), es decir, que no tiene
-%   acierto posterior (está "sin superar").
-%   FechaFallado, Motivo y Minutos son los del ÚLTIMO fallo; si un problema
-%   tiene varios intentos en la misma fecha, se toman del último de ellos
-%   (veredictos_de_intentos/3 conserva el orden de Intentos 1 a 1, y a igual
-%   fecha el orden del fichero, así que el último intento de
-%   (Problema, Fecha) es el que produjo el último veredicto).
-%   Rating y Temas vienen del catálogo. Los veredictos se deducen con
-%   veredictos_de_intentos/3 de src/fallo.pl, sin modificarlo.
+%
+%   Un repaso por problema cuyo ÚLTIMO veredicto es un fallo, es decir, que no
+%   tiene acierto posterior (está "sin superar").
+%   FechaFallado, Motivo y Minutos son los del último fallo; Rating y Temas
+%   vienen del catálogo. Los veredictos se deducen con veredictos_de_intentos/3
+%   de src/fallo.pl, sin modificarlo.
 %   Sin duplicados: un repaso por problema. Orden: aparición del último fallo
 %   en el historial (determinista).
 %   Dato puro deducido: no toca el plan ni la salida (eso es F2-02/F2-03).
@@ -41,18 +37,6 @@ lista_repasos(Intentos, Catalogo, Lista) :-
 lista_repasos(Intentos, Catalogo, Resueltos, Lista) :-
     excluir_resueltos(Intentos, Resueltos, SinResueltos),
     lista_repasos(SinResueltos, Catalogo, Lista).
-
-% Excluye del historial los intentos cuyo problema figura en Resueltos.
-excluir_resueltos(Intentos, Resueltos, Filtrados) :-
-    exclude(intento_de_resuelto(Resueltos), Intentos, Filtrados).
-
-% El filtro de resueltos delega en esta_resuelto/2, predicado consultable.
-intento_de_resuelto(Resueltos, intento(Problema, _, _, _, _, _)) :-
-    esta_resuelto(Problema, Resueltos).
-
-% Cierto si Problema figura en la lista Resueltos.
-esta_resuelto(Problema, Resueltos) :-
-    memberchk(Problema, Resueltos).
 
 % Itera los veredictos en orden cronológico. Emite un repaso cuando llega a la
 % ÚLTIMA aparición de un problema y ese veredicto es distinto de acierto
@@ -103,3 +87,24 @@ intento_del_fallo(Intentos, Problema, Fecha, Minutos) :-
     ;   throw(error(intento_no_encontrado(Problema, Fecha),
                    'src/repasos.pl:intento_del_fallo/4'))
     ).
+
+% ---------------------------------------------------------------------------
+% Filtro de problemas ya resueltos (F2-03, Puente A)
+% ---------------------------------------------------------------------------
+
+% excluir_resueltos(+Intentos, +Resueltos, -Filtrados)
+%   Descarta del historial los intentos cuyo problema figura en Resueltos,
+%   para que un problema ya resuelto no vuelva como repaso por fallos
+%   anteriores (F2-03 AC1.4 / Puente A).
+% esta_resuelto(+Resueltos, +Intento): cierto si el problema del intento
+%   figura en la lista de problemas ya resueltos.
+excluir_resueltos(Intentos, Resueltos, Filtrados) :-
+    exclude(intento_de_resuelto(Resueltos), Intentos, Filtrados).
+
+% El filtro de resueltos delega en esta_resuelto/2, predicado consultable.
+intento_de_resuelto(Resueltos, intento(Problema, _, _, _, _, _)) :-
+    esta_resuelto(Problema, Resueltos).
+
+% Cierto si Problema figura en la lista Resueltos.
+esta_resuelto(Problema, Resueltos) :-
+    memberchk(Problema, Resueltos).
