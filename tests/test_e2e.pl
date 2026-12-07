@@ -2,48 +2,88 @@
 % Ejecuta el subcomando plan como proceso real y verifica el archivo de salida.
 :- use_module(library(plunit)).
 :- use_module(library(filesex)).
+% Modulos cargados ANTES de begin_tests (modulo user): cargar dentro del
+% begin_tests reproduciria el error "No permission to load source ... (trying
+% to load into plunit_e2e)" al ser consultado desde tests/all.pl. Con esta
+% posicion el fichero es autonomo individualmente y limpio dentro de all.pl.
+:- consult('../src/catalogo.pl').
+:- consult('../src/limites.pl').
+:- consult('../config/parametros.pl').
+:- consult('../src/historial.pl').
+:- consult('../src/prerrequisitos.pl').
+:- consult('../src/temas.pl').
+:- consult('../src/candidatos.pl').
+:- consult('../src/disponibilidad.pl').
+:- consult('../src/plan.pl').
 :- begin_tests(e2e).
 
 % ---- AC6: camino feliz con comando de verificación ----
 test(camino_feliz_e2e) :-
-    % Ejecutar plan como proceso y verificar código 0 y archivo con 14 días
-    (   shell('swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida /tmp/plan_salida_test.json', Code),
-        Code =:= 0
-    ;
-        assertion(false)
-    ),
-    % Verificar que el archivo existe y tiene 14 días
-    (   exists_file('/tmp/plan_salida_test.json') -> true
-    ;   assertion(false)
-    ),
-    cargar_catalogo('tests/fixtures/catalogo_plan.json', _Cat),
-    leer_disponibilidad('tests/fixtures/disponibilidad_plan.csv', _Disp),
-    leer_historial('tests/fixtures/historial_plan.csv', _Int),
-    % Verificar que se pueden leer 14 días del archivo
-    leer_plan_dias('/tmp/plan_salida_test.json', Dias),
-    length(Dias, 14),
-    delete_file('/tmp/plan_salida_test.json').
+    % Ejecutar plan como proceso y verificar código 0 y archivo con 14 días.
+    % Temporal unico por prueba (tmp_file/2) para no compartir ruta fija en
+    % /tmp entre sesiones (condicion de carrera RNF-5).
+    tmp_file(plan_salida_test, SalidaPath),
+    format(atom(Comando),
+           'swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida ~w', [SalidaPath]),
+    setup_call_cleanup(
+        true,
+        (   (   shell(Comando, Code),
+                Code =:= 0 ->
+                (   exists_file(SalidaPath) -> true
+                ;   assertion(false)
+                ),
+                cargar_catalogo('tests/fixtures/catalogo_plan.json', _Cat),
+                leer_disponibilidad('tests/fixtures/disponibilidad_plan.csv', _Disp),
+                leer_historial('tests/fixtures/historial_plan.csv', _Int),
+                % Verificar que se pueden leer 14 días del archivo
+                leer_plan_dias(SalidaPath, Dias),
+                length(Dias, 14)
+            ;   assertion(false)
+            )
+        ),
+        (   exists_file(SalidaPath) -> delete_file(SalidaPath) ; true
+        )).
 
 % ---- AC7: salida idéntica en dos ejecuciones ----
 test(salida_identica_en_dos_ejecuciones) :-
-    shell('swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida /tmp/plan_salida_test1.json', Code1),
-    Code1 =:= 0,
-    shell('swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida /tmp/plan_salida_test2.json', Code2),
-    Code2 =:= 0,
-    (   exists_file('/tmp/plan_salida_test1.json'),
-        exists_file('/tmp/plan_salida_test2.json') ->
-        true
-    ;   assertion(false)
-    ),
-    % Comparar archivos byte a byte
-    shell('diff /tmp/plan_salida_test1.json /tmp/plan_salida_test2.json', DiffCode),
-    DiffCode =:= 0,
-    delete_file('/tmp/plan_salida_test1.json'),
-    delete_file('/tmp/plan_salida_test2.json').
+    tmp_file(plan_salida_test1, Salida1),
+    tmp_file(plan_salida_test2, Salida2),
+    format(atom(Comando1),
+           'swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida ~w', [Salida1]),
+    format(atom(Comando2),
+           'swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida ~w', [Salida2]),
+    setup_call_cleanup(
+        true,
+        (   (   shell(Comando1, Code1),
+                Code1 =:= 0,
+                shell(Comando2, Code2),
+                Code2 =:= 0 ->
+                (   exists_file(Salida1),
+                    exists_file(Salida2) ->
+                    true
+                ;   assertion(false)
+                ),
+                % Comparar archivos byte a byte
+                format(atom(ComandoDiff), 'diff ~w ~w', [Salida1, Salida2]),
+                shell(ComandoDiff, DiffCode),
+                DiffCode =:= 0
+            ;   assertion(false)
+            )
+        ),
+        (   (exists_file(Salida1) -> delete_file(Salida1) ; true),
+            (exists_file(Salida2) -> delete_file(Salida2) ; true)
+        )).
 
 % ---- AC8: error si carpeta de salida no existe ----
 test(error_salida_en_carpeta_inexistente) :-
-    shell('swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida /tmp/carpeta_que_no_existe/plan.json', Code),
+    % Directorio derivado de tmp_file/2 (no creado, no compartido globalmente)
+    % en lugar de /tmp/carpeta_que_no_existe/plan.json (condicion de carrera).
+    tmp_file(carpeta_inexistente, CarpetaPath),
+    (   exists_file(CarpetaPath) -> delete_file(CarpetaPath) ; true ),
+    atom_concat(CarpetaPath, '/plan.json', SalidaPath),
+    format(atom(Comando),
+           'swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida ~w', [SalidaPath]),
+    shell(Comando, Code),
     Code =:= 1.
 
 % Helper: ejecuta el CLI y devuelve (Codigo, Stderr) capturando stderr en un archivo.
@@ -78,8 +118,10 @@ cli_stdout(Args, Code, Stdout) :-
     ;   Stdout = ''
     ).
 
-% Helper: nombre de archivo temporal único en /tmp.
-file_tmp_name('/tmp/b1_parse_stderr.txt').
+% Helper: nombre de archivo temporal único en /tmp. tmp_file/2 lo genera unico
+% por llamada, de modo que dos sesiones no comparten ruta (sin condicion de
+% carrera). Es determinista (una unica solucion).
+file_tmp_name(P) :- tmp_file(b1_parse, P).
 
 % ---- B1: una opción válida nunca es culpada por un error posterior ----
 test(b1_nivel_invalido_no_culpa_a_hoy) :-
@@ -170,22 +212,26 @@ test(b2_hoy_formato_iso_rechazado) :-
 
 % ---- B1: un catálogo mal formado (sin result.problems) no acusa a --catalogo ----
 test(b1_catalogo_malformado_no_culpa_a_catalogo) :-
-    Generado = '/tmp/b1_catalogo_sin_problems.json',
-    open(Generado, write, Out),
-    format(Out, '{"status":"OK","result":{}}', []),
-    close(Out),
-    atom_concat('catalogo --catalogo ', Generado, Args),
-    cli_stderr(Args, Code, Stderr),
-    Code =:= 1,
-    (   sub_string(Stderr, _, _, _, 'error: opción desconocida o bandera sin valor: --catalogo') ->
-        assertion(false)
-    ;   true
-    ),
-    % El diagnóstico real (catálogo/problemas) se conserva en el mensaje de error.
-    (   (sub_string(Stderr, _, _, _, 'problems'); sub_string(Stderr, _, _, _, 'problema')) -> true
-    ;   assertion(false)
-    ),
-    delete_file(Generado).
+    tmp_file(b1_catalogo_sin_problems, Generado),
+    setup_call_cleanup(
+        (   open(Generado, write, Out),
+            format(Out, '{"status":"OK","result":{}}', []),
+            close(Out)
+        ),
+        (   atom_concat('catalogo --catalogo ', Generado, Args),
+            cli_stderr(Args, Code, Stderr),
+            Code =:= 1,
+            (   sub_string(Stderr, _, _, _, 'error: opción desconocida o bandera sin valor: --catalogo') ->
+                assertion(false)
+            ;   true
+            ),
+            % El diagnóstico real (catálogo/problemas) se conserva en el mensaje de error.
+            (   (sub_string(Stderr, _, _, _, 'problems'); sub_string(Stderr, _, _, _, 'problema')) -> true
+            ;   assertion(false)
+            )
+        ),
+        (   exists_file(Generado) -> delete_file(Generado) ; true
+        )).
 
 % ---- B3: ruta texto del plan (sin --salida) exige motivo con estado real ----
 % El síntoma de B3 vivía en esta ruta: 'Temas: geometry=' (estado vacio) o

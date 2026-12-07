@@ -91,8 +91,8 @@ test(min_dia_primer_dia_trabajable_determinista) :-
     once(min_dia(candidato(pc, 1300, 30, [c], con_tema), Pares, EstadosDia, Dc)),
     Dc =:= 2.
 
-% estados_con_asignados/3 (especificacion de F1-04): un problema asignado el
-% dia k cuenta como acierto de sus temas desde el dia k+1, progreso monotono.
+% estados_con_asignados/3 (especificación de F1-04): un problema asignado el
+% día k cuenta como acierto de sus temas desde el día k+1, progreso monótono.
 test(estados_con_asignados_progreso_monotono) :-
     Estados = [estado(a, en_progreso), estado(b, sin_datos)],
     Asignados = [dia(1, f1, 30, 30, [candidato(pb, 1300, 30, [b], con_tema)])],
@@ -101,6 +101,21 @@ test(estados_con_asignados_progreso_monotono) :-
     memberchk(estado(b, sin_datos), E1),
     memberchk(dia_estados(2, E2), EstadosDia),
     memberchk(estado(b, en_progreso), E2).
+
+% ---- Regresion: tema de un candidato asignado AUSENTE de Estados0 ----
+% Caso sintetico parcial: el tema z del candidato asignado no figura en los
+% estados del dia (no estaba en Estados0). Un acierto debe hacerlo progresar
+% limpiamente a estado(z, en_progreso) (equivale a sin_datos + acierto) en
+% lugar de ignorarlo; ignorarlo dejaba el tema sin estado y el desbloqueo de
+% sus dependientes no operaba. El tema presente no se degrada (a sigue
+% sin_datos al no tener acierto todavia).
+test(tema_ausente_en_estados_progresa_a_en_progreso) :-
+    EstadosDiaAnt = [dia_estados(1, [estado(a, sin_datos)])],
+    Items = [candidato(pz, 1300, 30, [z], con_tema)],
+    anadir_dia_siguiente(EstadosDiaAnt, 1, Items, EstadosDiaNuevo),
+    memberchk(dia_estados(2, E2), EstadosDiaNuevo),
+    memberchk(estado(z, en_progreso), E2),
+    memberchk(estado(a, sin_datos), E2).
 
 % ---- Regresion de punta a punta: hueco en la lista de estados ----
 % Cadena b-a, c-b, w-b, w-c (w exige b y c). Disponibilidad 30/0/30/30:

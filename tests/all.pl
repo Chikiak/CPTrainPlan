@@ -30,5 +30,6 @@
 :- consult('tests/test_pesos.pl').
 :- consult('tests/test_preferencias.pl').
 :- consult('tests/test_desbloqueo.pl').
+:- consult('tests/test_f1_e2e.pl').
 
 :- initialization(plunit:run_tests, main).
