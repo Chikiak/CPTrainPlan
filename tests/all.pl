@@ -8,6 +8,7 @@
 :- consult('../config/parametros.pl').
 :- consult('../src/historial.pl').
 :- consult('../src/fallo.pl').
+:- consult('../src/repasos.pl').
 :- consult('../src/prerrequisitos.pl').
 :- consult('../src/temas.pl').
 :- consult('../src/candidatos.pl').
