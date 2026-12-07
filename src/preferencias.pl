@@ -72,7 +72,7 @@
 %                         +Pares, +Nivel, -PlanDias)
 asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Pares,
                         Nivel, PlanDias) :-
-    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, [],
+    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, [], [],
                                     Estados, Pares, Nivel, PlanDias).
 
 % asignar_por_preferencia_repasos(+N, +Fechas, +Disponibles, +Candidatos,
@@ -81,7 +81,8 @@ asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Pares,
 %   candidato(Id, Rating, Coste, Temas, Grupo), Coste=límite por rating)
 %   antes que los nuevos cada día, respetando el cupo diario de repaso_pct_max.
 asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, Repasos,
-                                Estados, Pares, Nivel, PlanDias) :-
+                                RepasosCompletos, Estados, Pares, Nivel,
+                                PlanDias) :-
     peso(debil, Wd),
     peso(banda, Wb),
     peso(progresiva, Wp),
@@ -91,8 +92,8 @@ asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, Repasos,
     contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
     dias_vacios(N, Fechas, Disponibles, 1, Plan0),
     EstadosDia0 = [dia_estados(1, Estados)],
-    rellenar_repasos(Plan0, Candidatos, Repasos, Ctx, [], EstadosDia0,
-                     PlanDias, _SinAsignar, _EstadosDiaFinal),
+    rellenar_repasos(Plan0, Candidatos, Repasos, RepasosCompletos, Ctx, [],
+                     EstadosDia0, PlanDias, _SinAsignar, _EstadosDiaFinal),
     !.
 
 contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares,
@@ -358,36 +359,54 @@ cupo_repasos(Disponible, Cupo) :-
 %   desempate alfabético) en el día mientras quepan en Hueco (límite = cupo).
 %   Los que no caben pasan a Rest para el día siguiente. Cambio=true si se
 %   colocó al menos uno.
-colocar_repasos_para_dia([], _, _, _, _Hueco, [], 0, [], false).
-colocar_repasos_para_dia([R|Rs], _, _, _, Hueco,
-                         Items, CargaTotal, Rest, Cambio) :-
-    candidato(_, _, Coste, _, _) = R,
-    (   Coste =< Hueco ->
-        Hueco1 is Hueco - Coste,
-        colocar_repasos_para_dia(Rs, _, _, _, Hueco1, ItemsRest, CargaRest, Rest, _),
-        CargaTotal is Coste + CargaRest,
-        Items = [R|ItemsRest],
-        Cambio = true
-    ;   % No cabe: pasa al día siguiente junto a los demás que no caben.
-        colocar_repasos_para_dia(Rs, _, _, _, Hueco, Items, CargaTotal, RestRec, Cambio),
-        Rest = [R|RestRec]
-    ).
+% Coloca los repasos (ya ordenados: fallado más reciente primero,
+% desempate alfabético) en el día mientras quepan en Hueco (límite = cupo) y
+% se cumpla la regla de fecha (FechaFallado < Fecha del día).
+% RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
+% Los que no caben o aún no son asignables pasan a Rest para el día siguiente.
+% Cambio=true si se colocó al menos uno.
+colocar_repasos_para_dia([], _, _, _, _, _, [], 0, [], false).
+colocar_repasos_para_dia([R|Rs], RepasosCompletos, Fecha, _, _, Hueco,
+                         [R|Items], CargaTotal, Rest, true) :-
+    candidato(Id, _, Coste, _, _) = R,
+    member(repaso(Id, FechaFallado, _, _, _, _), RepasosCompletos),
+    FechaFallado @< Fecha,             % regla de fecha: el día es estrictamente posterior al fallo
+    Coste =< Hueco,                    % cupo diario
+    Hueco1 is Hueco - Coste,
+    colocar_repasos_para_dia(Rs, RepasosCompletos, Fecha, _, _, Hueco1,
+                             Items, CargaRest, Rest, _),
+    CargaTotal is Coste + CargaRest.
+colocar_repasos_para_dia([R|Rs], RepasosCompletos, Fecha, _, _, Hueco,
+                         Items, CargaTotal, [R|Rest], Cambio) :-
+    candidato(Id, _, Coste, _, _) = R,
+    (   member(repaso(Id, FechaFallado, _, _, _, _), RepasosCompletos) ->
+        (   FechaFallado @>= Fecha -> true   % aún no ha llegado el día tras el fallo
+        ;   Coste > Hueco                   % no cabe en el cupo restante
+        )
+    ;   true                                % sin ficha de repaso: se deferra
+    ),
+    colocar_repasos_para_dia(Rs, RepasosCompletos, Fecha, _, _, Hueco,
+                             Items, CargaTotal, Rest, Cambio).
 
 % ---------------------------------------------------------------------------
 % Versión con repasos de rellenar/8 y pase_dias/9 (F2-02).
 % ---------------------------------------------------------------------------
 
-% rellenar_repasos(+Plan, +SinAsignar, +Repasos, +Ctx, +Previos, +EstadosDia,
-%                  -Plan, -SinAsignar, -EstadosDiaFinal)
+% rellenar_repasos(+Plan, +SinAsignar, +Repasos, +RepasosCompletos, +Ctx,
+%                  +Previos, +EstadosDia, -Plan, -SinAsignar, -EstadosDiaFinal)
 %   Como rellenar/8, pero procesa los repasos en el primer pase (los repasos
 %   no colocados quedan sin asignar). En pases repetidos no hay repasos.
-rellenar_repasos(Plan, SinAsignar, Repasos, Ctx, Previos, EstadosDia,
-                 PlanFinal, Restantes, EstadosDiaFinal) :-
-    pase_dias_repasos(Plan, SinAsignar, Repasos, Ctx, Previos, EstadosDia,
-                      Plan1, SinAsignar1, EstadosDia1, Cambio, _),
+%   RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
+%   se usa para aplicar la regla de fecha (solo un día con fecha > FechaFallado).
+rellenar_repasos(Plan, SinAsignar, Repasos, RepasosCompletos, Ctx, Previos,
+                 EstadosDia, PlanFinal, Restantes, EstadosDiaFinal) :-
+    pase_dias_repasos(Plan, SinAsignar, Repasos, RepasosCompletos, Ctx,
+                      Previos, EstadosDia, Plan1, SinAsignar1, EstadosDia1,
+                      Cambio, _),
     (   Cambio == true, SinAsignar1 \== [] ->
-        rellenar_repasos(Plan1, SinAsignar1, [], Ctx, Previos, EstadosDia1,
-                         PlanFinal, Restantes, EstadosDiaFinal)
+        rellenar_repasos(Plan1, SinAsignar1, [], RepasosCompletos, Ctx,
+                         Previos, EstadosDia1, PlanFinal, Restantes,
+                         EstadosDiaFinal)
     ;   PlanFinal = Plan1,
         Restantes = SinAsignar1,
         EstadosDiaFinal = EstadosDia1
@@ -404,7 +423,7 @@ rellenar_repasos(Plan, SinAsignar, Repasos, Ctx, Previos, EstadosDia,
 %   devolviera [], los sobrantes se perderían y nunca habría pasada 2.
 pase_dias_repasos([], SinAsignar, _, _, _, EstadosDiaIn, [], SinAsignar, EstadosDiaIn, false, []).
 pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
-                  RepasosIn, Ctx, Previos, EstadosDiaIn,
+                  RepasosIn, RepasosCompletos, Ctx, Previos, EstadosDiaIn,
                   [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
                   SinAsignar1, EstadosDiaOut, Cambio, RepasosOut) :-
     Ctx = pref(_N, _Wd, _Wb, _Wp, _Wv, _Min, _Max, _Nivel, _Estados, Pares),
@@ -418,8 +437,8 @@ pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
     ;   Hueco is Disponible - Carga,
         cupo_repasos(Disponible, Cupo),
         HuecoR is min(Cupo, Hueco),
-        colocar_repasos_para_dia(RepasosIn, Dia, Previos, Ctx, HuecoR,
-                                 ItemsR, CargaR, RepasosDespues, CambioR),
+        colocar_repasos_para_dia(RepasosIn, RepasosCompletos, Fecha, Previos, Ctx,
+                                 HuecoR, ItemsR, CargaR, RepasosDespues, CambioR),
         HuecoN is Hueco - CargaR,
         (   SinAsignar = [] ->
             ItemsN = [],
@@ -457,8 +476,8 @@ pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
         RepasosParaSiguiente = RepasosDespues
     ),
     temas_de_items(Items1, TemasDia),
-    pase_dias_repasos(Dias, Resto, RepasosParaSiguiente, Ctx, TemasDia,
-                      EstadosDiaDia, Plan1, SinAsignar1, EstadosDiaOut,
+    pase_dias_repasos(Dias, Resto, RepasosParaSiguiente, RepasosCompletos, Ctx,
+                      TemasDia, EstadosDiaDia, Plan1, SinAsignar1, EstadosDiaOut,
                       CambioResto, RepasosFinal),
     (   CambioDia -> Cambio = true
     ;   Cambio = CambioResto

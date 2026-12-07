@@ -428,17 +428,21 @@ cmd_plan(Opts) :-
     temas_del_catalogo(Cat, TodosTemas),
     maplist(estado_de_tema_candidatos(Intentos, Cat), TodosTemas, Estados),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
-    lista_repasos(Intentos, Cat, Repasos0),
+    % Puente A (F2-03): los problemas ya resueltos no entran como repaso por
+    % fallos antiguos (AC1.4). lista_repasos/3 no se toca.
+    excluir_resueltos(Intentos, Resueltos, IntentosFiltrados),
+    lista_repasos(IntentosFiltrados, Cat, Repasos0),
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
     maplist(repaso_a_candidato, RepasosOrdenados, RepasosCand),
     asignar_por_preferencia_repasos(Dias, Fechas, Disponibles, Candidatos,
-                                    RepasosCand, Estados, Pares, Nivel,
-                                    PlanDias),
+                                    RepasosCand, RepasosOrdenados, Estados,
+                                    Pares, Nivel, PlanDias),
     maplist(imprimir_dia(Cat, Estados), PlanDias),
     (   SalidaStr0 = none ->
         true
     ;
-        escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados, SalidaStr0)
+        escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
+                      RepasosOrdenados, SalidaStr0)
     ),
     halt(0).
 

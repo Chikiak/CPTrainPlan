@@ -57,7 +57,7 @@ plan_con(PlanDias) :-
     fechas_test(Fechas),
     disponibles_test(Disp),
     length(Fechas, N),
-    asignar_por_preferencia_repasos(N, Fechas, Disp, Cand, Repasos,
+    asignar_por_preferencia_repasos(N, Fechas, Disp, Cand, Repasos, R0,
                                     [], [], 1200, PlanDias).
 
 % Ítems de un día que son repaso (por identificador).

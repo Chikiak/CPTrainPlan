@@ -5,11 +5,14 @@
 :- use_module(library(json)).
 :- style_check(-singleton).
 
-% escribir_plan(+Hoy, +Nivel, +Dias, +PlanDias, +Candidatos, +Cat, +Estados, +Ruta)
-%   Escribe el plan en formato JSON en la ruta indicada.
-%   El archivo se escribe completo o no se escribe.
-escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados, Ruta) :-
-    plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, JsonTerm),
+% escribir_plan(+Hoy, +Nivel, +Dias, +PlanDias, +Candidatos, +Cat, +Estados,
+%               +RepasosCompletos, +Ruta)
+%   RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
+%   para marcar tipo=repaso y motivo en los ítems de repaso (F2-03 AC3).
+escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
+              RepasosCompletos, Ruta) :-
+    plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
+                RepasosCompletos, JsonTerm),
     (   existe_directorio_padre(Ruta) ->
         open(Ruta, write, Out),
         json_write(Out, JsonTerm, [width(0)]),
@@ -27,24 +30,51 @@ existe_directorio_padre(Ruta) :-
     ).
 
 % Construye el término JSON del plan completo (diccionario nativo).
+% RepasosCompletos se usa solo para marcar tipo/motivo de los ítems repaso.
 plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, Dict) :-
-    maplist(dia_a_json(Candidatos, Cat, Estados), PlanDias, DiasJson),
+    plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, [], Dict).
+
+plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, RepasosCompletos,
+            Dict) :-
+    maplist(dia_a_json(Candidatos, Cat, Estados, RepasosCompletos),
+            PlanDias, DiasJson),
     dict_create(Dict, json, [hoy=Hoy, nivel=Nivel, dias=DiasJson]).
 
 % Construye el término JSON de un día (diccionario nativo).
-dia_a_json(Candidatos, Cat, Estados, dia(Dia, Fecha, Disponible, Carga, Items), Dict) :-
-    maplist(item_a_json(Candidatos, Cat, Estados), Items, ItemsJson),
+dia_a_json(Candidatos, Cat, Estados, Item, Dict) :-
+    dia_a_json(Candidatos, Cat, Estados, [], Item, Dict).
+
+dia_a_json(Candidatos, Cat, Estados, RepasosCompletos,
+           dia(Dia, Fecha, Disponible, Carga, Items), Dict) :-
+    maplist(item_a_json(Candidatos, Cat, Estados, RepasosCompletos),
+            Items, ItemsJson),
     dict_create(Dict, json, [dia=Dia, fecha=Fecha, disponible=Disponible, carga=Carga, items=ItemsJson]).
 
 % Construye el término JSON de un ítem (diccionario nativo).
-item_a_json(Candidatos, Cat, Estados, candidato(Id, _Rating, Minutos, _Temas, _Grupo), Dict) :-
+%   RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
+%   Si el ítem es un repaso: tipo="repaso" y motivo nombra el fallo
+%   ("repaso (fallado por <motivo>)"). Si es nuevo: tipo="nuevo" y motivo de
+%   temas/estado (contrato F0-06, sin cambios de valores).
+%   Campos y orden idénticos al contrato F0-06: solo cambian los valores.
+item_a_json(Candidatos, Cat, Estados, RepasosCompletos,
+            candidato(Id, _Rating, Minutos, _Temas, _Grupo), Dict) :-
     find_problema(Cat, Id, P),
     problema_nombre(P, Nombre),
     problema_enlace(P, Enlace),
     problema_rating(P, Rating),
     problema_tags(P, Tags),
-    motivo_de_item(Tags, Estados, Motivo),
-    dict_create(Dict, json, [problema=Id, nombre=Nombre, enlace=Enlace, rating=Rating, tags=Tags, tipo=nuevo, minutos=Minutos, motivo=Motivo]).
+    (   member(repaso(Id, _Fecha, MotivoR, _, _, _), RepasosCompletos) ->
+        atom_concat("repaso (fallado por ", MotivoR, S1),
+        atom_concat(S1, ")", MotivoStr),
+        dict_create(Dict, json, [problema=Id, nombre=Nombre, enlace=Enlace, rating=Rating, tags=Tags, tipo=repaso, minutos=Minutos, motivo=MotivoStr])
+    ;
+        motivo_de_item(Tags, Estados, Motivo),
+        dict_create(Dict, json, [problema=Id, nombre=Nombre, enlace=Enlace, rating=Rating, tags=Tags, tipo=nuevo, minutos=Minutos, motivo=Motivo])
+    ).
+
+% Capa de compatibilidad F0-06: sin repasos, tipo siempre "nuevo".
+item_a_json(Candidatos, Cat, Estados, Item, Dict) :-
+    item_a_json(Candidatos, Cat, Estados, [], Item, Dict).
 
 % Construye el motivo de un ítem (formato: "Temas: tema=estado, ..." o "(sin_tema)").
 motivo_de_item(Tags, Estados, Motivo) :-
