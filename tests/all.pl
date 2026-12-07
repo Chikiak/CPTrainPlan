@@ -21,6 +21,7 @@
 :- consult('test_catalogo.pl').
 :- consult('tests/test_disponibilidad.pl').
 :- consult('test_fallo.pl').
+:- consult('test_repasos.pl').
 :- consult('test_temas.pl').
 :- consult('test_b5.pl').
 :- consult('test_candidatos.pl').
