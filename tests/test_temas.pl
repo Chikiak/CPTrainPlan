@@ -1,6 +1,13 @@
 % Pruebas unitarias del issue F0-03 (estados de tema y prerrequisitos).
 % Una prueba por criterio de aceptacion, sin mocks. Usa el catalogo mini real,
 % el historial real y el fixture de prerrequisitos mini.
+:- consult('../src/catalogo.pl').
+:- consult('../src/limites.pl').
+:- consult('../config/parametros.pl').
+:- consult('../src/historial.pl').
+:- consult('../src/fallo.pl').
+:- consult('../src/prerrequisitos.pl').
+:- consult('../src/temas.pl').
 :- use_module(library(plunit)).
 :- use_module(library(json)).
 :- begin_tests(temas).
@@ -8,6 +15,9 @@
 % Carga el catalogo mini una vez por prueba.
 cargar_cat(Cat) :-
     cargar_catalogo('tests/fixtures/catalogo_mini.json', Cat).
+
+% Borra un temporal sin ocultar un fallo previo (patron tmp_file/2).
+borrar_si_existe(F) :- ( exists_file(F) -> delete_file(F) ; true ).
 
 % ---- AC1: tabla de 14 casos (parametrizada) ----
 test(estado_segun_tabla) :-
@@ -110,83 +120,99 @@ test(ciclo_se_reporta) :-
     assertion(member("b", Ciclo)),
     assertion(member("c", Ciclo)),
     % CLI real contra CSV temporal con ciclo: codigo 1, error: en stderr y los 3 temas aparecen.
-    open('/tmp/ciclo_ac6.csv', write, Out),
-    format(Out, 'tema,prerrequisito~n', []),
-    format(Out, 'a,b~n', []),
-    format(Out, 'b,c~n', []),
-    format(Out, 'c,a~n', []),
-    close(Out),
-    TmpPrer = '/tmp/ciclo_ac6.csv',
-    atom_concat('swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos ', TmpPrer, Cmd1),
-    atom_concat(Cmd1, ' --historial tests/fixtures/historial_casos.csv > /tmp/out_ac6.txt 2> /tmp/err_ac6.txt', Cmd),
-    shell(Cmd, Code),
-    assertion(Code = 1),
-    open('/tmp/err_ac6.txt', read, In),
-    read_string(In, _, Err),
-    close(In),
-    ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, 'a') -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, 'b') -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, 'c') -> true ; assertion(false) ),
-    delete_file('/tmp/ciclo_ac6.csv'),
-    delete_file('/tmp/out_ac6.txt'),
-    delete_file('/tmp/err_ac6.txt').
+    tmp_file(ciclo_ac6, TmpCsv),
+    tmp_file(out_ac6, TmpOut),
+    tmp_file(err_ac6, TmpErr),
+    setup_call_cleanup(
+        (   open(TmpCsv, write, Out),
+            format(Out, 'tema,prerrequisito~n', []),
+            format(Out, 'a,b~n', []),
+            format(Out, 'b,c~n', []),
+            format(Out, 'c,a~n', []),
+            close(Out)
+        ),
+        (   format(atom(Cmd),
+                   'swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos ~w --historial tests/fixtures/historial_casos.csv > ~w 2> ~w',
+                   [TmpCsv, TmpOut, TmpErr]),
+            shell(Cmd, Code),
+            assertion(Code = 1),
+            open(TmpErr, read, In),
+            read_string(In, _, Err),
+            close(In),
+            ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
+            ( sub_string(Err, _, _, _, 'a') -> true ; assertion(false) ),
+            ( sub_string(Err, _, _, _, 'b') -> true ; assertion(false) ),
+            ( sub_string(Err, _, _, _, 'c') -> true ; assertion(false) )
+        ),
+        ( borrar_si_existe(TmpCsv), borrar_si_existe(TmpOut), borrar_si_existe(TmpErr) )).
 
 % ---- AC7: ignora comentarios y lineas vacias; linea con menos de 2 columnas error ----
 test(prerrequisitos_ignora_comentarios) :-
-    Tmp = '/tmp/prer_ac7.csv',
-    open(Tmp, write, Out),
-    format(Out, 'tema,prerrequisito~n', []),
-    format(Out, '# esto es un comentario~n', []),
-    format(Out, '~n', []),
-    format(Out, 'a,b~n', []),
-    close(Out),
-    leer_prerrequisitos(Tmp, Pares),
-    assertion(member("a"-"b", Pares)),
-    assertion(length(Pares, 1)),
-    delete_file(Tmp).
+    tmp_file(prer_ac7, Tmp),
+    setup_call_cleanup(
+        (   open(Tmp, write, Out),
+            format(Out, 'tema,prerrequisito~n', []),
+            format(Out, '# esto es un comentario~n', []),
+            format(Out, '~n', []),
+            format(Out, 'a,b~n', []),
+            close(Out)
+        ),
+        (   leer_prerrequisitos(Tmp, Pares),
+            assertion(member("a"-"b", Pares)),
+            assertion(length(Pares, 1))
+        ),
+        borrar_si_existe(Tmp)).
 
+% Caso: una sola columna, shell devuelve 1 y el stderr nombra el temporal y el numero 2.
 test(error_linea_de_prerrequisitos) :-
     % Caso 1: una sola columna.
-    Tmp1 = "/tmp/prer_ac7_err1.csv",
-    open(Tmp1, write, Out1),
-    format(Out1, 'tema,prerrequisito~n', []),
-    format(Out1, 'sola_columna~n', []),
-    close(Out1),
-    atom_concat('swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos ', Tmp1, Cmd1),
-    atom_concat(Cmd1, ' --historial tests/fixtures/historial_casos.csv > /tmp/out_ac7e1.txt 2> /tmp/err_ac7e1.txt', CmdA),
-    shell(CmdA, Code1),
-    assertion(Code1 = 1),
-    open('/tmp/err_ac7e1.txt', read, In1),
-    read_string(In1, _, Err1),
-    close(In1),
-    ( sub_string(Err1, _, _, _, "error:") -> true ; assertion(false) ),
-    ( sub_string(Err1, _, _, _, Tmp1) -> true ; assertion(false) ),
-    ( sub_string(Err1, _, _, _, "2") -> true ; assertion(false) ),
-    delete_file(Tmp1),
-    delete_file('/tmp/out_ac7e1.txt'),
-    delete_file('/tmp/err_ac7e1.txt'),
+    tmp_file(prer_ac7_err1, Tmp1),
+    tmp_file(out_ac7e1, TmpOut1),
+    tmp_file(err_ac7e1, TmpErr1),
+    setup_call_cleanup(
+        (   open(Tmp1, write, Out1),
+            format(Out1, 'tema,prerrequisito~n', []),
+            format(Out1, 'sola_columna~n', []),
+            close(Out1)
+        ),
+        (   format(atom(CmdA),
+                   'swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos ~w --historial tests/fixtures/historial_casos.csv > ~w 2> ~w',
+                   [Tmp1, TmpOut1, TmpErr1]),
+            shell(CmdA, Code1),
+            assertion(Code1 = 1),
+            open(TmpErr1, read, In1),
+            read_string(In1, _, Err1),
+            close(In1),
+            ( sub_string(Err1, _, _, _, "error:") -> true ; assertion(false) ),
+            ( sub_string(Err1, _, _, _, Tmp1) -> true ; assertion(false) ),
+            ( sub_string(Err1, _, _, _, "2") -> true ; assertion(false) )
+        ),
+        ( borrar_si_existe(Tmp1), borrar_si_existe(TmpOut1), borrar_si_existe(TmpErr1) )),
 
     % Caso 2: primera columna vacía (,b). Variables independientes del caso 1
-    % (Cmd/In ya ligadas harían fallar atom_concat/3 y open/3 por unificación).
-    Tmp2 = "/tmp/prer_ac7_err2.csv",
-    open(Tmp2, write, Out2),
-    format(Out2, 'tema,prerrequisito~n', []),
-    format(Out2, ',b~n', []),
-    close(Out2),
-    atom_concat('swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos ', Tmp2, Cmd2),
-    atom_concat(Cmd2, ' --historial tests/fixtures/historial_casos.csv > /tmp/out_ac7e2.txt 2> /tmp/err_ac7e2.txt', CmdB),
-    shell(CmdB, Code2),
-    assertion(Code2 = 1),
-    open('/tmp/err_ac7e2.txt', read, In2),
-    read_string(In2, _, Err2),
-    close(In2),
-    ( sub_string(Err2, _, _, _, "error:") -> true ; assertion(false) ),
-    ( sub_string(Err2, _, _, _, Tmp2) -> true ; assertion(false) ),
-    ( sub_string(Err2, _, _, _, "2") -> true ; assertion(false) ),
-    delete_file(Tmp2),
-    delete_file('/tmp/out_ac7e2.txt'),
-    delete_file('/tmp/err_ac7e2.txt').
+    % (Tmp1/TmpOut1/TmpErr1 ya ligadas harían fallar open/3 y format/3 por unificación).
+    tmp_file(prer_ac7_err2, Tmp2),
+    tmp_file(out_ac7e2, TmpOut2),
+    tmp_file(err_ac7e2, TmpErr2),
+    setup_call_cleanup(
+        (   open(Tmp2, write, Out2),
+            format(Out2, 'tema,prerrequisito~n', []),
+            format(Out2, ',b~n', []),
+            close(Out2)
+        ),
+        (   format(atom(CmdB),
+                   'swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos ~w --historial tests/fixtures/historial_casos.csv > ~w 2> ~w',
+                   [Tmp2, TmpOut2, TmpErr2]),
+            shell(CmdB, Code2),
+            assertion(Code2 = 1),
+            open(TmpErr2, read, In2),
+            read_string(In2, _, Err2),
+            close(In2),
+            ( sub_string(Err2, _, _, _, "error:") -> true ; assertion(false) ),
+            ( sub_string(Err2, _, _, _, Tmp2) -> true ; assertion(false) ),
+            ( sub_string(Err2, _, _, _, "2") -> true ; assertion(false) )
+        ),
+        ( borrar_si_existe(Tmp2), borrar_si_existe(TmpOut2), borrar_si_existe(TmpErr2) )).
 
 % ---- AC8: borrador real leido sin error y sin ciclos, 22 pares ----
 test(borrador_de_prerrequisitos_es_valido) :-
@@ -199,12 +225,16 @@ test(borrador_de_prerrequisitos_es_valido) :-
 
 % ---- AC9: umbral editable en otro archivo cambia el estado sin tocar src/ ----
 test(umbral_editable_sin_tocar_codigo) :-
+    tmp_file(parametros_temas, TmpParam),
+    tmp_file(ac9_script, TmpScript),
+    tmp_file(out_ac9, TmpOut),
+    tmp_file(err_ac9, TmpErr),
     % Setup crea parametros y el script; Goal lanza el subproceso y verifica;
     % Cleanup borra los temporales. (Antes el borrado de parametros estaba en la
     % posicion de Goal y el trabajo en la de Cleanup, asi que parametros se
     % borraba antes de lanzar el subproceso: "source_sink ... does not exist".)
     setup_call_cleanup(
-        (   open('/tmp/parametros_temas.pl', write, Out),
+        (   open(TmpParam, write, Out),
             format(Out, 'ventana_estado(5).~n', []),
             format(Out, 'debil_min_intentos(2).~n', []),
             % 80%: [fallo, acierto] = 50% fallos => NO es debil (50 < 80), ni dominado (2 < 5): en_progreso.
@@ -216,69 +246,82 @@ test(umbral_editable_sin_tocar_codigo) :-
             format(Out, 'temas_ignorados(interactive).~n', []),
             format(Out, 'temas_ignorados(communication).~n', []),
             close(Out),
-            open('/tmp/ac9.pl', write, Script),
+            open(TmpScript, write, Script),
             format(Script, ":- initialization(main).~n", []),
             format(Script, "main :- consult('src/temas.pl'),~n", []),
-            format(Script, "    consult('/tmp/parametros_temas.pl'),~n", []),
+            format(Script, "    consult('~w'),~n", [TmpParam]),
             format(Script, "    estado_tema([fallo, acierto], E), format('estado:~~w~~n', [E]), halt.~n", []),
             close(Script)
         ),
-        (   shell('swipl -q /tmp/ac9.pl > /tmp/out_ac9.txt 2> /tmp/err_ac9.txt', Code),
+        (   format(atom(Cmd), 'swipl -q ~w > ~w 2> ~w', [TmpScript, TmpOut, TmpErr]),
+            shell(Cmd, Code),
             assertion(Code = 0),
-            open('/tmp/out_ac9.txt', read, In),
+            open(TmpOut, read, In),
             read_string(In, _, Contenido),
             close(In),
             ( sub_string(Contenido, _, _, _, 'estado:en_progreso') -> true ; assertion(false) )
         ),
-        (   delete_file('/tmp/parametros_temas.pl'),
-            delete_file('/tmp/ac9.pl'),
-            delete_file('/tmp/out_ac9.txt'),
-            delete_file('/tmp/err_ac9.txt')
-        )
+        ( borrar_si_existe(TmpParam),
+          borrar_si_existe(TmpScript),
+          borrar_si_existe(TmpOut),
+          borrar_si_existe(TmpErr) )
     ).
 
 % ---- AC10: comando temas imprime estado, intentos y trabajable por tema ----
 test(comando_temas_imprime_estado) :-
     % 1) CLI real contra el fixture mini.
-    shell('swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos tests/fixtures/prerrequisitos_mini.csv --historial tests/fixtures/historial_casos.csv > /tmp/out_temas.txt 2> /tmp/err_temas.txt', Code),
-    assertion(Code = 0),
-    open('/tmp/out_temas.txt', read, In),
-    read_string(In, _, Out),
-    close(In),
-    % Cada línea impresa incluye tema, estado, intentos y trabajable.
-    lineas_de(Out, Lineas),
-    (   Lineas = [] -> assertion(false) ; true ),
-    maplist(linea_tiene_campos, Lineas),
-    % 2) Orden alfabetico de los temas (cada linea empieza con 'tema: ').
-    sort(Lineas, Ordenadas),
-    assertion(Lineas = Ordenadas),
-    % 3) Valor concreto: math con intentos: 6.
-    (   member(Linea, Lineas), sub_string(Linea, _, _, _, 'tema: math') ->
-        ( sub_string(Linea, _, _, _, 'intentos: 6') -> true ; assertion(false) )
-    ;   assertion(false)
-    ),
-    ( sub_string(Out, _, _, _, 'trabajable: si') -> true ; assertion(false) ),
-    % Limpieza del fixture mini.
-    delete_file('/tmp/out_temas.txt'),
-    delete_file('/tmp/err_temas.txt'),
+    tmp_file(out_temas, TmpOut),
+    tmp_file(err_temas, TmpErr),
+    setup_call_cleanup(
+        true,
+        (   format(atom(Cmd),
+                   'swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos tests/fixtures/prerrequisitos_mini.csv --historial tests/fixtures/historial_casos.csv > ~w 2> ~w',
+                   [TmpOut, TmpErr]),
+            shell(Cmd, Code),
+            assertion(Code = 0),
+            open(TmpOut, read, In),
+            read_string(In, _, Out),
+            close(In),
+            % Cada línea impresa incluye tema, estado, intentos y trabajable.
+            lineas_de(Out, Lineas),
+            (   Lineas = [] -> assertion(false) ; true ),
+            maplist(linea_tiene_campos, Lineas),
+            % 2) Orden alfabetico de los temas (cada linea empieza con 'tema: ').
+            sort(Lineas, Ordenadas),
+            assertion(Lineas = Ordenadas),
+            % 3) Valor concreto: math con intentos: 6.
+            (   member(Linea, Lineas), sub_string(Linea, _, _, _, 'tema: math') ->
+                ( sub_string(Linea, _, _, _, 'intentos: 6') -> true ; assertion(false) )
+            ;   assertion(false)
+            ),
+            ( sub_string(Out, _, _, _, 'trabajable: si') -> true ; assertion(false) )
+        ),
+        ( borrar_si_existe(TmpOut), borrar_si_existe(TmpErr) )),
 
     % 4) Caso con CSV temporal: math requiere dp => math no trabajable (dp sin_datos),
     %    dp independiente => trabajable: si.
-    open('/tmp/prer_ac10.csv', write, Out2),
-    format(Out2, 'tema,prerrequisito~n', []),
-    format(Out2, 'math,dp~n', []),
-    close(Out2),
-    shell('swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos /tmp/prer_ac10.csv --historial tests/fixtures/historial_casos.csv > /tmp/out_ac10.txt 2> /tmp/err_ac10.txt', Code2),
-    assertion(Code2 = 0),
-    open('/tmp/out_ac10.txt', read, In2),
-    read_string(In2, _, Out2Str),
-    close(In2),
-    lineas_de(Out2Str, Lineas2),
-    (   member(Lm, Lineas2), sub_string(Lm, _, _, _, 'tema: math'), sub_string(Lm, _, _, _, 'trabajable: no') -> true ; assertion(false) ),
-    (   member(Ld, Lineas2), sub_string(Ld, _, _, _, 'tema: dp'), sub_string(Ld, _, _, _, 'trabajable: si') -> true ; assertion(false) ),
-    delete_file('/tmp/prer_ac10.csv'),
-    delete_file('/tmp/out_ac10.txt'),
-    delete_file('/tmp/err_ac10.txt').
+    tmp_file(prer_ac10, TmpPrer2),
+    tmp_file(out_ac10, TmpOut2),
+    tmp_file(err_ac10, TmpErr2),
+    setup_call_cleanup(
+        (   open(TmpPrer2, write, Out2),
+            format(Out2, 'tema,prerrequisito~n', []),
+            format(Out2, 'math,dp~n', []),
+            close(Out2)
+        ),
+        (   format(atom(Cmd2),
+                   'swipl -q src/main.pl temas --catalogo tests/fixtures/catalogo_mini.json --prerrequisitos ~w --historial tests/fixtures/historial_casos.csv > ~w 2> ~w',
+                   [TmpPrer2, TmpOut2, TmpErr2]),
+            shell(Cmd2, Code2),
+            assertion(Code2 = 0),
+            open(TmpOut2, read, In2),
+            read_string(In2, _, Out2Str),
+            close(In2),
+            lineas_de(Out2Str, Lineas2),
+            (   member(Lm, Lineas2), sub_string(Lm, _, _, _, 'tema: math'), sub_string(Lm, _, _, _, 'trabajable: no') -> true ; assertion(false) ),
+            (   member(Ld, Lineas2), sub_string(Ld, _, _, _, 'tema: dp'), sub_string(Ld, _, _, _, 'trabajable: si') -> true ; assertion(false) )
+        ),
+        ( borrar_si_existe(TmpPrer2), borrar_si_existe(TmpOut2), borrar_si_existe(TmpErr2) )).
 
 lineas_de(Texto, Lineas) :-
     split_string(Texto, "\n", "", Partes),

@@ -275,6 +275,12 @@ aplicar_aciertos_temas([T|Ts], Estados0, Estados2) :-
         E1 \= E0 ->
         select(estado(T, E0), Estados0, EstadosTmp),
         append(EstadosTmp, [estado(T, E1)], Estados1)
+    ;   \+ memberchk(estado(T, _), Estados0) ->
+        % Tema con estado ausente en Estados0 (caso sintetico parcial): un
+        % acierto lo hace progresar limpiamente a en_progreso, equivalente a
+        % sin_datos + acierto. Si el tema ya figura se conserva su estado
+        % (progreso monotono).
+        append(Estados0, [estado(T, en_progreso)], Estados1)
     ;   Estados1 = Estados0
     ),
     aplicar_aciertos_temas(Ts, Estados1, Estados2).

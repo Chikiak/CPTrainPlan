@@ -427,8 +427,10 @@ variedad_sintetica_discriminatoria :-
             dia_lleva_problema(Dia1, '4001A'),
             dia_lleva_problema(Dia2, '5002B'),
             % El que repite el tema del día 1 NO puede estar en el día 2.
-            problemas_del_dia(Dia2, P2),
-            \+ memberchk('5001A', P2),
+            % dia_lleva_problema/2 convierte el átomo a string (el JSON da
+            % cadenas) antes de comparar, así que la aserción es ahora
+            % realmente discriminatoria frente al valor guardado.
+            \+ dia_lleva_problema(Dia2, '5001A'),
             % Y los días del plan no repiten tema entre sí.
             temas_por_dia(Dias, TemasPorDia),
             no_repete_tema_consecutivo(TemasPorDia)

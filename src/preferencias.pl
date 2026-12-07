@@ -48,7 +48,10 @@
 %        Todos los componentes estan en [0,1] y los pesos se leen con peso/2
 %        (F1-02) de config/parametros.pl: ningun numero de peso aparece
 %        escrito en este archivo.
-%     4. Empate final: identificador de problema alfabetico (orden total).
+%     4. a igualdad de puntuacion, el primer tema alfabetico (agrupacion de
+%        tema): los problemas de un mismo tema se ofrecen juntos para evitar
+%        repartir un tema entre dos dias consecutivos (AC3).
+%     5. Empate final: identificador de problema alfabetico (orden total).
 %   F1-04: antes de ordenar la oferta de un dia, se excluyen los candidatos
 %   cuyo min_dia (primer dia en que todos sus temas son trabajables) es mayor
 %   que el dia actual. Un tema cuyo prerrequisito se cubre dentro del plan pasa
@@ -151,7 +154,7 @@ pase_dias([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
         ;   append(Items, ItemsAnadidos, Items2),
             Carga1 is Carga + CargaAnadida,
             quitar_asignados(SinAsignar, ItemsAnadidos, Resto),
-            % Progreso mononotono (F1-04): los estados del dia siguiente
+            % Progreso monótono (F1-04): los estados del día siguiente
             % incluyen el efecto de los problemas asignados este dia.
             anadir_dia_siguiente(EstadosDiaIn, Dia, ItemsAnadidos,
                                  EstadosDiaDia),

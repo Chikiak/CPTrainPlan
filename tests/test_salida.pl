@@ -21,7 +21,7 @@ tema_estado(Intentos, Cat, Tema, estado(Tema, Estado)) :-
     estado_tema(Veredictos, Estado).
 
 % Datos de prueba inline.
-setup_salida(Hoy, Nivel, Dias, PlanDias, Estados, Cat) :-
+setup_salida(_Hoy, Nivel, _Dias, PlanDias, Estados, Cat) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
@@ -44,11 +44,12 @@ test(salida_tiene_los_campos_del_contrato) :-
     get_dict(nivel, Dict, 1200),
     get_dict(dias, Dict, DiasList),
     length(DiasList, 14),
-    member(PrimerDia, DiasList),
+    % El primer dia es el primer elemento: nth1/1 determinista (sin choicepoint).
+    nth1(1, DiasList, PrimerDia),
     get_dict(dia, PrimerDia, 1),
     get_dict(fecha, PrimerDia, '2026-11-23'),
     get_dict(disponible, PrimerDia, 30),
-    get_dict(carga, PrimerDia, Carga),
+    get_dict(carga, PrimerDia, _Carga),
     get_dict(items, PrimerDia, Items),
     (   Items = [] -> true
     ;   member(PrimerItem, Items),
@@ -68,7 +69,9 @@ test(dias_consecutivos_y_vacios) :-
     plan_a_json('2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
     get_dict(dias, Dict, DiasList),
     length(DiasList, 14),
-    member(Dia3, DiasList),
+    % El dia 3 es el tercer elemento de la lista: nth1/3 es determinista
+    % (member/2 dejaria choicepoint; memberchk/2 solo probaria el dia 1).
+    nth1(3, DiasList, Dia3),
     get_dict(dia, Dia3, 3),
     get_dict(fecha, Dia3, '2026-11-25'),
     get_dict(carga, Dia3, Carga),

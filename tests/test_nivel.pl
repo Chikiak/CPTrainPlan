@@ -2,14 +2,14 @@
 % Una prueba por criterio de aceptacion, sin mocks, fixtures sinteticos.
 :- use_module(library(plunit)).
 :- use_module(library(json)).
-:- begin_tests(nivel).
-
 :- consult('../src/catalogo.pl').
 :- consult('../src/limites.pl').
 :- consult('../src/historial.pl').
 :- consult('../src/fallo.pl').
 :- consult('../src/nivel.pl').
 :- consult('../config/parametros.pl').
+
+:- begin_tests(nivel).
 
 % ---- AC1.1: Con >= 5 aciertos nuevos, nivel = mediana del rating de los
 % ultimos 10 aciertos nuevos (no repasos).
@@ -55,14 +55,23 @@ test(nivel_inicial_leido_de_parametros) :-
 
 % ---- AC1.5: El comando plan sin --nivel deduce el nivel del historial.
 test(comando_plan_sin_nivel_deduce) :-
-    shell('swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_nivel.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --hoy 2026-11-23 --dias 3 --salida /tmp/plan_nivel.json', Code),
-    Code =:= 0,
-    open('/tmp/plan_nivel.json', read, In),
-    json_read_dict(In, Dict),
-    close(In),
-    get_dict(nivel, Dict, Nivel),
-    Nivel =:= 1300,
-    delete_file('/tmp/plan_nivel.json').
+    tmp_file(plan_nivel, PlanPath),
+    format(atom(Comando),
+           'swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_nivel.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --hoy 2026-11-23 --dias 3 --salida ~w', [PlanPath]),
+    setup_call_cleanup(
+        true,
+        (   (   shell(Comando, Code),
+                Code =:= 0 ->
+                open(PlanPath, read, In),
+                json_read_dict(In, Dict),
+                close(In),
+                get_dict(nivel, Dict, Nivel),
+                Nivel =:= 1300
+            ;   assertion(false)
+            )
+        ),
+        (   exists_file(PlanPath) -> delete_file(PlanPath) ; true
+        )).
 
 % ---- AC1.1b: Mediana con ratings duplicados (sort/2 los eliminaría y
 % corrompería la mediana; msort/2 los conserva).

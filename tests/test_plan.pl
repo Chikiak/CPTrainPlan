@@ -19,21 +19,25 @@ dummy.
 :- begin_tests(plan).
 
 % ---- Predicado auxiliar para generar catalogo sintetico (dentro de begin_tests) ----
+% Determinista sin if-then-else: caso base con corte (N > Max). El `->` de la
+% version anterior dejaba un choicepoint residual tras el then en cada
+% iteracion, que plunit reportaba. El separador (coma salvo el ultimo) se
+% decide con corte en sep_elemento/3.
+gen_probs(N, Max, _) :- N > Max, !.
 gen_probs(N, Max, Out) :-
-    N =< Max ->
     Rating is 800 + (N mod 2201),
     TagIdx is (N mod 30) + 1,
     number_chars(TagIdx, TagChars),
     atom_chars(TagStr, TagChars),
     atom_concat('tag', TagStr, TagFull),
-    (   N = Max ->
-        format(Out, '{"contestId":4000,"index":"~w","name":"P~w","rating":~w,"tags":["~s"]}', [N, N, Rating, TagFull])
-    ;
-        format(Out, '{"contestId":4000,"index":"~w","name":"P~w","rating":~w,"tags":["~s"]},', [N, N, Rating, TagFull])
-    ),
+    sep_elemento(N, Max, Sep),
+    format(Out, '{"contestId":4000,"index":"~w","name":"P~w","rating":~w,"tags":["~s"]}~w', [N, N, Rating, TagFull, Sep]),
     N1 is N + 1,
     gen_probs(N1, Max, Out).
-gen_probs(_N, Max, _) :- _N > Max, !.
+
+% Ultimo elemento: sin coma; el resto: con coma. Corte => determinista.
+sep_elemento(N, N, '') :- !.
+sep_elemento(_N, _Max, ',').
 
 % ---- AC1: carga no excede disponibilidad ----
 test(carga_no_excede_disponibilidad) :-
@@ -61,7 +65,7 @@ test(dia_sin_disponibilidad_queda_vacio) :-
     length(Fechas, N),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
-    member(dia(3, '2026-11-25', 0, Carga, Items), PlanDias),
+    memberchk(dia(3, '2026-11-25', 0, Carga, Items), PlanDias),
     Carga =:= 0,
     Items = [].
 
@@ -145,9 +149,9 @@ test(dias_con_mas_tiempo_reciben_mas_carga) :-
     length(Fechas, N),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
-    member(dia(1, _, 30, C1, _), PlanDias),
-    member(dia(2, _, 120, C2, _), PlanDias),
-    member(dia(3, _, 0, C3, _), PlanDias),
+    memberchk(dia(1, _, 30, C1, _), PlanDias),
+    memberchk(dia(2, _, 120, C2, _), PlanDias),
+    memberchk(dia(3, _, 0, C3, _), PlanDias),
     C3 =:= 0,
     C2 >= C1.
 
@@ -186,23 +190,26 @@ test(error_falta_disponibilidad_de_un_dia) :-
 
 % ---- AC10: escala con catalogo sintetico de 3000 problemas ----
 test(plan_14_dias_catalogo_sintetico) :-
-    Generado = '/tmp/catalogo_3000_plan.json',
-    open(Generado, write, Out),
-    format(Out, '{"status":"OK","result":{"problems":[', []),
-    gen_probs(1, 3000, Out),
-    format(Out, ']}}', []),
-    close(Out),
-    cargar_catalogo(Generado, CatSintetico),
-    Pares = [(dp-math), (graphs-dp), (greedy-math)],
-    leer_historial('tests/fixtures/historial_candidatos.csv', Intentos),
-    Resueltos = [],
-    Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
-    Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
-    problemas_candidatos(CatSintetico, Intentos, Resueltos, Pares, [], 1200, Candidatos),
-    length(Candidatos, NCand),
-    NCand =< 200,
-    construir_plan(14, Fechas, Disponibles, Candidatos, PlanDias),
-    maplist(carga_ok_con_disp, PlanDias, Disponibles),
-    delete_file(Generado).
+    tmp_file(catalogo_3000_plan, Generado),
+    setup_call_cleanup(
+        open(Generado, write, Out),
+        (   format(Out, '{"status":"OK","result":{"problems":[', []),
+            gen_probs(1, 3000, Out),
+            format(Out, ']}}', []),
+            close(Out),
+            cargar_catalogo(Generado, CatSintetico),
+            Pares = [(dp-math), (graphs-dp), (greedy-math)],
+            leer_historial('tests/fixtures/historial_candidatos.csv', Intentos),
+            Resueltos = [],
+            Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
+            Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
+            problemas_candidatos(CatSintetico, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+            length(Candidatos, NCand),
+            NCand =< 200,
+            construir_plan(14, Fechas, Disponibles, Candidatos, PlanDias),
+            maplist(carga_ok_con_disp, PlanDias, Disponibles)
+        ),
+        (   exists_file(Generado) -> delete_file(Generado) ; true
+        )).
 
 :- end_tests(plan).
