@@ -382,6 +382,11 @@ cmd_plan(Opts) :-
     resolve(ResPath0, ResPath),
     resolve(DispPath0, DispPath),
     resolve(ParamPath0, ParamPath),
+    % Recarga real de repaso_pct_max/1: retira cualquier cláusula cargada
+    % con anterioridad en la sesión (el porcentaje del config por defecto)
+    % para que --parametros <temporal> realmente sustituya el valor por
+    % defecto y no quede el valor anterior como primera cláusula.
+    retractall(repaso_pct_max(_)),
     (   exists_file(ParamPath) ->
         consult(ParamPath)
     ;
@@ -425,7 +430,7 @@ cmd_plan(Opts) :-
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     lista_repasos(Intentos, Cat, Repasos0),
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
-    maplist(repaso_a_candidato(Cat), RepasosOrdenados, RepasosCand),
+    maplist(repaso_a_candidato, RepasosOrdenados, RepasosCand),
     asignar_por_preferencia_repasos(Dias, Fechas, Disponibles, Candidatos,
                                     RepasosCand, Estados, Pares, Nivel,
                                     PlanDias),
@@ -517,17 +522,21 @@ temas_para_salida(con_tema, Temas, Texto) :-
 % candidatos con coste = límite por rating (no los minutos del intento).
 % -------------------------------------------------------------------------%
 
-% orden_repaso_fecha(+Repaso1, +Repaso2, -Op): predsort descendente por
-% FechaFallado (más reciente primero), desempate por identificador alfabético.
-orden_repaso_fecha(repaso(Id1, F1, _, _, _, _), repaso(Id2, F2, _, _, _, _), Op) :-
+% orden_repaso_fecha(+Op, +Repaso1, +Repaso2): orden del comparador de
+% predsort/3, que llama al predicado como Goal(Order, Elem1, Elem2). El
+% porcentaje de repasos se compara contra -Op no contra los repasos.
+% Orden: descendente por FechaFallado (más reciente primero), desempate por
+% identificador alfabético.
+orden_repaso_fecha(Op, repaso(Id1, F1, _, _, _, _), repaso(Id2, F2, _, _, _, _)) :-
     (   F1 == F2 ->
         compare(Op, Id1, Id2)
     ;   compare(Op, F2, F1)
     ).
 
-% repaso_a_candidato(+Cat, +Repaso, -Candidato): convierte un repaso en un
+% repaso_a_candidato(+Repaso, -Candidato): convierte un repaso en un
 % candidato cuyo coste es límite_por_rating(Rating) (F2-02: coste del repaso).
-repaso_a_candidato(_Cat, repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
+% El catálogo no se usa: el coste proviene de la tabla de parámetros en uso.
+repaso_a_candidato(repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
                    candidato(Id, Rating, Coste, Temas, Grupo)) :-
     limite_por_rating(Rating, Coste),
     (   Temas = [] -> Grupo = sin_tema
