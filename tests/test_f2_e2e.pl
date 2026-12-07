@@ -130,9 +130,29 @@ es_repaso(Item) :- get_dict(tipo, Item, "repaso").
 %   2001A fallo 2026-11-20 (no_resuelto, sin resolver)
 %   2009A fallo 2026-11-21 (ayuda, sin resolver)
 %   2002A fallo 2026-11-21 y resuelto 2026-11-22 (superado -> NO repaso)
+%   2010A fallo 2026-11-20 (resuelto=si, ayuda=no, 25 min > limite 20 => tiempo)
+%   2004B fallo 2026-11-21 (resuelto=si, ayuda=si, 15 min <= limite 30 => ayuda)
 f2e2e_fecha_fallo('2001A', '2026-11-20').
 f2e2e_fecha_fallo('2009A', '2026-11-21').
 f2e2e_fecha_fallo('2002A', '2026-11-21').
+f2e2e_fecha_fallo('2010A', '2026-11-20').
+f2e2e_fecha_fallo('2004B', '2026-11-21').
+
+% Motivo del repaso de un problema (tipo="repaso") en el JSON de salida.
+% Motivo del repaso de un problema (tipo="repaso") en el JSON de salida.
+% Un problema es repaso a lo sumo una vez, asique once/1 deja la consulta
+% determinista (sin choicepoints, RNF-5).
+f2e2e_motivo_de_repaso(Dias, Id, Motivo) :-
+    once((
+        member(Dia, Dias),
+        f2e2e_items_del_dia(Dia, Items),
+        member(Item, Items),
+        get_dict(tipo, Item, "repaso"),
+        get_dict(problema, Item, IdStr),
+        atom_string(Id, IdStr),
+        get_dict(motivo, Item, MotivoStr),
+        atom_string(Motivo, MotivoStr)
+    )).
 
 % ---------------------------------------------------------------------------
 % AC1 · fallado_entra_y_se_asigna (F2-01 AC1.1 / F2-03 AC3.1)
@@ -211,6 +231,33 @@ test(repaso_superado_deja_de_salir) :-
     f2e2e_dias_del_json(Dict, Dias),
     length(Dias, 14),
     f2e2e_ningun_dia_lleva_problemo(Dias, '2002A').
+
+% ---------------------------------------------------------------------------
+% Nueva variedad de motivos (pulido de calidad F2)
+% ---------------------------------------------------------------------------
+% 2010A falló por tiempo puro (resuelto=si, ayuda=no, minutos por encima del
+% límite de su rating 1000): sale como repaso con motivo
+% "repaso (fallado por tiempo)".
+test(repaso_tiempo_puro) :-
+    f2e2e_plan_fixture(Code, Stderr, Dict),
+    Code =:= 0,
+    f2e2e_texto_vacio(Stderr),
+    f2e2e_dias_del_json(Dict, Dias),
+    length(Dias, 14),
+    f2e2e_motivo_de_repaso(Dias, '2010A', Motivo),
+    Motivo = 'repaso (fallado por tiempo)'.
+
+% 2004B falló por ayuda puro (resuelto=si, ayuda=si, minutos dentro del
+% límite de su rating 1300): sale como repaso con motivo
+% "repaso (fallado por ayuda)".
+test(repaso_ayuda_puro) :-
+    f2e2e_plan_fixture(Code, Stderr, Dict),
+    Code =:= 0,
+    f2e2e_texto_vacio(Stderr),
+    f2e2e_dias_del_json(Dict, Dias),
+    length(Dias, 14),
+    f2e2e_motivo_de_repaso(Dias, '2004B', Motivo),
+    Motivo = 'repaso (fallado por ayuda)'.
 
 % ---------------------------------------------------------------------------
 % AC2 · camino_feliz_con_repasos
