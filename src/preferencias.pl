@@ -399,7 +399,10 @@ rellenar_repasos(Plan, SinAsignar, Repasos, Ctx, Previos, EstadosDia,
 %   Como pase_dias/9, pero coloca los repasos primero (hasta el cupo diario)
 %   y luego los nuevos en el hueco restante. RepasosOut son los repasos que
 %   no caben en ningún día restante (quedan sin asignar).
-pase_dias_repasos([], _, _, _, _, EstadosDiaIn, [], [], EstadosDiaIn, false, []).
+%   En la base se propaga SinAsignar (los que quedaron sin colocar) para que
+%   rellenar_repasos/9 pueda reintentarlos en un segundo pasada: si aquí se
+%   devolviera [], los sobrantes se perderían y nunca habría pasada 2.
+pase_dias_repasos([], SinAsignar, _, _, _, EstadosDiaIn, [], SinAsignar, EstadosDiaIn, false, []).
 pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
                   RepasosIn, Ctx, Previos, EstadosDiaIn,
                   [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],

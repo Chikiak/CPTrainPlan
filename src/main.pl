@@ -523,8 +523,7 @@ temas_para_salida(con_tema, Temas, Texto) :-
 % -------------------------------------------------------------------------%
 
 % orden_repaso_fecha(+Op, +Repaso1, +Repaso2): orden del comparador de
-% predsort/3, que llama al predicado como Goal(Order, Elem1, Elem2). El
-% porcentaje de repasos se compara contra -Op no contra los repasos.
+% predsort/3, que llama al predicado como Goal(Order, Elem1, Elem2).
 % Orden: descendente por FechaFallado (más reciente primero), desempate por
 % identificador alfabético.
 orden_repaso_fecha(Op, repaso(Id1, F1, _, _, _, _), repaso(Id2, F2, _, _, _, _)) :-

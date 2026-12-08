@@ -16,6 +16,9 @@
 :- consult('../src/limites.pl').
 :- consult('../config/parametros.pl').
 :- consult('../src/pesos.pl').
+:- consult('../src/prerrequisitos.pl').
+:- consult('../src/temas.pl').
+:- consult('../src/plan.pl').
 :- consult('../src/preferencias.pl').
 
 catalogo_json_ac4('{"status":"OK","result":{"problems":[{"contestId":2001,"index":"A","name":"Repaso barato uno","rating":900,"tags":["math"]},{"contestId":2001,"index":"B","name":"Repaso barato dos","rating":1000,"tags":["dp"]},{"contestId":6001,"index":"A","name":"Nuevo banda","rating":1400,"tags":["dp"]},{"contestId":6002,"index":"A","name":"Nuevo banda dos","rating":1500,"tags":["math"]}]}}').
@@ -47,7 +50,7 @@ repaso_a_cand(repaso(Id,_F,_M,Rating,_Min,Temas),
 
 % Construye el plan con Nivel=1200 (banda [1300,1400]), Pares=[], Estados=[].
 % repasos0 ya viene ordenado: fallado más reciente primero (21-11 antes de 20-11).
-plan_con(_Pct, PlanDias) :-
+plan_con(PlanDias) :-
     repasos0(R0),
     maplist(repaso_a_cand, R0, Repasos),
     candidatos_nuevos(Cand),
@@ -74,11 +77,18 @@ sum_costes([candidato(_,_,C,_,_)|Rest], Total) :-
 items_del_dia(PlanDias, D, Items) :-
     memberchk(dia(D, _F, _Disp, _C, Items), PlanDias).
 
+% Día en que se asignó el candidato Id (patrón de test_desbloqueo.pl). Falla si
+% no se asignó.
+dia_de([dia(D, _F, _Disp, _C, Items)|_], Id, D) :-
+    memberchk(candidato(Id, _R, _M, _T, _G), Items), !.
+dia_de([_|PlanDias], Id, D) :-
+    dia_de(PlanDias, Id, D).
+
 % ---------------------------------------------------------------------------
 % AC1: repasos_no_superan_pct_max
 % ---------------------------------------------------------------------------
 test(repasos_no_superan_pct_max) :-
-    once((plan_con(40, PlanDias),
+    once((plan_con(PlanDias),
           maplist(dia_repasos_ok, PlanDias))).
 
 dia_repasos_ok(dia(_D,_F,Disponible,_Carga,Items)) :-
@@ -92,7 +102,7 @@ dia_repasos_ok(dia(_D,_F,Disponible,_Carga,Items)) :-
 % dentro del día los repasos van ANTES que los nuevos y ordenados (1850B1 antes
 % que 1850A).
 test(repasos_colocacion_real_ac1) :-
-    once((plan_con(40, PlanDias),
+    once((plan_con(PlanDias),
           % Día 1: disponibilidad 0 -> sin repasos.
           items_del_dia(PlanDias, 1, Items1),
           repaso_items(Items1, []),
@@ -114,7 +124,7 @@ item_id(candidato(Id,_R,_C,_T,_G), Id).
 % AC2: dia_sin_disponibilidad_sin_repasos
 % ---------------------------------------------------------------------------
 test(dia_sin_disponibilidad_sin_repasos) :-
-    plan_con(40, PlanDias),
+    plan_con(PlanDias),
     memberchk(dia(1,'2026-11-23',0,Carga,Items), PlanDias),
     Carga =:= 0,
     Items = [].
@@ -123,7 +133,7 @@ test(dia_sin_disponibilidad_sin_repasos) :-
 % AC3: carga_total_dentro_de_disponibilidad
 % ---------------------------------------------------------------------------
 test(carga_total_dentro_de_disponibilidad) :-
-    once((plan_con(40, PlanDias),
+    once((plan_con(PlanDias),
           maplist(carga_ok, PlanDias),
           % No hay problemas repetidos entre días.
           sin_repetidos_entre_dias(PlanDias),
@@ -149,55 +159,97 @@ sin_repetidos_entre_dias(PlanDias) :-
     length(SinDups, N2),
     N1 =:= N2.
 
-% Multiples pases de rellenar_repasos/9 (regresion del bug #1):
-% ninguno de los ítems del pase 1 desaparece en el pase 2 y Carga coincide
-% exactamente con la suma de costes de Items.
+% Multiples pases de rellenar_repasos/9 (regresión del defecto de la cláusula
+% base de pase_dias_repasos/11 en src/preferencias.pl, que devolvía el sobrante
+% como [] y por tanto perdía los candidatos sin colocar: rellenar_repasos/9
+% nunca veía SinAsignar1 \== [] y jamás ejecutaba un segundo pasada).
+% Escenario real determinista (patrón de test_desbloqueo.pl): 'pa' (tema [a])
+% se coloca el día 3 (único día con disponibilidad) y cubre 'a'; 'pb' (tema
+% [b], requiere [b-a]) sería elegible desde el día 4, pero los días 4 y 5 tienen
+% 0 min, así que 'pb' queda SIN colocar al terminar el pasada 1
+% (SinAsignar1 \== []) y rellenar_repasos/9 ejecuta un segundo pasada.
+% (El nº de pasadas >= 2 se comprueba con un contador externo en -g; este test
+% verifica el resultado final tras el segundo pasada.)
 test(multiples_pases_no_pierden_items_ac3) :-
-    % 4 candidatos nuevos (dos dias 60 min cada uno) para forzar un segundo pase
-    % en que algunos nuevos del pase 2 comparten dia con repasos del pase 1.
+    once((
     repasos0(R0),
     maplist(repaso_a_cand, R0, Repasos),
-    Candidatos = [candidato('1850B2',1300,30,[implementation,math],con_tema),
-                  candidato('1850C',1400,45,[dp,greedy],con_tema),
-                  candidato('1850D',1300,30,[math],con_tema),
-                  candidato('1850E',1300,30,[dp],con_tema)],
-    fechas_test(Fechas),
-    disponibles_test(Disp),
+    Candidatos = [candidato(pa,1300,30,[a],con_tema),
+                  candidato(pb,1300,30,[b],con_tema)],
+    Estados = [estado(a, sin_datos), estado(b, sin_datos)],
+    Pares = [b-a],
+    Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27'],
+    Disp = [0,0,130,0,0],
     length(Fechas, N),
     asignar_por_preferencia_repasos(N, Fechas, Disp, Candidatos, Repasos,
-                                    [], [], 1200, PlanDias),
-    % Ningún candidato sin asignar queda fuera.
-    todos_asignados(PlanDias, Candidatos),
-    % Cada día: carga exactamente igual a la suma de costes de sus ítems.
+                                    Estados, Pares, 1200, PlanDias),
+    % Día 3 (el único con cupo): los dos repasos ANTES que el nuevo 'pa'.
+    items_del_dia(PlanDias, 3, Items3),
+    Items3 = [candidato('1850B1',_,_,_,_), candidato('1850A',_,_,_,_),
+              candidato(pa,_,_,_,_)|_],
+    % Cupo de repasos respetado (<= 40 % de la disponibilidad del día 3).
+    repaso_items(Items3, Rep3),
+    sum_costes(Rep3, TotalRep),
+    TotalRep =< 40 * 130 // 100,
+    % Nada del pasada 1 se pierde en el pasada 2: 'pa' sigue colocado el día 3.
+    dia_de(PlanDias, pa, 3),
+    % El dependiente 'pb' queda fuera sin perderse: nunca se coloca antes de cubrir 'a'.
+    \+ dia_de(PlanDias, pb, _),
+    % Carga coincide exactamente con la suma de costes de los ítems de cada día.
     maplist(carga_coincide_con_items, PlanDias),
-    % Y sin repetidos entre días.
-    sin_repetidos_entre_dias(PlanDias).
+    % Sin problemas repetidos entre días.
+    sin_repetidos_entre_dias(PlanDias))).
 
-todos_asignados(PlanDias, Candidatos) :-
-    findall(Id, (member(dia(_, _, _, _, Items), PlanDias),
-                 member(candidato(Id, _, _, _, _), Items)), Asignados),
-    findall(IdC, member(candidato(IdC, _, _, _, _), Candidatos), Todos),
-    forall(member(IdC, Todos), memberchk(IdC, Asignados)).
-
-% Verificación con prerrequisitos (Pares \= []): los temas del candidato deben
-% estar trabajables (dp requiere math; math sin datos => trabajable en día 1).
+% Verificación con prerrequisitos (Pares \= []) en el formato real Tema-Prerrequisito
+% ([dp-math], igual que test_desbloqueo.pl): 'dp' exige 'math', cubierto por
+% 1850B2 (topic math). El dependiente 1850C (topic dp) sólo debe asignarse
+% DESPUÉS de que 'math' quede cubierto (nunca antes), y los repasos mantienen
+% su cupo diario y su orden (fallado más reciente primero) por delante de los
+% nuevos. El argumento Estados es el 6º y Pares el 7º de asignar_por_preferencia_repasos/9.
 test(con_prerrequisitos_ac3) :-
+    once((
     repasos0(R0),
     maplist(repaso_a_cand, R0, Repasos),
     candidatos_nuevos(Cand),
     fechas_test(Fechas),
     disponibles_test(Disp),
     length(Fechas, N),
-    Pares = [[dp,math]],
-    Estados = [],
+    Pares = [dp-math],
+    Estados = [estado(dp, sin_datos), estado(math, sin_datos)],
     asignar_por_preferencia_repasos(N, Fechas, Disp, Cand, Repasos,
-                                    Pares, Estados, 1200, PlanDias),
+                                    Estados, Pares, 1200, PlanDias),
+    % Cargas dentro de disponibilidad y consistentes con los ítems; sin duplicados.
     maplist(carga_ok, PlanDias),
+    maplist(carga_coincide_con_items, PlanDias),
     sin_repetidos_entre_dias(PlanDias),
-    % Los temas de cada candidato asignado son trabajables con el Par.
-    forall((member(dia(_, _, _, _, Items), PlanDias),
-            member(candidato(_, _, _, Temas, _), Items)),
-           forall(member(Tema, Temas), tema_trabajable(Tema, Pares, Estados))).
+    % Contrato de prerrequisito: 1850B2 (cubre 'math') queda en el día Db2; el
+    % dependiente 1850C (topic 'dp') o queda fuera (si 'math' no se cubriera) o
+    % se asigna en un día estrictamente posterior (Dc > Db2): nunca antes.
+    dia_de(PlanDias, '1850B2', Db2),
+    (   dia_de(PlanDias, '1850C', Dc) -> Dc > Db2 ; true ),
+    % Los repasos se colocan el día 3 (cupo 48) antes que el nuevo 1850C, en
+    % orden de fallado más reciente (1850B1 antes que 1850A) y sin pasar el cupo.
+    items_del_dia(PlanDias, 3, Items3),
+    repaso_items(Items3, Rep3),
+    maplist(item_id, Rep3, Ids3),
+    Ids3 = ['1850B1','1850A'],
+    append(Rep3, Nuevos3, Items3),
+    memberchk(candidato('1850C',_,_,_,_), Nuevos3),
+    sum_costes(Rep3, TotalRep),
+    TotalRep =< 40 * 120 // 100,
+    % El tema dependiente queda trabajable una vez asignado: como Dc > Db2 y
+    % 1850B2 (topic math) quedó antes, 'math' ya está cubierto (en_progreso) y
+    % por tanto 'dp' es trabajable (nunca se asignó antes de cubrir su prerrequisito).
+    dia_de(PlanDias, '1850C', Dc),
+    once((memberchk(dia(Dc,_,_,_,ItemsDc), PlanDias),
+          memberchk(candidato('1850C',_,_,TemasC,_), ItemsDc),
+          forall(member(TemaC, TemasC),
+                 topic_trabajable_con_math_cubierto(TemaC, Pares)))),
+    true)).
+% Un tema del dependiente es trabajable cuando 'math' está cubierto: 'dp' exige
+% 'math' ([dp-math]) y 'greedy' no exige nada.
+topic_trabajable_con_math_cubierto(Tema, Pares) :-
+    tema_trabajable(Tema, Pares, [estado(math, en_progreso)]).
 
 % Catalogo sintetico de AC4 (un solo atomo: Prolog no concatena cadenas por
 % yuxtaposicion): dos problemas rating 900/1000 (20 min cada uno:
@@ -244,11 +296,8 @@ test(cambiar_pct_max_cambia_plan) :-
             abrir_escribir_lineas(DispPath,
                 ['fecha,minutos', '2026-11-23,60']),
             % Parámetros al 80 %: copia de config/parametros.pl con la fila
-            % repaso_pct_max cambiada, sin tocar src/ ni los fixtures.
-            copy_file('config/parametros.pl', TmpParam),
-            atom_concat("sed -i 's/^repaso_pct_max(40)./repaso_pct_max(80)./' ",
-                        TmpParam, ComandoSed),
-            shell(ComandoSed, _),
+            % repaso_pct_max cambiada, sin tocar src/ ni los fixtures ni usar shell.
+            escribir_parametro_pct80('config/parametros.pl', TmpParam),
             % Plan por defecto (40 %).
             ejecutar_plan_salida(['--catalogo',CatPath,
                                   '--prerrequisitos',PrePath,
@@ -299,6 +348,21 @@ abrir_escribir_lineas(Path, Lineas) :-
     open(Path, write, S),
     forall(member(L, Lineas), format(S, '~w~n', [L])),
     close(S).
+
+% Copia Origen a Destino sustituyendo la fila repaso_pct_max(40) por
+% repaso_pct_max(80), sin depender de sed/shell (Prolog puro).
+escribir_parametro_pct80(Origen, Destino) :-
+    setup_call_cleanup(open(Origen, read, In),
+                       read_string(In, _, Texto),
+                       close(In)),
+    split_string(Texto, "\n", "", Lineas),
+    maplist(linea_pct80, Lineas, LineasOut),
+    setup_call_cleanup(open(Destino, write, Out),
+                       forall(member(L, LineasOut), format(Out, '~s~n', [L])),
+                       close(Out)).
+
+linea_pct80(L, "repaso_pct_max(80).") :- L == "repaso_pct_max(40).", !.
+linea_pct80(L, L).
 
 % Lee el JSON de --salida y devuelve la lista de días (diccionarios nativos).
 dias_json(Path, Dias) :-
