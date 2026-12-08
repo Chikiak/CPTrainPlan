@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CPTrainPlan — GUI web</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="app">
+    <h1>CPTrainPlan</h1>
+    <span class="sub">Interfaz web del núcleo Prolog · rama <code id="rama-label">pr/gui-web</code></span>
+    <span class="estado-cli" id="estado-cli"><span class="punto" id="punto-cli"></span><span id="texto-cli">comprobando CLI…</span></span>
+  </header>
+
+  <div class="layout">
+    <nav class="tabs" id="tabs">
+      <button data-tab="catalogo" class="activa">Catálogo</button>
+      <button data-tab="intentos">Intentos</button>
+      <button data-tab="temas">Temas</button>
+      <button data-tab="candidatos">Candidatos</button>
+      <button data-tab="plan">Plan</button>
+      <button data-tab="datos">Datos y demo</button>
+    </nav>
+
+    <main>
+      <!-- Rutas compartidas por todas las pestañas -->
+      <section class="panel">
+        <h2>Archivos de trabajo</h2>
+        <p class="ayuda">Rutas relativas a la raíz del proyecto, las mismas que usa la CLI. Los valores por defecto son los de la fase. Puedes dejarlos tal cual o copiar el juego de prueba desde «Datos y demo».</p>
+        <fieldset>
+          <legend>Rutas</legend>
+          <div class="campos" id="rutas-comunes"></div>
+        </fieldset>
+      </section>
+
+      <!-- ================= Catálogo ================= -->
+      <section class="panel tab-panel" id="panel-catalogo">
+        <h2>Catálogo</h2>
+        <p class="ayuda">Subcomando <code>catalogo</code>: resumen del catálogo, o detalle de un problema concreto con su rating, etiquetas, enlace y límite de minutos.</p>
+        <div class="campos">
+          <div class="campo">
+            <label>Catálogo (JSON)</label>
+            <input type="text" id="cat-catalogo" data-ruta="catalogo">
+          </div>
+          <div class="campo">
+            <label>Problema (opcional)</label>
+            <input type="text" id="cat-problema" placeholder="p. ej. 2004B">
+            <span class="pista">Vacío → resumen del catálogo</span>
+          </div>
+          <div class="campo">
+            <label>Parámetros</label>
+            <input type="text" id="cat-parametros" data-ruta="parametros">
+          </div>
+        </div>
+        <div class="fila-acciones"><button class="btn" id="btn-catalogo">Ejecutar</button></div>
+        <div id="out-catalogo"></div>
+      </section>
+
+      <!-- ================= Intentos ================= -->
+      <section class="panel tab-panel oculto" id="panel-intentos">
+        <h2>Intentos</h2>
+        <p class="ayuda">Subcomando <code>intentos</code>: deduce el veredicto de cada intento del historial (resuelto, fallo por tiempo, por ayuda…) con sus motivos.</p>
+        <div class="campos">
+          <div class="campo">
+            <label>Catálogo</label>
+            <input type="text" id="int-catalogo" data-ruta="catalogo">
+          </div>
+          <div class="campo">
+            <label>Historial <span class="req">*</span></label>
+            <input type="text" id="int-historial" data-ruta="historial">
+          </div>
+          <div class="campo">
+            <label>Parámetros</label>
+            <input type="text" id="int-parametros" data-ruta="parametros">
+          </div>
+        </div>
+        <div class="fila-acciones"><button class="btn" id="btn-intentos">Ejecutar</button></div>
+        <div id="out-intentos"></div>
+      </section>
+
+      <!-- ================= Temas ================= -->
+      <section class="panel tab-panel oculto" id="panel-temas">
+        <h2>Temas</h2>
+        <p class="ayuda">Subcomando <code>temas</code>: estado de cada tema (sin_datos, debil, en_progreso, dominado) y si es trabajable según los prerrequisitos.</p>
+        <div class="campos">
+          <div class="campo">
+            <label>Catálogo</label>
+            <input type="text" id="tem-catalogo" data-ruta="catalogo">
+          </div>
+          <div class="campo">
+            <label>Prerrequisitos <span class="req">*</span></label>
+            <input type="text" id="tem-prerrequisitos" data-ruta="prerrequisitos">
+          </div>
+          <div class="campo">
+            <label>Historial <span class="req">*</span></label>
+            <input type="text" id="tem-historial" data-ruta="historial">
+          </div>
+          <div class="campo">
+            <label>Parámetros</label>
+            <input type="text" id="tem-parametros" data-ruta="parametros">
+          </div>
+        </div>
+        <div class="fila-acciones"><button class="btn" id="btn-temas">Ejecutar</button></div>
+        <div id="out-temas"></div>
+      </section>
+
+      <!-- ================= Candidatos ================= -->
+      <section class="panel tab-panel oculto" id="panel-candidatos">
+        <h2>Candidatos</h2>
+        <p class="ayuda">Subcomando <code>candidatos</code>: problemas preseleccionados alrededor del nivel indicado, con su límite de minutos y temas.</p>
+        <div class="campos">
+          <div class="campo">
+            <label>Nivel <span class="req">*</span></label>
+            <input type="number" id="cand-nivel" min="0" step="50" value="1200">
+          </div>
+          <div class="campo">
+            <label>Catálogo</label>
+            <input type="text" id="cand-catalogo" data-ruta="catalogo">
+          </div>
+          <div class="campo">
+            <label>Prerrequisitos</label>
+            <input type="text" id="cand-prerrequisitos" data-ruta="prerrequisitos">
+          </div>
+          <div class="campo">
+            <label>Historial</label>
+            <input type="text" id="cand-historial" data-ruta="historial">
+          </div>
+          <div class="campo">
+            <label>Resueltos</label>
+            <input type="text" id="cand-resueltos" data-ruta="resueltos">
+          </div>
+          <div class="campo">
+            <label>Parámetros</label>
+            <input type="text" id="cand-parametros" data-ruta="parametros">
+          </div>
+        </div>
+        <div class="fila-acciones"><button class="btn" id="btn-candidatos">Ejecutar</button></div>
+        <div id="out-candidatos"></div>
+      </section>
+
+      <!-- ================= Plan ================= -->
+      <section class="panel tab-panel oculto" id="panel-plan">
+        <h2>Plan</h2>
+        <p class="ayuda">Subcomando <code>plan</code>: plan de N días con restricciones CLP(FD). Sin <code>--nivel</code> se deduce del historial. Marca «Guardar JSON» para obtener además el fichero máquina del plan.</p>
+        <div class="campos">
+          <div class="campo">
+            <label>Hoy <span class="req">*</span></label>
+            <input type="text" id="plan-hoy" placeholder="AAAA-MM-DD">
+            <span class="pista">Debe existir en el archivo de disponibilidad</span>
+          </div>
+          <div class="campo">
+            <label>Nivel (opcional)</label>
+            <input type="number" id="plan-nivel" min="0" step="50" placeholder="se deduce del historial">
+          </div>
+          <div class="campo">
+            <label>Días (opcional)</label>
+            <input type="number" id="plan-dias" min="1" placeholder="dias_por_defecto">
+          </div>
+          <div class="campo">
+            <label>Catálogo</label>
+            <input type="text" id="plan-catalogo" data-ruta="catalogo">
+          </div>
+          <div class="campo">
+            <label>Prerrequisitos</label>
+            <input type="text" id="plan-prerrequisitos" data-ruta="prerrequisitos">
+          </div>
+          <div class="campo">
+            <label>Historial</label>
+            <input type="text" id="plan-historial" data-ruta="historial">
+          </div>
+          <div class="campo">
+            <label>Resueltos</label>
+            <input type="text" id="plan-resueltos" data-ruta="resueltos">
+          </div>
+          <div class="campo">
+            <label>Disponibilidad</label>
+            <input type="text" id="plan-disponibilidad" data-ruta="disponibilidad">
+          </div>
+          <div class="campo">
+            <label>Parámetros</label>
+            <input type="text" id="plan-parametros" data-ruta="parametros">
+          </div>
+        </div>
+        <div class="fila-acciones">
+          <label style="font-size:13.5px"><input type="checkbox" id="plan-salida" checked> Guardar JSON en datos/</label>
+          <input type="text" id="plan-salida-nombre" value="plan_gui.json" style="font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:180px">
+          <button class="btn" id="btn-plan">Ejecutar</button>
+          <button class="btn suave oculto" id="btn-plan-descargar">Descargar JSON</button>
+        </div>
+        <div id="out-plan"></div>
+      </section>
+
+      <!-- ================= Datos ================= -->
+      <section class="panel tab-panel oculto" id="panel-datos">
+        <h2>Datos y demo</h2>
+        <p class="ayuda">Edita los archivos de entrada (CSV) que consume la CLI, sube el catálogo de Codeforces, o copia un juego de prueba para probar la GUI sin descargar nada. <code>parametros.pl</code> se muestra solo lectura: es configuración del núcleo.</p>
+
+        <div class="fila-acciones" style="margin-bottom:12px">
+          <button class="btn ok" id="btn-demo">Cargar juego de prueba de demo</button>
+          <span class="pista" id="demo-nota">copia las fixtures de tests/ a datos/*_demo.* · hoy = 2026-11-23, 14 días</span>
+        </div>
+
+        <fieldset>
+          <legend>Editor de archivos</legend>
+          <div class="campos" style="margin-bottom:10px">
+            <div class="campo">
+              <label>Archivo</label>
+              <select id="dato-nombre">
+                <option value="prerrequisitos.csv">datos/prerrequisitos.csv</option>
+                <option value="historial.csv">datos/historial.csv</option>
+                <option value="disponibilidad.csv">datos/disponibilidad.csv</option>
+                <option value="resueltos.txt">datos/resueltos.txt</option>
+                <option value="parametros.pl">config/parametros.pl (solo lectura)</option>
+              </select>
+            </div>
+          </div>
+          <div class="campo">
+            <label>Contenido</label>
+            <textarea id="dato-contenido" spellcheck="false"></textarea>
+          </div>
+          <div class="fila-acciones">
+            <button class="btn" id="btn-dato-guardar">Guardar</button>
+            <button class="btn suave" id="btn-dato-recargar">Recargar</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Catálogo de Codeforces</legend>
+          <p class="ayuda" style="margin-bottom:8px">Pega aquí el JSON de <code>https://codeforces.com/api/problemset.problems</code> (o usa «Cargar juego de prueba de demo»).</p>
+          <div class="campo">
+            <textarea id="catalogo-subir" spellcheck="false" placeholder='{"status":"OK","result":{"problems":[...]}}' style="min-height:120px"></textarea>
+          </div>
+          <div class="fila-acciones"><button class="btn" id="btn-catalogo-subir">Guardar como datos/catalogo.json</button></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Fixtures disponibles (tests/fixtures)</legend>
+          <div class="fila-acciones" id="fixtures-lista"></div>
+        </fieldset>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

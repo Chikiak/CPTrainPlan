@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""Servidor web local de la GUI de CPTrainPlan.
+
+Envuelve la CLI de SWI-Prolog (src/main.pl) SIN modificar su lógica: cada
+petición lanza un subproceso `swipl -q src/main.pl <subcomando> --opcion ...`
+con el directorio del proyecto como cwd, y devuelve stdout, stderr y código
+de salida como JSON. El frontend (web/static/) es solo una capa de presentación.
+
+Uso:
+    python3 web/server.py [--port 8791]
+
+Solo escucha en 127.0.0.1 (herramienta personal). No usa dependencias
+externas: únicamente la biblioteca estándar de Python 3.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STATIC = os.path.join(ROOT, "web", "static")
+
+# Subcomandos válidos de la CLI (main.pl dispatch/2). Cualquier otro se rechaza.
+SUBCOMANDOS = ("catalogo", "intentos", "temas", "candidatos", "plan")
+
+# Opciones válidas por subcomando (main.pl option_name/2). La GUI solo puede
+# enviar banderas que la CLI ya entiende; nada de lógica nueva.
+OPCIONES = {
+    "catalogo": ("catalogo", "problema", "parametros"),
+    "intentos": ("catalogo", "historial", "parametros"),
+    "temas": ("catalogo", "prerrequisitos", "historial", "parametros"),
+    "candidatos": ("nivel", "catalogo", "prerrequisitos", "historial",
+                   "resueltos", "parametros"),
+    "plan": ("nivel", "hoy", "dias", "catalogo", "prerrequisitos", "historial",
+             "resueltos", "disponibilidad", "parametros", "salida"),
+}
+
+# Archivos de datos que la GUI puede leer/escribir (nunca toca src/ ni config
+# más allá de mostrar los parámetros). Rutas relativas a la raíz del proyecto.
+ARCHIVOS_DATOS = {
+    "prerrequisitos.csv": "datos/prerrequisitos.csv",
+    "historial.csv": "datos/historial.csv",
+    "disponibilidad.csv": "datos/disponibilidad.csv",
+    "resueltos.txt": "datos/resueltos.txt",
+    "parametros.pl": "config/parametros.pl",
+}
+DESTINOS_CATALOGO = ("datos/catalogo.json",)
+# Destinos de demo: copias con nombre propio para no pisar archivos
+# versionados (datos/prerrequisitos.csv lo está).
+DESTINOS_DEMO = {
+    "datos/catalogo_demo.json",
+    "datos/historial_demo.csv",
+    "datos/prerrequisitos_demo.csv",
+    "datos/disponibilidad_demo.csv",
+    "datos/resueltos_demo.txt",
+}
+NOMBRE_SEGURO = re.compile(r"^[A-Za-z0-9._-]+$")
+
+RUTAS_POR_DEFECTO = {
+    "catalogo": "datos/catalogo.json",
+    "prerrequisitos": "datos/prerrequisitos.csv",
+    "historial": "datos/historial.csv",
+    "resueltos": "datos/resueltos.txt",
+    "disponibilidad": "datos/disponibilidad.csv",
+    "parametros": "config/parametros.pl",
+}
+
+TIMEOUT_CLI_S = 900  # el plan sobre el catálogo completo puede tardar
+
+
+def ruta_proyecto(relativa):
+    """Resuelve una ruta relativa del proyecto y la fija dentro de ROOT."""
+    full = os.path.abspath(os.path.join(ROOT, relativa))
+    if not (full == ROOT or full.startswith(ROOT + os.sep)):
+        raise ValueError("ruta fuera del proyecto: %s" % relativa)
+    return full
+
+
+def escritura_atomica(ruta, contenido_bytes):
+    """Escribe un archivo vía temporal + rename, para nunca dejarlo a medias."""
+    directorio = os.path.dirname(ruta)
+    os.makedirs(directorio, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=directorio, prefix=".gui-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(contenido_bytes)
+        os.replace(tmp, ruta)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "CPTrainPlan-GUI/1.0"
+    protocol_version = "HTTP/1.1"
+
+    # --- utilidades -----------------------------------------------------
+
+    def _json(self, obj, code=200):
+        cuerpo = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def _error(self, code, mensaje):
+        self._json({"error": mensaje}, code)
+
+    def _cuerpo_json(self):
+        longitud = int(self.headers.get("Content-Length") or 0)
+        if longitud == 0:
+            return {}
+        if longitud > 32 * 1024 * 1024:  # 32 MB: cabe un catálogo grande
+            raise ValueError("cuerpo demasiado grande")
+        bruto = self.rfile.read(longitud)
+        return json.loads(bruto.decode("utf-8"))
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("[gui] %s - %s\n" % (self.address_string(), fmt % args))
+
+    # --- GET --------------------------------------------------------------
+
+    def do_GET(self):
+        try:
+            ruta = self.path.split("?", 1)[0]
+            if ruta == "/" or ruta == "/index.html":
+                return self._servir_estatico("index.html")
+            if ruta.startswith("/static/"):
+                return self._servir_estatico(ruta[len("/static/"):])
+            if ruta == "/api/defaults":
+                return self._json({"rutas": RUTAS_POR_DEFECTO,
+                                   "subcomandos": SUBCOMANDOS,
+                                   "opciones": OPCIONES})
+            if ruta == "/api/data":
+                return self._leer_dato()
+            if ruta == "/api/fixtures":
+                return self._listar_fixtures()
+            return self._error(404, "ruta desconocida: %s" % ruta)
+        except Exception as e:  # la GUI muestra el error, no se cae
+            return self._error(500, "%s: %s" % (type(e).__name__, e))
+
+    def _servir_estatico(self, nombre):
+        if nombre != os.path.basename(nombre) or nombre in ("", ".", ".."):
+            return self._error(400, "nombre de archivo inválido")
+        full = os.path.join(STATIC, nombre)
+        if not os.path.isfile(full):
+            return self._error(404, "no existe: %s" % nombre)
+        tipos = {".html": "text/html", ".css": "text/css",
+                 ".js": "text/javascript", ".svg": "image/svg+xml"}
+        ext = os.path.splitext(nombre)[1]
+        with open(full, "rb") as f:
+            cuerpo = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type",
+                         tipos.get(ext, "application/octet-stream") + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def _leer_dato(self):
+        nombre = self.headers.get("X-Archivo") or ""
+        if nombre not in ARCHIVOS_DATOS:
+            return self._error(400, "archivo no permitido: %s" % nombre)
+        full = ruta_proyecto(ARCHIVOS_DATOS[nombre])
+        if not os.path.isfile(full):
+            return self._json({"nombre": nombre, "contenido": "", "existe": False})
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            return self._json({"nombre": nombre, "contenido": f.read(),
+                               "existe": True})
+
+    def _listar_fixtures(self):
+        fixtures = []
+        base = os.path.join(ROOT, "tests", "fixtures")
+        if os.path.isdir(base):
+            for n in sorted(os.listdir(base)):
+                full = os.path.join(base, n)
+                if os.path.isfile(full):
+                    fixtures.append({
+                        "nombre": n,
+                        "bytes": os.path.getsize(full),
+                    })
+        return self._json({"fixtures": fixtures})
+
+    # --- POST -------------------------------------------------------------
+
+    def do_POST(self):
+        try:
+            ruta = self.path.split("?", 1)[0]
+            if ruta == "/api/run":
+                return self._ejecutar_cli()
+            if ruta == "/api/data":
+                return self._guardar_dato()
+            if ruta == "/api/catalogo":
+                return self._subir_catalogo()
+            if ruta == "/api/fixture-usar":
+                return self._usar_fixture()
+            return self._error(404, "ruta desconocida: %s" % ruta)
+        except (json.JSONDecodeError, ValueError) as e:
+            return self._error(400, "%s: %s" % (type(e).__name__, e))
+        except Exception as e:
+            return self._error(500, "%s: %s" % (type(e).__name__, e))
+
+    def _ejecutar_cli(self):
+        """Lanza la CLI real y devuelve su salida tal cual (sin interpretarla)."""
+        pet = self._cuerpo_json()
+        sub = pet.get("subcommand")
+        if sub not in SUBCOMANDOS:
+            return self._error(400, "subcomando desconocido: %r" % (sub,))
+        opciones = pet.get("options") or {}
+        if not isinstance(opciones, dict):
+            return self._error(400, "options debe ser un objeto")
+
+        argv = [self._swipl(), "-q", "src/main.pl", sub]
+        salida_pedida = None
+        for clave in OPCIONES[sub]:
+            if clave not in opciones:
+                continue
+            valor = opciones[clave]
+            if valor is None:
+                continue
+            valor = str(valor).strip()
+            if valor == "":
+                continue  # la CLI usa entonces su valor por defecto
+            if clave == "salida":
+                # Se fuerzan las salidas dentro de datos/ con nombre seguro.
+                # "." y ".." pasan NOMBRE_SEGURO pero apuntan a directorios: se rechazan.
+                if valor in (".", "..") or not NOMBRE_SEGURO.match(valor) or "/" in valor or ".." in valor:
+                    return self._error(400, "nombre de salida inválido: %s" % valor)
+                salida_pedida = "datos/" + valor
+                valor = salida_pedida
+            argv.extend(["--" + clave, valor])
+
+        t0 = time.monotonic()
+        try:
+            proc = subprocess.run(
+                argv, cwd=ROOT, capture_output=True, text=True,
+                timeout=TIMEOUT_CLI_S, encoding="utf-8", errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            return self._error(504, "la CLI tardó más de %d s" % TIMEOUT_CLI_S)
+        ms = int((time.monotonic() - t0) * 1000)
+
+        respuesta = {
+            "subcommand": sub,
+            "argv": argv,
+            "exit_code": proc.returncode,
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+            "ms": ms,
+        }
+        if salida_pedida and proc.returncode == 0:
+            full = ruta_proyecto(salida_pedida)
+            if os.path.isfile(full):
+                with open(full, "r", encoding="utf-8", errors="replace") as f:
+                    respuesta["salida_contenido"] = f.read()
+                respuesta["salida_ruta"] = salida_pedida
+        self.log_message("run %s exit=%s ms=%d", sub, proc.returncode, ms)
+        return self._json(respuesta)
+
+    def _swipl(self):
+        exe = shutil.which("swipl")
+        if not exe:
+            raise RuntimeError("swipl no está en el PATH")
+        return exe
+
+    def _guardar_dato(self):
+        pet = self._cuerpo_json()
+        nombre = pet.get("nombre")
+        contenido = pet.get("contenido")
+        if nombre not in ARCHIVOS_DATOS:
+            return self._error(400, "archivo no permitido: %s" % nombre)
+        if not isinstance(contenido, str):
+            return self._error(400, "contenido debe ser texto")
+        full = ruta_proyecto(ARCHIVOS_DATOS[nombre])
+        escritura_atomica(full, contenido.encode("utf-8"))
+        self.log_message("data escrito %s (%d bytes)", nombre, len(contenido))
+        return self._json({"ok": True, "nombre": nombre,
+                           "bytes": len(contenido.encode("utf-8"))})
+
+    def _subir_catalogo(self):
+        pet = self._cuerpo_json()
+        contenido = pet.get("contenido")
+        if not isinstance(contenido, str) or not contenido.strip():
+            return self._error(400, "contenido vacío")
+        try:
+            json.loads(contenido)  # el catálogo es JSON de la API de Codeforces
+        except ValueError as e:
+            return self._error(400, "no es JSON válido: %s" % e)
+        full = ruta_proyecto(DESTINOS_CATALOGO[0])
+        escritura_atomica(full, contenido.encode("utf-8"))
+        self.log_message("catálogo subido (%d bytes)", len(contenido))
+        return self._json({"ok": True, "ruta": DESTINOS_CATALOGO[0]})
+
+    def _usar_fixture(self):
+        """Copia una fixture de tests/ a un archivo de datos real (demo)."""
+        pet = self._cuerpo_json()
+        nombre = pet.get("fixture")
+        destino = pet.get("destino")  # ruta relativa, p. ej. datos/catalogo.json
+        if not nombre or not NOMBRE_SEGURO.match(nombre):
+            return self._error(400, "fixture inválida")
+        if (destino not in ARCHIVOS_DATOS.values()
+                and destino not in DESTINOS_CATALOGO
+                and destino not in DESTINOS_DEMO):
+            return self._error(400, "destino no permitido: %s" % destino)
+        origen = ruta_proyecto(os.path.join("tests", "fixtures", nombre))
+        if not os.path.isfile(origen):
+            return self._error(404, "fixture no encontrada: %s" % nombre)
+        destino_full = ruta_proyecto(destino)
+        os.makedirs(os.path.dirname(destino_full), exist_ok=True)
+        with open(origen, "rb") as f:
+            escritura_atomica(destino_full, f.read())
+        self.log_message("fixture %s -> %s", nombre, destino)
+        return self._json({"ok": True, "fixture": nombre, "destino": destino})
+
+
+def main():
+    ap = argparse.ArgumentParser(description="GUI web de CPTrainPlan")
+    ap.add_argument("--port", type=int,
+                    default=int(os.environ.get("CPTRAIN_GUI_PORT", "8791")))
+    args = ap.parse_args()
+    servidor = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    print("CPTrainPlan GUI en http://127.0.0.1:%d  (raíz: %s)" % (args.port, ROOT))
+    print("Ctrl+C para parar. La CLI se ejecuta sobre este mismo árbol.")
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        print("\nparado")
+
+
+if __name__ == "__main__":
+    main()
