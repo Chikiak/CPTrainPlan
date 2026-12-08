@@ -58,4 +58,4 @@ las rutas de las pestañas ahí. El Plan queda prefijado con `hoy=2026-11-23`,
 - El servidor no autentica (red local de confianza, como el resto del proyecto).
 - `--salida` acepta únicamente un nombre de archivo seguro dentro de `datos/`.
 - Los nombres de fixture con destino ambiguo (p. ej. catálogos de otras
-  pruebas) noofrecen botón de copia directa.
+  pruebas) no ofrecen botón de copia directa.

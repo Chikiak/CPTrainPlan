@@ -207,6 +207,8 @@ class Handler(BaseHTTPRequestHandler):
             if ruta == "/api/fixture-usar":
                 return self._usar_fixture()
             return self._error(404, "ruta desconocida: %s" % ruta)
+        except (json.JSONDecodeError, ValueError) as e:
+            return self._error(400, "%s: %s" % (type(e).__name__, e))
         except Exception as e:
             return self._error(500, "%s: %s" % (type(e).__name__, e))
 
@@ -233,7 +235,8 @@ class Handler(BaseHTTPRequestHandler):
                 continue  # la CLI usa entonces su valor por defecto
             if clave == "salida":
                 # Se fuerzan las salidas dentro de datos/ con nombre seguro.
-                if not NOMBRE_SEGURO.match(valor) or "/" in valor or ".." in valor:
+                # "." y ".." pasan NOMBRE_SEGURO pero apuntan a directorios: se rechazan.
+                if valor in (".", "..") or not NOMBRE_SEGURO.match(valor) or "/" in valor or ".." in valor:
                     return self._error(400, "nombre de salida inválido: %s" % valor)
                 salida_pedida = "datos/" + valor
                 valor = salida_pedida
@@ -315,7 +318,9 @@ class Handler(BaseHTTPRequestHandler):
         if not os.path.isfile(origen):
             return self._error(404, "fixture no encontrada: %s" % nombre)
         destino_full = ruta_proyecto(destino)
-        shutil.copyfile(origen, destino_full)
+        os.makedirs(os.path.dirname(destino_full), exist_ok=True)
+        with open(origen, "rb") as f:
+            escritura_atomica(destino_full, f.read())
         self.log_message("fixture %s -> %s", nombre, destino)
         return self._json({"ok": True, "fixture": nombre, "destino": destino})
 

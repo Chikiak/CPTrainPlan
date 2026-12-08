@@ -185,6 +185,7 @@ function renderIntentos(d) {
     const t = l.trim();
     if (!t) continue;
     const c = t.split(",").map((x) => x.trim());
+    if (c.length < 3) continue;  // sin fecha/problema/veredicto: no pinta undefined
     filas.push(`<tr><td>${esc(c[0])}</td><td>${esc(c[1])}</td><td><span class="etiqueta ${esc(claseVeredicto(c[2]))}">${esc(c[2])}</span></td><td>${esc(c.slice(3).join(", "))}</td></tr>`);
   }
   if (!filas.length) return '<div class="vacio">El historial no tiene intentos que mostrar.</div>';
@@ -192,15 +193,15 @@ function renderIntentos(d) {
 }
 
 function claseVeredicto(v) {
-  if (v === "resuelto") return "dominado";
-  if (v) return "debil";
+  if (v === "acierto") return "dominado";
+  if (v === "fallo") return "debil";
   return "sin_datos";
 }
 
 function renderTemas(d) {
   const filas = [];
   for (const l of (d.stdout || "").split("\n")) {
-    const m = l.match(/^tema:\s*(\S+)\s+estado:\s*(\S+)\s+intentos:\s*(\d+)\s+trabajable:\s*(\S+)/);
+    const m = l.match(/^tema:\s*(.+?)\s+estado:\s*(\S+)\s+intentos:\s*(\d+)\s+trabajable:\s*(\S+)/);
     if (!m) continue;
     const [, tema, estado, intentos, trab] = m;
     filas.push(`<tr><td>${esc(tema)}</td><td><span class="etiqueta ${esc(estado)}">${esc(estado)}</span></td><td>${esc(intentos)}</td><td><span class="etiqueta ${esc(trab)}">${esc(trab)}</span></td></tr>`);
@@ -237,15 +238,22 @@ function renderPlan(d) {
   return partes.join("");
 }
 
+/* Pinta el enlace solo si apunta a http(s); si no, texto plano escapado (sin href). */
+function enlaceHtml(it) {
+  const e = String(it.enlace ?? "");
+  const valido = /^https?:\/\//.test(e);
+  if (valido) return `<a href="${esc(e)}" target="_blank" rel="noopener">enlace ↗</a>`;
+  return esc(e);
+}
+
 function renderPlanJson(plan, ruta) {
-  const aviso = ruta ? `<div class="aviso ok">JSON guardado en <code>${esc(ruta)}</code> (nivel deducido: ${esc(plan.nivel)}, hoy: ${esc(plan.hoy)}).</div>` : "";
+  const aviso = ruta ? `<div class="aviso ok">JSON guardado en <code>${esc(ruta)}</code> (nivel: ${esc(plan.nivel)}, hoy: ${esc(plan.hoy)}).</div>` : "";
   const dias = (plan.dias || []).map((dia) => {
     const pct = dia.disponible > 0 ? Math.min(100, Math.round((dia.carga / dia.disponible) * 100)) : 0;
     const items = (dia.items || []).map((it) => {
       const tags = (it.tags || []).map((t) => `<span class="etiqueta">${esc(t)}</span>`).join(" ");
       return `<li>
-        <span class="titulo">${esc(it.problema)} · ${esc(it.nombre)}
-          <a href="${esc(it.enlace)}" target="_blank" rel="noopener">enlace ↗</a></span>
+        <span class="titulo">${esc(it.problema)} · ${esc(it.nombre)} ${enlaceHtml(it)}</span>
         <span><span class="etiqueta ${esc(it.tipo)}">${esc(it.tipo)}</span></span>
         <span class="datos">${esc(it.rating)} rating · ${esc(it.minutos)} min ${tags}</span>
         <span class="motivo">${esc(it.motivo)}</span>
@@ -283,7 +291,7 @@ function renderPlanTexto(texto) {
   return dias.map((dia) => {
     const pct = Number(dia.disponible) > 0 ? Math.min(100, Math.round((Number(dia.carga) / Number(dia.disponible)) * 100)) : 0;
     const items = dia.items.map((it) => `<li>
-      <span class="titulo">${esc(it.problema)} · ${esc(it.nombre)} <a href="${esc(it.enlace)}" target="_blank" rel="noopener">enlace ↗</a></span>
+      <span class="titulo">${esc(it.problema)} · ${esc(it.nombre)} ${enlaceHtml(it)}</span>
       <span></span>
       <span class="datos">${esc(it.rating)} rating · ${esc(it.minutos)} min</span>
       <span class="motivo">${esc(it.motivo)}</span></li>`).join("");
@@ -378,7 +386,7 @@ async function subirCatalogo() {
 }
 
 function destinoParaFixture(nombre) {
-  if (nombre.startsWith("catalogo")) return "datos/catalogo.json";
+  if (nombre.startsWith("catalogo")) return "datos/catalogo_demo.json";
   if (nombre.includes("prerrequisitos")) return "datos/prerrequisitos_demo.csv";
   if (nombre.includes("historial")) return "datos/historial_demo.csv";
   if (nombre.includes("disponibilidad")) return "datos/disponibilidad_demo.csv";
