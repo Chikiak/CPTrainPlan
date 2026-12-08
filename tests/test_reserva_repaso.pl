@@ -62,8 +62,9 @@ plan_con(PlanDias) :-
 
 % Ítems de un día que son repaso (por identificador).
 repaso_items([], []).
-repaso_items([candidato(Id,_R,C,_T,_G)|Rest], [candidato(Id,_R,C,_T,_G)|RRest]) :-
+repaso_items([candidato(Id,R,C,T,G)|Rest], [candidato(Id,R,C,T,G)|RRest]) :-
     memberchk(Id, ['1850A','1850B1']),
+    !,
     repaso_items(Rest, RRest).
 repaso_items([_|Rest], RRest) :-
     repaso_items(Rest, RRest).

@@ -40,7 +40,9 @@ plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
 
 % Construye PlanDias (y Candidatos) a partir de los datos comunes.
 % RepasosEsperados ya viene ordenada descendente por FechaFallado.
-plan_de(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
+% _Hoy se conserva en la cabecera por aridad (las fechas reales del plan son
+% las de Fechas), pero no se usa dentro del predicado.
+plan_de(_Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
         Nivel, RepasosEsperados, Cat, PlanDias, Candidatos) :-
     length(Fechas, N),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel,
@@ -57,13 +59,15 @@ items_de_plan(PlanDias, Items) :-
 dia_items(dia(_D, _F, _Disp, _Carga, Items), Items).
 
 % Cierto si Item es un repaso (su id figura en Repasos).
-es_item_repaso(Repasos, candidato(Id, _R, _M, _T, _G)) :-
-    member(repaso(Id, _F, _M, _Rt, _Min, _Tm), Repasos).
+% Coste (_Coste) es entero y Motivo (_Motivo) es un atomo: comparten nombre en
+% el patron, pero aqui cada uno tiene su propia variable para que la ficha
+% repaso/6 casara. Con memberchk/2 la consulta es determinista (sin choicepoint).
+es_item_repaso(Repasos, candidato(Id, _R, _Coste, _T, _G)) :-
+    memberchk(repaso(Id, _F, _Motivo, _Rt, _Min, _Tm), Repasos).
 
-% Fecha del dia que contiene Item (busca en PlanDias).
-item_fecha(PlanDias, candidato(Id, _R, _M, _T, _G), Fecha) :-
-    member(dia(_D, Fecha, _Disp, _Carga, Items), PlanDias),
-    member(candidato(Id, _R2, _M2, _T2, _G2), Items).
+% Ficha exacta del repaso de Item (por su id), con su fecha de fallo.
+ficha_de_repaso(Repasos, candidato(Id, _R, _Coste, _T, _G), FechaFallado) :-
+    memberchk(repaso(Id, FechaFallado, _Motivo, _Rt, _Min, _Tm), Repasos).
 
 % id de un item.
 id_de_item(candidato(Id, _R, _M, _T, _G), Id).
@@ -77,18 +81,26 @@ test(repaso_nunca_el_mismo_dia_del_fallo) :-
                Nivel, RepasosEsperados),
     plan_de(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
             Nivel, RepasosEsperados, Cat, PlanDias, _Candidatos),
-    maplist(verificar_dia_fecha(RepasosEsperados, PlanDias), PlanDias).
+    maplist(verificar_dia_fecha(RepasosEsperados), PlanDias),
+    % La prueba solo es significativa si el plan lleva items de repaso: sin
+    % esta asercion pasaria tambien sobre un plan sin ningun repaso.
+    items_de_plan(PlanDias, Items),
+    include(es_item_repaso(RepasosEsperados), Items, ItemsRepaso),
+    ItemsRepaso \== [].
 
-verificar_dia_fecha(Repasos, PlanDias, dia(_D, Fecha, _Disp, _Carga, Items)) :-
-    maplist(fecha_item_ok(Repasos, PlanDias, Fecha), Items).
+% De cada dia solo se comprueban sus items de repaso (un item nuevo no tiene
+% fecha de fallo que respetar). La fecha comparada es la del propio dia que se
+% esta validando, no una busqueda a posteriori del item dentro de PlanDias.
+verificar_dia_fecha(Repasos, dia(_D, Fecha, _Disp, _Carga, Items)) :-
+    include(es_item_repaso(Repasos), Items, RepasosItems),
+    maplist(fecha_item_ok(Repasos, Fecha), RepasosItems).
 
-fecha_item_ok(Repasos, PlanDias, Fecha, Item) :-
-    (   es_item_repaso(Repasos, Item),
-        member(repaso(Id, FechaFallado, _, _, _, _), Repasos),
-        item_fecha(PlanDias, Item, FechaItem)
-    ->  FechaItem @> FechaFallado
-    ;   true  % item nuevo: no aplica
-    ).
+% Un repaso solo puede caer en un dia con fecha estrictamente posterior a la
+% de su PROPIO fallo: Item aporta el id, su ficha repaso/6 aporta FechaFallado
+% y Fecha es la del dia(_D, Fecha, ...) que se esta validando.
+fecha_item_ok(Repasos, Fecha, Item) :-
+    ficha_de_repaso(Repasos, Item, FechaFallado),
+    Fecha @> FechaFallado.
 
 % ---- AC2: repaso_al_menos_un_dia_despues ----
 % El fallado ayer (2026-11-22) aparece desde el dia 1 (2026-11-23).
@@ -147,7 +159,6 @@ verificar_item(Repasos, ItemDict) :-
 % 1850A resuelto previamente -> no entra como repaso (Puente A).
 test(problema_no_repetido_en_plan) :-
     cargar_cat(Cat),
-    Hoy = '2026-11-23',
     Fechas = ['2026-11-23','2026-11-24','2026-11-25'],
     Disponibles = [120,120,120],
     Intentos = [
