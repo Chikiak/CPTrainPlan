@@ -19,6 +19,7 @@
     atom_concat(Pre, "src/limites.pl", LimSrc),
     atom_concat(Pre, "src/historial.pl", HisSrc),
     atom_concat(Pre, "src/fallo.pl", FalSrc),
+    atom_concat(Pre, "src/repasos.pl", RepasosSrc),
     atom_concat(Pre, "src/prerrequisitos.pl", PreSrc),
     atom_concat(Pre, "src/temas.pl", TemSrc),
     atom_concat(Pre, "src/candidatos.pl", CandSrc),
@@ -32,6 +33,7 @@
     consult(LimSrc),
     consult(HisSrc),
     consult(FalSrc),
+    consult(RepasosSrc),
     consult(PreSrc),
     consult(TemSrc),
     consult(CandSrc),
@@ -380,6 +382,11 @@ cmd_plan(Opts) :-
     resolve(ResPath0, ResPath),
     resolve(DispPath0, DispPath),
     resolve(ParamPath0, ParamPath),
+    % Recarga real de repaso_pct_max/1: retira cualquier cláusula cargada
+    % con anterioridad en la sesión (el porcentaje del config por defecto)
+    % para que --parametros <temporal> realmente sustituya el valor por
+    % defecto y no quede el valor anterior como primera cláusula.
+    retractall(repaso_pct_max(_)),
     (   exists_file(ParamPath) ->
         consult(ParamPath)
     ;
@@ -421,8 +428,12 @@ cmd_plan(Opts) :-
     temas_del_catalogo(Cat, TodosTemas),
     maplist(estado_de_tema_candidatos(Intentos, Cat), TodosTemas, Estados),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
-    asignar_por_preferencia(Dias, Fechas, Disponibles, Candidatos, Estados,
-                            Pares, Nivel, PlanDias),
+    lista_repasos(Intentos, Cat, Repasos0),
+    predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
+    maplist(repaso_a_candidato, RepasosOrdenados, RepasosCand),
+    asignar_por_preferencia_repasos(Dias, Fechas, Disponibles, Candidatos,
+                                    RepasosCand, Estados, Pares, Nivel,
+                                    PlanDias),
     maplist(imprimir_dia(Cat, Estados), PlanDias),
     (   SalidaStr0 = none ->
         true
@@ -504,3 +515,29 @@ imprimir_candidato(candidato(Id, Rating, Minutos, Temas, Grupo)) :-
 temas_para_salida(sin_tema, [], '(sin_tema)').
 temas_para_salida(con_tema, Temas, Texto) :-
     atomic_list_concat(Temas, ', ', Texto).
+
+% ---------------------------------------------------------------------------
+% Repasos como candidatos (F2-02): se obtienen del historial, se ordenan por
+% fallado más reciente primero (desempate alfabético) y se convierten a
+% candidatos con coste = límite por rating (no los minutos del intento).
+% -------------------------------------------------------------------------%
+
+% orden_repaso_fecha(+Op, +Repaso1, +Repaso2): orden del comparador de
+% predsort/3, que llama al predicado como Goal(Order, Elem1, Elem2).
+% Orden: descendente por FechaFallado (más reciente primero), desempate por
+% identificador alfabético.
+orden_repaso_fecha(Op, repaso(Id1, F1, _, _, _, _), repaso(Id2, F2, _, _, _, _)) :-
+    (   F1 == F2 ->
+        compare(Op, Id1, Id2)
+    ;   compare(Op, F2, F1)
+    ).
+
+% repaso_a_candidato(+Repaso, -Candidato): convierte un repaso en un
+% candidato cuyo coste es límite_por_rating(Rating) (F2-02: coste del repaso).
+% El catálogo no se usa: el coste proviene de la tabla de parámetros en uso.
+repaso_a_candidato(repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
+                   candidato(Id, Rating, Coste, Temas, Grupo)) :-
+    limite_por_rating(Rating, Coste),
+    (   Temas = [] -> Grupo = sin_tema
+    ;   Grupo = con_tema
+    ).

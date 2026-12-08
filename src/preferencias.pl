@@ -72,6 +72,16 @@
 %                         +Pares, +Nivel, -PlanDias)
 asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Pares,
                         Nivel, PlanDias) :-
+    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, [],
+                                    Estados, Pares, Nivel, PlanDias).
+
+% asignar_por_preferencia_repasos(+N, +Fechas, +Disponibles, +Candidatos,
+%                                 +Repasos, +Estados, +Pares, +Nivel, -PlanDias)
+%   Igual que asignar_por_preferencia/8 pero coloca los repasos (tipo
+%   candidato(Id, Rating, Coste, Temas, Grupo), Coste=límite por rating)
+%   antes que los nuevos cada día, respetando el cupo diario de repaso_pct_max.
+asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, Repasos,
+                                Estados, Pares, Nivel, PlanDias) :-
     peso(debil, Wd),
     peso(banda, Wb),
     peso(progresiva, Wp),
@@ -80,11 +90,10 @@ asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Pares,
     banda_nivel_max(Max),
     contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
     dias_vacios(N, Fechas, Disponibles, 1, Plan0),
-    % Estados del dia 1 = estados iniciales (del historial real).
     EstadosDia0 = [dia_estados(1, Estados)],
-    rellenar(Plan0, Candidatos, Ctx, [], EstadosDia0, PlanDias, _SinAsignar,
-             _EstadosDiaFinal),
-    !.  % un unico plan: determinismo (RNF-5) y sin choicepoints
+    rellenar_repasos(Plan0, Candidatos, Repasos, Ctx, [], EstadosDia0,
+                     PlanDias, _SinAsignar, _EstadosDiaFinal),
+    !.
 
 contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares,
          pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares)).
@@ -325,3 +334,133 @@ quitar_asignados(SinAsignar, ItemsAnadidos, Resto) :-
     exclude(asignado_ya(Ids), SinAsignar, Resto).
 
 asignado_ya(Ids, candidato(Id, _R, _M, _T, _G)) :- member(Id, Ids).
+
+% ---------------------------------------------------------------------------
+% Cupo diario de repasos (F2-02): repaso_pct_max % de la disponibilidad del día.
+% ---------------------------------------------------------------------------
+
+% repaso_pct_max/1 es dinámico para que --parametros <temporal> pueda
+% sustituir el valor del archivo por defecto (el del temporal por el del
+% config por defecto) en la misma sesión, sin que quede el valor anterior
+% como primera cláusula.
+:- dynamic repaso_pct_max/1.
+
+% cupo_repasos(+Disponible, -Cupo): minutos máximos de repaso en un día,
+% enteros con redondeo a la baja. El porcentaje se lee del archivo de
+% parámetros en uso (sin valor del cupo hardcodeado en src/).
+cupo_repasos(Disponible, Cupo) :-
+    repaso_pct_max(Pct),
+    Cupo is Pct * Disponible // 100.
+
+% colocar_repasos_para_dia(+RepasosIn, +Dia, +Previos, +Ctx, +Hueco,
+%                            -Items, -Carga, -Rest, -Cambio)
+%   Coloca los repasos (ya ordenados: fallado más reciente primero,
+%   desempate alfabético) en el día mientras quepan en Hueco (límite = cupo).
+%   Los que no caben pasan a Rest para el día siguiente. Cambio=true si se
+%   colocó al menos uno.
+colocar_repasos_para_dia([], _, _, _, _Hueco, [], 0, [], false).
+colocar_repasos_para_dia([R|Rs], _, _, _, Hueco,
+                         Items, CargaTotal, Rest, Cambio) :-
+    candidato(_, _, Coste, _, _) = R,
+    (   Coste =< Hueco ->
+        Hueco1 is Hueco - Coste,
+        colocar_repasos_para_dia(Rs, _, _, _, Hueco1, ItemsRest, CargaRest, Rest, _),
+        CargaTotal is Coste + CargaRest,
+        Items = [R|ItemsRest],
+        Cambio = true
+    ;   % No cabe: pasa al día siguiente junto a los demás que no caben.
+        colocar_repasos_para_dia(Rs, _, _, _, Hueco, Items, CargaTotal, RestRec, Cambio),
+        Rest = [R|RestRec]
+    ).
+
+% ---------------------------------------------------------------------------
+% Versión con repasos de rellenar/8 y pase_dias/9 (F2-02).
+% ---------------------------------------------------------------------------
+
+% rellenar_repasos(+Plan, +SinAsignar, +Repasos, +Ctx, +Previos, +EstadosDia,
+%                  -Plan, -SinAsignar, -EstadosDiaFinal)
+%   Como rellenar/8, pero procesa los repasos en el primer pase (los repasos
+%   no colocados quedan sin asignar). En pases repetidos no hay repasos.
+rellenar_repasos(Plan, SinAsignar, Repasos, Ctx, Previos, EstadosDia,
+                 PlanFinal, Restantes, EstadosDiaFinal) :-
+    pase_dias_repasos(Plan, SinAsignar, Repasos, Ctx, Previos, EstadosDia,
+                      Plan1, SinAsignar1, EstadosDia1, Cambio, _),
+    (   Cambio == true, SinAsignar1 \== [] ->
+        rellenar_repasos(Plan1, SinAsignar1, [], Ctx, Previos, EstadosDia1,
+                         PlanFinal, Restantes, EstadosDiaFinal)
+    ;   PlanFinal = Plan1,
+        Restantes = SinAsignar1,
+        EstadosDiaFinal = EstadosDia1
+    ).
+
+% pase_dias_repasos(+Dias, +SinAsignar, +RepasosIn, +Ctx, +Previos,
+%                   +EstadosDiaIn, -Plan, -SinAsignar, -EstadosDiaOut,
+%                   -Cambio, -RepasosOut)
+%   Como pase_dias/9, pero coloca los repasos primero (hasta el cupo diario)
+%   y luego los nuevos en el hueco restante. RepasosOut son los repasos que
+%   no caben en ningún día restante (quedan sin asignar).
+%   En la base se propaga SinAsignar (los que quedaron sin colocar) para que
+%   rellenar_repasos/9 pueda reintentarlos en un segundo pasada: si aquí se
+%   devolviera [], los sobrantes se perderían y nunca habría pasada 2.
+pase_dias_repasos([], SinAsignar, _, _, _, EstadosDiaIn, [], SinAsignar, EstadosDiaIn, false, []).
+pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
+                  RepasosIn, Ctx, Previos, EstadosDiaIn,
+                  [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
+                  SinAsignar1, EstadosDiaOut, Cambio, RepasosOut) :-
+    Ctx = pref(_N, _Wd, _Wb, _Wp, _Wv, _Min, _Max, _Nivel, _Estados, Pares),
+    (   SinAsignar = [], RepasosIn = [] ->
+        Items1 = Items,
+        Carga1 = Carga,
+        Resto = [],
+        CambioDia = false,
+        EstadosDiaDia = EstadosDiaIn,
+        RepasosParaSiguiente = []
+    ;   Hueco is Disponible - Carga,
+        cupo_repasos(Disponible, Cupo),
+        HuecoR is min(Cupo, Hueco),
+        colocar_repasos_para_dia(RepasosIn, Dia, Previos, Ctx, HuecoR,
+                                 ItemsR, CargaR, RepasosDespues, CambioR),
+        HuecoN is Hueco - CargaR,
+        (   SinAsignar = [] ->
+            ItemsN = [],
+            CargaN = 0,
+            Resto = [],
+            CambioN = false
+        ;   include(cabe_en_dia(Dia, Pares, EstadosDiaIn), SinAsignar, Elegibles),
+            ofrecer_para_dia(Elegibles, Dia, Previos, Ctx, Ofrecidos),
+            construir_plan(1, [Fecha], [HuecoN], Ofrecidos,
+                           [dia(_, _, _, CargaN, ItemsN)]),
+            (   ItemsN = [] ->
+                Resto = SinAsignar,
+                CambioN = false
+            ;   quitar_asignados(SinAsignar, ItemsN, Resto),
+                CambioN = true
+            )
+        ),
+        Carga1 is Carga + CargaR + CargaN,
+        % Conserva los ítems ya asignados al día (pases previos) y antepone
+        % los repasos de este pase en su orden original (fallado más reciente
+        % primero). Solo los nuevos de este pase se ordenan con
+        % ordenar_lista_dia/5 y van detrás de los repasos; nunca se mezclan
+        % ni se ordenan juntos, así se respeta «repasos antes que nuevos».
+        append(Items, ItemsR, ItemsBase),
+        ordenar_lista_dia(ItemsN, Dia, Previos, Ctx, ItemsNOrd),
+        append(ItemsBase, ItemsNOrd, Items1),
+        % Estados: solo los ítems nuevos de este pase actualizan el progreso;
+        % los de pases previos ya quedaron reflejados en EstadosDiaIn.
+        anadir_dia_siguiente(EstadosDiaIn, Dia, ItemsN, EstadosDiaDia),
+        % Cálculo booleano explícito de CambioDia (sin choicepoint de ';').
+        (   CambioR = true -> CambioDia = true
+        ;   CambioN = true -> CambioDia = true
+        ;   CambioDia = false
+        ),
+        RepasosParaSiguiente = RepasosDespues
+    ),
+    temas_de_items(Items1, TemasDia),
+    pase_dias_repasos(Dias, Resto, RepasosParaSiguiente, Ctx, TemasDia,
+                      EstadosDiaDia, Plan1, SinAsignar1, EstadosDiaOut,
+                      CambioResto, RepasosFinal),
+    (   CambioDia -> Cambio = true
+    ;   Cambio = CambioResto
+    ),
+    RepasosOut = RepasosFinal.
