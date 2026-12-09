@@ -1,17 +1,17 @@
 % Pruebas unitarias del issue F0-06 (salida máquina del plan).
 :- use_module(library(plunit)).
 :- use_module(library(json)).
-:- consult('src/catalogo.pl').
-:- consult('src/limites.pl').
-:- consult('config/parametros.pl').
-:- consult('src/historial.pl').
-:- consult('src/fallo.pl').
-:- consult('src/prerrequisitos.pl').
-:- consult('src/temas.pl').
-:- consult('src/candidatos.pl').
-:- consult('src/disponibilidad.pl').
-:- consult('src/plan.pl').
-:- consult('src/salida.pl').
+:- consult('../src/catalogo.pl').
+:- consult('../src/limites.pl').
+:- consult('../config/parametros.pl').
+:- consult('../src/historial.pl').
+:- consult('../src/fallo.pl').
+:- consult('../src/prerrequisitos.pl').
+:- consult('../src/temas.pl').
+:- consult('../src/candidatos.pl').
+:- consult('../src/disponibilidad.pl').
+:- consult('../src/plan.pl').
+:- consult('../src/salida.pl').
 
 :- begin_tests(salida).
 
@@ -58,7 +58,8 @@ test(salida_tiene_los_campos_del_contrato) :-
         get_dict(enlace, PrimerItem, _),
         get_dict(rating, PrimerItem, _),
         get_dict(tags, PrimerItem, _),
-        get_dict(tipo, PrimerItem, tipo),
+        get_dict(tipo, PrimerItem, Tipo),
+        memberchk(Tipo, [nuevo, repaso]),
         get_dict(minutos, PrimerItem, _),
         get_dict(motivo, PrimerItem, _)
     ).
@@ -100,10 +101,6 @@ test(motivo_con_temas_y_estados) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat),
     plan_a_json('2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
     get_dict(dias, Dict, DiasList),
-    (   member(_, DiasList) ->
-        true
-    ;   true
-    ),
     % Verificar que al menos un ítem tiene motivo con formato Temas:
     maplist(verificar_items_motivo, DiasList).
 
@@ -115,7 +112,6 @@ verificar_item_motivo(ItemDict) :-
     get_dict(motivo, ItemDict, Motivo),
     (   Motivo = '(sin_tema)' -> true
     ;   atom_concat('Temas: ', _, Motivo) -> true
-    ;   true
     ).
 
 % ---- AC5: items nuevos con coste del límite ----

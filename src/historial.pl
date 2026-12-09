@@ -93,8 +93,10 @@ leer_intento_linea(Linea, Archivo, LineaNum, intento(Problema, Fecha, Minutos, A
         halt(1)
     ).
 
-% Fecha ISO: YYYY-MM-DD, exactamente 4+2+2 dígitos, sin signos ni espacios.
-validar_fecha(Fecha, _Archivo, _LineaNum) :-
+% Comprobación pura de fecha ISO YYYY-MM-DD: forma (4+2+2 dígitos, sin
+% signos) y calendario completo (mes 1..12, día válido para el mes y el año).
+% Determinista: falla sin imprimir nada ni llamar a halt/1 si no es válida.
+fecha_iso_valida(Fecha) :-
     split_string(Fecha, "-", "", [A, M, D]),
     string_length(A, 4),
     string_length(M, 2),
@@ -108,6 +110,10 @@ validar_fecha(Fecha, _Archivo, _LineaNum) :-
     Dia >= 1, Dia =< 31,
     dia_valido_mes(Ano, Mes, Dia),
     !.
+
+% Fecha ISO: YYYY-MM-DD, exactamente 4+2+2 dígitos, sin signos ni espacios.
+validar_fecha(Fecha, _Archivo, _LineaNum) :-
+    fecha_iso_valida(Fecha), !.
 validar_fecha(Fecha, Archivo, LineaNum) :-
     format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, Fecha]),
     halt(1).

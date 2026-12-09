@@ -253,14 +253,27 @@ ultimo_dia_estados([_|Resto], D) :- ultimo_dia_estados(Resto, D).
 % nuevo de su problema: sus temas pasan al siguiente estado cubierto.
 % ---------------------------------------------------------------------------
 
+% reemplazar_o_anadir_dia_estados(+EstadosDia, +D1, +EstadosD1, -EstadosDiaNuevo)
+%   Si dia_estados(D1, _) ya está en EstadosDia lo reemplaza en su misma
+%   posición (orden ascendente conservado, sin duplicar etiquetas); si no
+%   existe, lo añade al final con append/3.
+reemplazar_o_anadir_dia_estados([], D1, EstadosD1, [dia_estados(D1, EstadosD1)]).
+reemplazar_o_anadir_dia_estados([dia_estados(D1, _)|Resto], D1, EstadosD1,
+                                [dia_estados(D1, EstadosD1)|Resto]) :- !.
+reemplazar_o_anadir_dia_estados([dia_estados(D, EstadosD)|Resto], D1, EstadosD1,
+                                [dia_estados(D, EstadosD)|NuevoResto]) :-
+    D \= D1,
+    reemplazar_o_anadir_dia_estados(Resto, D1, EstadosD1, NuevoResto).
+
 % anadir_dia_siguiente(+EstadosDia, +D, +Items, -EstadosDiaNuevo)
-%   Añade dia_estados(D+1, EstadosD1) donde EstadosD1 = estados del día D
-%   más el efecto de un acierto sobre los temas de Items.
+%   Añade (o reemplaza, si ya existía) dia_estados(D+1, EstadosD1) donde
+%   EstadosD1 = estados del día D más el efecto de un acierto sobre los
+%   temas de Items. Nunca duplica etiquetas de día.
 anadir_dia_siguiente(EstadosDia, D, Items, EstadosDiaNuevo) :-
     D1 is D + 1,
     estados_de_dia(EstadosDia, D, EstadosD),
     aplicar_aciertos_items(Items, EstadosD, EstadosD1),
-    append(EstadosDia, [dia_estados(D1, EstadosD1)], EstadosDiaNuevo).
+    reemplazar_o_anadir_dia_estados(EstadosDia, D1, EstadosD1, EstadosDiaNuevo).
 
 % Aplica el efecto de un acierto sobre los temas de cada candidato de Items.
 aplicar_aciertos_items([], Estados, Estados).

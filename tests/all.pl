@@ -19,23 +19,23 @@
 :- consult('../src/preferencias.pl').
 
 :- consult('test_catalogo.pl').
-:- consult('tests/test_disponibilidad.pl').
+:- consult('test_disponibilidad.pl').
 :- consult('test_fallo.pl').
 :- consult('test_repasos.pl').
 :- consult('test_temas.pl').
 :- consult('test_b5.pl').
 :- consult('test_candidatos.pl').
-:- consult('tests/test_plan.pl').
-:- consult('tests/test_salida.pl').
-:- consult('tests/test_e2e.pl').
-:- consult('tests/test_nivel.pl').
-:- consult('tests/test_pesos.pl').
-:- consult('tests/test_preferencias.pl').
-:- consult('tests/test_desbloqueo.pl').
-:- consult('tests/test_reserva_repaso.pl').
-:- consult('tests/test_asignacion_repaso.pl').
-:- consult('tests/test_f1_e2e.pl').
-:- consult('tests/test_f2_e2e.pl').
-:- consult('tests/test_fechas.pl').
+:- consult('test_plan.pl').
+:- consult('test_salida.pl').
+:- consult('test_e2e.pl').
+:- consult('test_nivel.pl').
+:- consult('test_pesos.pl').
+:- consult('test_preferencias.pl').
+:- consult('test_desbloqueo.pl').
+:- consult('test_reserva_repaso.pl').
+:- consult('test_asignacion_repaso.pl').
+:- consult('test_f1_e2e.pl').
+:- consult('test_f2_e2e.pl').
+:- consult('test_fechas.pl').
 
 :- initialization(plunit:run_tests, main).

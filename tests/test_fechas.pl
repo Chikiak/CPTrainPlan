@@ -156,6 +156,21 @@ test(opcion_repetida_error_claro) :-
         fechas_limpiar(SalStream, SalidaPath)).
 
 % ---------------------------------------------------------------------------
+% AC4: --hoy con fecha imposible rechazada desde el CLI (B6)
+% ---------------------------------------------------------------------------
+test(hoy_imposible_rechazado) :-
+    fechas_ejecutar(['--catalogo', 'tests/fixtures/catalogo_plan.json',
+                     '--prerrequisitos', 'tests/fixtures/prerrequisitos_plan.csv',
+                     '--historial', 'tests/fixtures/historial_plan.csv',
+                     '--disponibilidad', 'tests/fixtures/disponibilidad_plan.csv',
+                     '--nivel', '1200',
+                     '--hoy', '2026-02-31',
+                     '--dias', '2'],
+                    Code, _Stdout, Stderr),
+    Code =:= 1,
+    fechas_empieza_por(Stderr, "error: --hoy debe tener formato ISO YYYY-MM-DD: 2026-02-31").
+
+% ---------------------------------------------------------------------------
 % AC2: determinismo de los helpers de fecha (bisiesto/dia_valido_mes)
 % ---------------------------------------------------------------------------
 test(suite_sin_warnings_determinismo) :-

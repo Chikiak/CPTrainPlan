@@ -5,16 +5,16 @@
 
 % ---- Cargar modulos necesarios para que plunit los vea ----
 dummy.
-:- consult('src/catalogo.pl').
-:- consult('src/limites.pl').
-:- consult('config/parametros.pl').
-:- consult('src/historial.pl').
-:- consult('src/fallo.pl').
-:- consult('src/prerrequisitos.pl').
-:- consult('src/temas.pl').
-:- consult('src/candidatos.pl').
-:- consult('src/disponibilidad.pl').
-:- consult('src/plan.pl').
+:- consult('../src/catalogo.pl').
+:- consult('../src/limites.pl').
+:- consult('../config/parametros.pl').
+:- consult('../src/historial.pl').
+:- consult('../src/fallo.pl').
+:- consult('../src/prerrequisitos.pl').
+:- consult('../src/temas.pl').
+:- consult('../src/candidatos.pl').
+:- consult('../src/disponibilidad.pl').
+:- consult('../src/plan.pl').
 
 :- begin_tests(plan).
 

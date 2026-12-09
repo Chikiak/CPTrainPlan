@@ -14,9 +14,11 @@ escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
     plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
                 RepasosCompletos, JsonTerm),
     (   existe_directorio_padre(Ruta) ->
-        open(Ruta, write, Out),
-        json_write(Out, JsonTerm, [width(0)]),
-        close(Out)
+        setup_call_cleanup(
+            open(Ruta, write, Out, [encoding(utf8)]),
+            json_write(Out, JsonTerm, [width(0)]),
+            close(Out)
+        )
     ;
         format(user_error, 'error: no se encuentra la carpeta de salida: ~s~n', [Ruta]),
         halt(1)
@@ -25,7 +27,7 @@ escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
 % Verifica que el directorio padre de la ruta exista.
 existe_directorio_padre(Ruta) :-
     file_directory_name(Ruta, Dir),
-    (   Dir = '', Dir = '.' -> true
+    (   (Dir = '' ; Dir = '.') -> true
     ;   exists_directory(Dir)
     ).
 

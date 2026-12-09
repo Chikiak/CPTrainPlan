@@ -58,7 +58,7 @@ main :-
     ).
 
 dispatch([]) :-
-    format(user_error, 'error: se espera un subcomando: catalogo~n'),
+    format(user_error, 'error: se espera un subcomando: catalogo, intentos, temas, candidatos o plan~n'),
     halt(1).
 dispatch([catalogo|Opts]) :-
     !,
@@ -372,7 +372,12 @@ cmd_plan(Opts) :-
         true
     ;
         (   atom_number(NivelStr0, Nivel),
-            integer(Nivel) -> true
+            integer(Nivel) ->
+            (   Nivel < 0 ->
+                format(user_error, 'error: --nivel debe ser un entero no negativo: ~s~n', [NivelStr0]),
+                halt(1)
+            ;   true
+            )
         ;   format(user_error, 'error: --nivel debe ser un entero: ~s~n', [NivelStr0]),
             halt(1)
         )
@@ -461,15 +466,11 @@ cmd_plan(Opts) :-
     ),
     halt(0).
 
-% Valida que Fecha tenga formato ISO YYYY-MM-DD (solo forma; sin validar
-% calendario: fechas imposibles como 2026-02-31 se dejan a B6).
+% Valida que Fecha tenga formato ISO YYYY-MM-DD con calendario completo:
+% fechas imposibles como 2026-02-31 y signos se rechazan aquí mismo.
 validar_fecha_iso(Fecha) :-
-    (   split_string(Fecha, "-", "", [A0, M0, D0]),
-        atom_number(A0, _), atom_length(A0, 4),
-        atom_number(M0, _), atom_length(M0, 2),
-        atom_number(D0, _), atom_length(D0, 2) -> true
-    ;
-        format(user_error, 'error: --hoy debe tener formato ISO YYYY-MM-DD: ~s~n', [Fecha]),
+    (   fecha_iso_valida(Fecha) -> true
+    ;   format(user_error, 'error: --hoy debe tener formato ISO YYYY-MM-DD: ~s~n', [Fecha]),
         halt(1)
     ).
 
@@ -511,8 +512,12 @@ motivo_de_item(Cat, Estados, Id, Motivo) :-
     sort(Temas, TemasOrd),
     maplist(estado_de_tema(Estados), TemasOrd, EstadosTema),
     pares_tema_estado(EstadosTema, Pares),
-    atomic_list_concat(Pares, ", ", ParesStr),
-    atom_concat("Temas: ", ParesStr, Motivo).
+    (   Pares = [] ->
+        Motivo = '(sin_tema)'
+    ;
+        atomic_list_concat(Pares, ", ", ParesStr),
+        atom_concat("Temas: ", ParesStr, Motivo)
+    ).
 
 estado_de_tema(Estados, Tema, EstadoTerm) :-
     (   member(estado(Tema, Estado), Estados) -> EstadoTerm = estado(Tema, Estado)
