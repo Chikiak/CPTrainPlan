@@ -8,6 +8,7 @@
 :- consult('../config/parametros.pl').
 :- consult('../src/historial.pl').
 :- consult('../src/fallo.pl').
+:- consult('../src/verificaciones.pl').
 :- consult('../src/repasos.pl').
 :- consult('../src/prerrequisitos.pl').
 :- consult('../src/temas.pl').
@@ -39,5 +40,6 @@
 :- consult('test_f2_e2e.pl').
 :- consult('test_fechas.pl').
 :- consult('test_simulacro.pl').
+:- consult('test_verificacion.pl').
 
 :- initialization(plunit:run_tests, main).

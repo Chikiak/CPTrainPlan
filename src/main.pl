@@ -22,6 +22,7 @@
     atom_concat(Pre, "src/repasos.pl", RepasosSrc),
     atom_concat(Pre, "src/prerrequisitos.pl", PreSrc),
     atom_concat(Pre, "src/temas.pl", TemSrc),
+    atom_concat(Pre, "src/verificaciones.pl", VerifSrc),
     atom_concat(Pre, "src/candidatos.pl", CandSrc),
     atom_concat(Pre, "src/disponibilidad.pl", DispSrc),
     atom_concat(Pre, "src/plan.pl", PlanSrc),
@@ -37,6 +38,7 @@
     consult(RepasosSrc),
     consult(PreSrc),
     consult(TemSrc),
+    consult(VerifSrc),
     consult(CandSrc),
     consult(DispSrc),
     consult(PlanSrc),
@@ -135,6 +137,7 @@ option_name('--disponibilidad', disponibilidad).
 option_name('--salida', salida).
 option_name('--hoy', hoy).
 option_name('--dias', dias).
+option_name('--verificaciones', verificaciones).
 
 opt_default(Key, KV, Def, Value) :-
     (   member(Key=Value, KV) -> true
@@ -363,6 +366,9 @@ cmd_candidatos(Opts) :-
 estado_de_tema_candidatos(Intentos, Cat, Tema, estado(Tema, Estado)) :-
     veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
     estado_tema(Veredictos, Estado).
+
+estado_de_tema_con_verifs(Intentos, Cat, Verificaciones, Tema, estado(Tema, Estado)) :-
+    estado_tema_con_verificaciones(Tema, Intentos, Cat, Verificaciones, Estado).
 % Subcomando `plan`: genera un plan de N días válido con restricciones CLP(FD).
 % Opciones: --catalogo, --prerrequisitos, --historial, --resueltos,
 %           --disponibilidad, --parametros, --nivel (opcional; se deduce si se omite),
@@ -398,6 +404,7 @@ cmd_plan(Opts) :-
     opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
     opt_default(dias, KV, none, DiasStr0),
     opt_default(salida, KV, none, SalidaStr0),
+    opt_default(verificaciones, KV, none, VerifPath0),
     resolve(CatPath0, CatPath),
     resolve(PrePath0, PrePath),
     resolve(HisPath0, HisPath),
@@ -409,6 +416,13 @@ cmd_plan(Opts) :-
     % para que --parametros <temporal> realmente sustituya el valor por
     % defecto y no quede el valor anterior como primera cláusula.
     retractall(repaso_pct_max(_)),
+    retractall(simulacro_cada_dias(_)),
+    retractall(simulacro_problemas(_)),
+    retractall(simulacro_banda_min(_)),
+    retractall(simulacro_banda_max(_)),
+    retractall(verificacion_cada_dias(_)),
+    retractall(verificacion_pct_x(_)),
+    retractall(verificacion_racha(_)),
     (   exists_file(ParamPath) ->
         consult(ParamPath)
     ;
@@ -435,6 +449,15 @@ cmd_plan(Opts) :-
     ),
     leer_historial(HisPath, Intentos),
     leer_resueltos_opcional(ResPath, Resueltos),
+    % Lectura opcional de verificaciones de dominio (F3-02). Sin la bandera,
+    % Verificaciones = [] y todo funciona como hasta ahora. Si se pasa una
+    % ruta inexistente, error: y halt(1) (a diferencia de --resueltos, que es
+    % opcional silencioso).
+    (   VerifPath0 == none ->
+        Verificaciones = []
+    ;   resolve(VerifPath0, VerifPath),
+        leer_verificaciones(VerifPath, Verificaciones)
+    ),
     % Nivel: --nivel se respeta (override compatible con F0); si no se pasa,
     % se deduce del historial (mediana de aciertos nuevos o nivel_inicial).
     (   NivelStr0 = none ->
@@ -448,7 +471,7 @@ cmd_plan(Opts) :-
     obtener_disponibles(Fechas, DisponibilidadLista, Disponibles),
     veredictos_de_intentos(Intentos, Cat, _Veredictos),
     temas_del_catalogo(Cat, TodosTemas),
-    maplist(estado_de_tema_candidatos(Intentos, Cat), TodosTemas, Estados),
+    maplist(estado_de_tema_con_verifs(Intentos, Cat, Verificaciones), TodosTemas, Estados),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     % Puente A (F2-03): los problemas ya resueltos no entran como repaso por
     % fallos antiguos (AC1.4). lista_repasos/3 no se toca.

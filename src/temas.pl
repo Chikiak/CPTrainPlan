@@ -297,3 +297,61 @@ aplicar_aciertos_temas([T|Ts], Estados0, Estados2) :-
     ;   Estados1 = Estados0
     ),
     aplicar_aciertos_temas(Ts, Estados1, Estados2).
+
+% ---------------------------------------------------------------------------
+% F3-02: estado de tema teniendo en cuenta verificaciones de dominio (RF-7.4/7.5)
+% ---------------------------------------------------------------------------
+
+:- dynamic verificacion_racha/1.
+
+% estado_tema_con_verificaciones(+Tema, +Intentos, +Catalogo, +Verificaciones, -Estado)
+%   Si Verificaciones está vacía o no tiene fallos para Tema cuya última
+%   verificación sea fallo, coincide exactamente con estado_tema/2.
+%   Si la última verificación de Tema tiene Resultado = fallo en fecha Fv,
+%   el estado queda forzado a debil hasta acumular verificacion_racha(R)
+%   aciertos seguidos en Intentos de Tema con fecha estrictamente > Fv.
+estado_tema_con_verificaciones(Tema, Intentos, Catalogo, Verificaciones, Estado) :-
+    (   ultima_verificacion_de_tema(Tema, Verificaciones, verificacion(Fv, Tema, _Prob, fallo)) ->
+        veredictos_tema_posteriores(Tema, Intentos, Catalogo, Fv, PostVeredictos),
+        verificacion_racha(Req),
+        (   tiene_racha_seguida(PostVeredictos, Req) ->
+            veredictos_por_tema(Tema, Intentos, Catalogo, Veredictos),
+            estado_tema(Veredictos, Estado)
+        ;   Estado = debil
+        )
+    ;   veredictos_por_tema(Tema, Intentos, Catalogo, Veredictos),
+        estado_tema(Veredictos, Estado)
+    ),
+    !.
+
+% Última verificación registrada para Tema (Verificaciones va ordenada ascendente).
+ultima_verificacion_de_tema(Tema, Verificaciones, Ultima) :-
+    include(es_verif_de_tema(Tema), Verificaciones, DeTema),
+    DeTema \== [],
+    last(DeTema, Ultima).
+
+es_verif_de_tema(Tema, verificacion(_F, Tema, _P, _R)).
+
+% Veredictos (en orden de Intentos) del Tema con fecha estrictamente posterior a Fv.
+veredictos_tema_posteriores(Tema, Intentos, Catalogo, Fv, Veredictos) :-
+    include(intento_tema_posterior(Tema, Catalogo, Fv), Intentos, Filtrados),
+    maplist(veredicto_de_intento(Catalogo), Filtrados, Veredictos).
+
+intento_tema_posterior(Tema, Catalogo, Fv, Intento) :-
+    intento_fecha(Intento, Fecha),
+    Fecha @> Fv,
+    intento_de_tema(Tema, Catalogo, Intento).
+
+% Cierto de forma determinista si Veredictos contiene al menos Req aciertos seguidos.
+tiene_racha_seguida(_Veredictos, Req) :- Req =< 0, !.
+tiene_racha_seguida(Veredictos, Req) :-
+    tiene_racha_seguida_acc(Veredictos, 0, Req).
+
+tiene_racha_seguida_acc([], Acc, Req) :- !, Acc >= Req.
+tiene_racha_seguida_acc([acierto|Rest], Acc, Req) :- !,
+    Acc1 is Acc + 1,
+    (   Acc1 >= Req -> true
+    ;   tiene_racha_seguida_acc(Rest, Acc1, Req)
+    ).
+tiene_racha_seguida_acc([_|Rest], _Acc, Req) :-
+    tiene_racha_seguida_acc(Rest, 0, Req).

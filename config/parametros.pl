@@ -57,3 +57,8 @@ simulacro_cada_dias(7).
 simulacro_problemas(3).
 simulacro_banda_min(100).
 simulacro_banda_max(100).
+
+% F3-02: verificación de dominio (frecuencia, porcentaje de X y racha de recuperación).
+verificacion_cada_dias(7).
+verificacion_pct_x(70).
+verificacion_racha(2).

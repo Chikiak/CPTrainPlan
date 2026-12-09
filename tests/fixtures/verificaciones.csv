@@ -1,0 +1,4 @@
+# Resultados de verificaciones de prueba (F3-02)
+fecha,tema,problema,resultado
+2026-11-21,math,2001B,acierto
+2026-11-22,dp,2002B,fallo
