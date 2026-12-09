@@ -479,15 +479,19 @@ cmd_plan(Opts) :-
     lista_repasos(IntentosFiltrados, Cat, Repasos0),
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
     maplist(repaso_a_candidato(Cat), RepasosOrdenados, RepasosCand),
-    asignar_por_preferencia_repasos(Dias, Fechas, Disponibles, Candidatos,
-                                    RepasosCand, RepasosOrdenados, Estados,
-                                    Pares, Nivel, PlanDias),
-    maplist(imprimir_dia(Cat, Estados), PlanDias),
+    CtxEventos = ctx_eventos(Cat, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
+    eventos_de_plan_avisos(Dias, Fechas, Disponibles, CtxEventos,
+                           Eventos, Avisos, EventosMeta),
+    asignar_por_preferencia_eventos(Dias, Fechas, Disponibles, Candidatos,
+                                    RepasosCand, RepasosOrdenados, Eventos,
+                                    Estados, Pares, Nivel, PlanDias),
+    maplist(imprimir_aviso, Avisos),
+    maplist(imprimir_dia(Cat, Estados, EventosMeta), PlanDias),
     (   SalidaStr0 = none ->
         true
     ;
         escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
-                      RepasosOrdenados, SalidaStr0)
+                      RepasosOrdenados, EventosMeta, Avisos, SalidaStr0)
     ),
     halt(0).
 
@@ -512,12 +516,36 @@ imprimir_dia(Cat, Estados, dia(Dia, Fecha, Disponible, Carga, Items)) :-
         maplist(imprimir_item(Cat, Estados), Items)
     ).
 
+% F3-03: impresión de día con motivo de evento (si el ítem es de evento).
+imprimir_dia(Cat, Estados, EventosMeta, dia(Dia, Fecha, Disponible, Carga, Items)) :-
+    format('Día ~w (~s): ~w/~w minutos~n', [Dia, Fecha, Carga, Disponible]),
+    (   Items = [] ->
+        format('  (sin problemas)~n')
+    ;
+        maplist(imprimir_item(Cat, Estados, EventosMeta), Items)
+    ).
+
 imprimir_item(Cat, Estados, candidato(Id, Rating, Minutos, _Temas, _Grupo)) :-
     find_problema(Cat, Id, P),
     problema_nombre(P, Nombre),
     problema_enlace(P, Enlace),
     motivo_de_item(Cat, Estados, Id, Motivo),
     format('  ~s ~s ~w ~w ~s~n    ~s~n', [Id, Nombre, Rating, Minutos, Enlace, Motivo]).
+
+% F3-03: motivo de evento si el ítem pertenece a un evento, si no motivo normal.
+imprimir_item(Cat, Estados, EventosMeta, candidato(Id, Rating, Minutos, _Temas, _Grupo)) :-
+    find_problema(Cat, Id, P),
+    problema_nombre(P, Nombre),
+    problema_enlace(P, Enlace),
+    (   memberchk(evento_item(Id, _TipoEv, MotivoEv), EventosMeta) ->
+        Motivo = MotivoEv
+    ;   motivo_de_item(Cat, Estados, Id, Motivo)
+    ),
+    format('  ~s ~s ~w ~w ~s~n    ~s~n', [Id, Nombre, Rating, Minutos, Enlace, Motivo]).
+
+% F3-03: imprime un aviso por stderr (código de salida siempre 0).
+imprimir_aviso(Aviso) :-
+    format(user_error, 'aviso: ~s~n', [Aviso]).
 
 verificar_fecha_disponible(Disponibilidad, Fecha) :-
     (   member(Fecha-_ , Disponibilidad) -> true

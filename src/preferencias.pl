@@ -505,3 +505,60 @@ repaso_a_candidato(_Cat, repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
     (   Temas = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ).
+
+% ---------------------------------------------------------------------------
+% Enganche de eventos especiales (F3-03): evento -> repasos -> nuevos (D12)
+% ---------------------------------------------------------------------------
+
+% asignar_por_preferencia_eventos(+N, +Fechas, +Disponibles, +Candidatos,
+%                                 +Repasos, +RepasosCompletos, +Eventos,
+%                                 +Estados, +Pares, +Nivel, -PlanDias)
+%   Si Eventos = [], equivale exactamente a asignar_por_preferencia_repasos/10.
+%   Si Eventos \== [], reserva primero los ítems de cada evento en su día,
+%   excluye sus IDs de Candidatos (sin duplicar en el plan) y delega el
+%   relleno restante (repasos hasta repaso_pct_max, luego nuevos por preferencia)
+%   en rellenar_repasos/10.
+asignar_por_preferencia_eventos(N, Fechas, Disponibles, Candidatos, Repasos,
+                                RepasosCompletos, [], Estados, Pares, Nivel,
+                                PlanDias) :-
+    !,
+    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, Repasos,
+                                    RepasosCompletos, Estados, Pares, Nivel,
+                                    PlanDias).
+asignar_por_preferencia_eventos(N, Fechas, Disponibles, Candidatos, Repasos,
+                                RepasosCompletos, Eventos, Estados, Pares,
+                                Nivel, PlanDias) :-
+    peso(debil, Wd),
+    peso(banda, Wb),
+    peso(progresiva, Wp),
+    peso(variedad, Wv),
+    banda_nivel_min(Min),
+    banda_nivel_max(Max),
+    contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
+    dias_vacios(N, Fechas, Disponibles, 1, Plan0),
+    colocar_eventos_en_plan(Eventos, Plan0, PlanConEventos),
+    items_de_eventos(Eventos, ProbsEventos),
+    quitar_asignados(Candidatos, ProbsEventos, CandidatosSinEv),
+    EstadosDia0 = [dia_estados(1, Estados)],
+    rellenar_repasos(PlanConEventos, CandidatosSinEv, Repasos, RepasosCompletos,
+                     Ctx, [], EstadosDia0, PlanDias, _SinAsignar, _EstadosDiaFinal),
+    !.
+
+colocar_eventos_en_plan([], Plan, Plan).
+colocar_eventos_en_plan([evento(_Tipo, DiaEv, CargaEv, Probs)|Rest], Plan0, PlanOut) :-
+    insertar_evento_en_dia(Plan0, DiaEv, CargaEv, Probs, Plan1),
+    colocar_eventos_en_plan(Rest, Plan1, PlanOut).
+
+insertar_evento_en_dia([dia(DiaEv, Fecha, Disp, Carga0, Items0)|Rest],
+                       DiaEv, CargaEv, Probs,
+                       [dia(DiaEv, Fecha, Disp, Carga1, Items1)|Rest]) :-
+    !,
+    Carga1 is Carga0 + CargaEv,
+    append(Items0, Probs, Items1).
+insertar_evento_en_dia([Dia|Rest], DiaEv, CargaEv, Probs, [Dia|RestOut]) :-
+    insertar_evento_en_dia(Rest, DiaEv, CargaEv, Probs, RestOut).
+
+items_de_eventos([], []).
+items_de_eventos([evento(_, _, _, Probs)|Rest], Todos) :-
+    items_de_eventos(Rest, Resto),
+    append(Probs, Resto, Todos).

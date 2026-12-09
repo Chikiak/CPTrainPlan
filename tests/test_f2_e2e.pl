@@ -394,20 +394,45 @@ test(camino_feliz_con_repasos) :-
 % un assertion fallido deja ficheros en /tmp.
 f2e2e_plan_fixture(Code, Stderr, Dict) :-
     setup_call_cleanup(tmp_file_stream(utf8, SalidaPath, SalStream),
-        (   f2e2e_ejecutar_plan(['--catalogo', 'tests/fixtures/catalogo_plan.json',
-                                 '--prerrequisitos', 'tests/fixtures/prerrequisitos_plan.csv',
-                                 '--historial', 'tests/fixtures/historial_fallos.csv',
-                                 '--disponibilidad', 'tests/fixtures/disponibilidad_plan.csv',
-                                 '--nivel', '1200',
-                                 '--hoy', '2026-11-23',
-                                 '--dias', '14',
-                                 '--salida', SalidaPath],
-                                Code, _Stdout, Stderr),
-            (   Code =:= 0, exists_file(SalidaPath) ->
-                f2e2e_leer_json_salida(SalidaPath, Dict)
-            ;   Dict = null
-            )
-        ),
+        setup_call_cleanup(tmp_file_stream(utf8, ParamPath, ParamStream),
+            (   read_file_to_string('config/parametros.pl', Original, [encoding(utf8)]),
+                (   sub_string(Original, A1, L1, D1, "simulacro_cada_dias(7).") ->
+                    sub_string(Original, 0, A1, _, P1),
+                    A1b is A1 + L1,
+                    sub_string(Original, A1b, D1, 0, P2),
+                    atom_concat(P1, "simulacro_cada_dias(0).", T1),
+                    atom_concat(T1, P2, T2)
+                ;   T2 = Original
+                ),
+                (   sub_string(T2, A2, L2, D2, "verificacion_cada_dias(7).") ->
+                    sub_string(T2, 0, A2, _, P3),
+                    A2b is A2 + L2,
+                    sub_string(T2, A2b, D2, 0, P4),
+                    atom_concat(P3, "verificacion_cada_dias(0).", T3),
+                    atom_concat(T3, P4, Modificada)
+                ;   Modificada = T2
+                ),
+                format(ParamStream, '~s', [Modificada]),
+                flush_output(ParamStream),
+                close(ParamStream),
+                f2e2e_ejecutar_plan(['--catalogo', 'tests/fixtures/catalogo_plan.json',
+                                    '--prerrequisitos', 'tests/fixtures/prerrequisitos_plan.csv',
+                                    '--historial', 'tests/fixtures/historial_fallos.csv',
+                                    '--disponibilidad', 'tests/fixtures/disponibilidad_plan.csv',
+                                    '--nivel', '1200',
+                                    '--hoy', '2026-11-23',
+                                    '--dias', '14',
+                                    '--parametros', ParamPath,
+                                    '--salida', SalidaPath],
+                                   Code, _Stdout, Stderr),
+                (   Code =:= 0, exists_file(SalidaPath) ->
+                    f2e2e_leer_json_salida(SalidaPath, Dict)
+                ;   Dict = null
+                )
+            ),
+            (   catch(close(ParamStream), _, true),
+                f2e2e_borrar_si_existe(ParamPath)
+            )),
         (   f2e2e_cerrar(SalStream),
             f2e2e_borrar_si_existe(SalidaPath)
         )).

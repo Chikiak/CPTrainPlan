@@ -51,13 +51,18 @@ catalogo_sintetico(Ps, Cat) :-
 % Fuerza los parámetros dinámicos de verificación (racha=2, pct_x=70) para el
 % Goal y los retira después, sin dejar residuos.
 con_parametros_verif(Goal) :-
-    retractall(verificacion_racha(_)),
-    retractall(verificacion_pct_x(_)),
-    assertz(verificacion_racha(2)),
-    assertz(verificacion_pct_x(70)),
-    Goal,
-    retractall(verificacion_racha(_)),
-    retractall(verificacion_pct_x(_)).
+    setup_call_cleanup(
+        (   retractall(verificacion_racha(_)),
+            retractall(verificacion_pct_x(_)),
+            assertz(verificacion_racha(2)),
+            assertz(verificacion_pct_x(70))
+        ),
+        Goal,
+        (   retractall(verificacion_racha(_)),
+            retractall(verificacion_pct_x(_)),
+            assertz(verificacion_racha(2)),
+            assertz(verificacion_pct_x(70))
+        )).
 
 % ---------------------------------------------------------------------------
 % AC1: solo se seleccionan problemas de temas dominado (RF-7.1).
@@ -368,58 +373,70 @@ test(verificaciones_csv_invalido_error) :-
     maplist(csv_invalido_caso, Casos).
 
 csv_invalido_caso(fecha_imposible(F, T, P, R)) :-
-    tmp_file_stream(utf8, CsvPath, CsvStream),
-    escribir_filas_csv(CsvStream, [['fecha','tema','problema','resultado'], [F, T, P, R]]),
-    flush_output(CsvStream),
-    close(CsvStream),
-    plan_cli(['--catalogo','tests/fixtures/catalogo_plan.json',
-              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
-              '--historial','tests/fixtures/historial_fallos.csv',
-              '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
-              '--nivel','1200',
-              '--hoy','2026-11-23',
-              '--dias','14',
-              '--verificaciones',CsvPath],
-             Code, _Stdout, Stderr),
-    assertion(Code =:= 1),
-    (   sub_string(Stderr, _, _, _, 'error:') -> true ; assertion(false) ),
-    delete_file(CsvPath).
+    setup_call_cleanup(
+        tmp_file_stream(utf8, CsvPath, CsvStream),
+        (   escribir_filas_csv(CsvStream, [['fecha','tema','problema','resultado'], [F, T, P, R]]),
+            flush_output(CsvStream),
+            close(CsvStream),
+            plan_cli(['--catalogo','tests/fixtures/catalogo_plan.json',
+                      '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                      '--historial','tests/fixtures/historial_fallos.csv',
+                      '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
+                      '--nivel','1200',
+                      '--hoy','2026-11-23',
+                      '--dias','14',
+                      '--verificaciones',CsvPath],
+                     Code, _Stdout, Stderr),
+            assertion(Code =:= 1),
+            (   sub_string(Stderr, _, _, _, 'error:') -> true ; assertion(false) )
+        ),
+        (   catch(close(CsvStream), _, true),
+            delete_file(CsvPath)
+        )).
 csv_invalido_caso(resultado_invalido(F, T, P, R)) :-
-    tmp_file_stream(utf8, CsvPath, CsvStream),
-    escribir_filas_csv(CsvStream, [['fecha','tema','problema','resultado'], [F, T, P, R]]),
-    flush_output(CsvStream),
-    close(CsvStream),
-    plan_cli(['--catalogo','tests/fixtures/catalogo_plan.json',
-              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
-              '--historial','tests/fixtures/historial_fallos.csv',
-              '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
-              '--nivel','1200',
-              '--hoy','2026-11-23',
-              '--dias','14',
-              '--verificaciones',CsvPath],
-             Code, _Stdout, Stderr),
-    assertion(Code =:= 1),
-    (   sub_string(Stderr, _, _, _, 'error:') -> true ; assertion(false) ),
-    delete_file(CsvPath).
+    setup_call_cleanup(
+        tmp_file_stream(utf8, CsvPath, CsvStream),
+        (   escribir_filas_csv(CsvStream, [['fecha','tema','problema','resultado'], [F, T, P, R]]),
+            flush_output(CsvStream),
+            close(CsvStream),
+            plan_cli(['--catalogo','tests/fixtures/catalogo_plan.json',
+                      '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                      '--historial','tests/fixtures/historial_fallos.csv',
+                      '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
+                      '--nivel','1200',
+                      '--hoy','2026-11-23',
+                      '--dias','14',
+                      '--verificaciones',CsvPath],
+                     Code, _Stdout, Stderr),
+            assertion(Code =:= 1),
+            (   sub_string(Stderr, _, _, _, 'error:') -> true ; assertion(false) )
+        ),
+        (   catch(close(CsvStream), _, true),
+            delete_file(CsvPath)
+        )).
 csv_invalido_caso(columnas_incorrectas(F, T, P)) :-
-    tmp_file_stream(utf8, CsvPath, CsvStream),
-    escribir_filas_csv(CsvStream, [['fecha','tema','problema','resultado'], [F, T, P]]),
-    flush_output(CsvStream),
-    close(CsvStream),
-    plan_cli(['--catalogo','tests/fixtures/catalogo_plan.json',
-              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
-              '--historial','tests/fixtures/historial_fallos.csv',
-              '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
-              '--nivel','1200',
-              '--hoy','2026-11-23',
-              '--dias','14',
-              '--verificaciones',CsvPath],
-             Code, _Stdout, Stderr),
-    assertion(Code =:= 1),
-    (   sub_string(Stderr, _, _, _, 'error:') -> true ; assertion(false) ),
-    delete_file(CsvPath).
+    setup_call_cleanup(
+        tmp_file_stream(utf8, CsvPath, CsvStream),
+        (   escribir_filas_csv(CsvStream, [['fecha','tema','problema','resultado'], [F, T, P]]),
+            flush_output(CsvStream),
+            close(CsvStream),
+            plan_cli(['--catalogo','tests/fixtures/catalogo_plan.json',
+                      '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                      '--historial','tests/fixtures/historial_fallos.csv',
+                      '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
+                      '--nivel','1200',
+                      '--hoy','2026-11-23',
+                      '--dias','14',
+                      '--verificaciones',CsvPath],
+                     Code, _Stdout, Stderr),
+            assertion(Code =:= 1),
+            (   sub_string(Stderr, _, _, _, 'error:') -> true ; assertion(false) )
+        ),
+        (   catch(close(CsvStream), _, true),
+            delete_file(CsvPath)
+        )).
 
-escribir_filas_csv(Out, []).
+escribir_filas_csv(_Out, []).
 escribir_filas_csv(Out, [Cols|Rest]) :-
     atomic_list_concat(Cols, ",", Linea),
     format(Out, '~s~n', [Linea]),

@@ -41,5 +41,6 @@
 :- consult('test_fechas.pl').
 :- consult('test_simulacro.pl').
 :- consult('test_verificacion.pl').
+:- consult('test_eventos.pl').
 
 :- initialization(plunit:run_tests, main).
