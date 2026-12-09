@@ -17,6 +17,7 @@
 :- consult('../src/salida.pl').
 :- consult('../src/pesos.pl').
 :- consult('../src/preferencias.pl').
+:- consult('../src/eventos.pl').
 
 :- consult('test_catalogo.pl').
 :- consult('test_disponibilidad.pl').
@@ -37,5 +38,6 @@
 :- consult('test_f1_e2e.pl').
 :- consult('test_f2_e2e.pl').
 :- consult('test_fechas.pl').
+:- consult('test_simulacro.pl').
 
 :- initialization(plunit:run_tests, main).

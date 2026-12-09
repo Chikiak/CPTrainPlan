@@ -29,6 +29,7 @@
     atom_concat(Pre, "src/nivel.pl", NivSrc),
     atom_concat(Pre, "src/pesos.pl", PesosSrc),
     atom_concat(Pre, "src/preferencias.pl", PreferenciasSrc),
+    atom_concat(Pre, "src/eventos.pl", EventosSrc),
     consult(CatSrc),
     consult(LimSrc),
     consult(HisSrc),
@@ -42,7 +43,8 @@
     consult(SalSrc),
     consult(NivSrc),
     consult(PesosSrc),
-    consult(PreferenciasSrc)
+    consult(PreferenciasSrc),
+    consult(EventosSrc)
 )).
 
 :- initialization(main, main).

@@ -51,3 +51,9 @@ peso_variedad(10).
 % Valor inicial 40: los repasos de un día no superan el 40 % de su disponibilidad.
 % Editable sin tocar src/ (RNF-3): se lee desde el archivo de parámetros en uso.
 repaso_pct_max(40).
+
+% F3-01: simulacro de concurso (frecuencia, tamaño y banda alrededor de nivel).
+simulacro_cada_dias(7).
+simulacro_problemas(3).
+simulacro_banda_min(100).
+simulacro_banda_max(100).
