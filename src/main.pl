@@ -487,11 +487,14 @@ cmd_plan(Opts) :-
                                     Estados, Pares, Nivel, PlanDias),
     maplist(imprimir_aviso, Avisos),
     maplist(imprimir_dia(Cat, Estados, EventosMeta), PlanDias),
+    % RF-8.6: lista de problemas hechos (intento Fecha >= Hoy o --resueltos),
+    % calculada con los datos ya leídos (sin releer archivos).
+    problemas_hechos(Intentos, Resueltos, Hoy, Hechos),
     (   SalidaStr0 = none ->
         true
     ;
         escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
-                      RepasosOrdenados, EventosMeta, Avisos, SalidaStr0)
+                      RepasosOrdenados, EventosMeta, Avisos, Hechos, SalidaStr0)
     ),
     halt(0).
 
