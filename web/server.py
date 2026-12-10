@@ -28,7 +28,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC = os.path.join(ROOT, "web", "static")
 
 # Subcomandos válidos de la CLI (main.pl dispatch/2). Cualquier otro se rechaza.
-SUBCOMANDOS = ("catalogo", "intentos", "temas", "candidatos", "plan")
+SUBCOMANDOS = ("catalogo", "intentos", "temas", "candidatos", "plan",
+               "replanificar")
 
 # Opciones válidas por subcomando (main.pl option_name/2). La GUI solo puede
 # enviar banderas que la CLI ya entiende; nada de lógica nueva.
@@ -39,7 +40,12 @@ OPCIONES = {
     "candidatos": ("nivel", "catalogo", "prerrequisitos", "historial",
                    "resueltos", "parametros"),
     "plan": ("nivel", "hoy", "dias", "catalogo", "prerrequisitos", "historial",
-             "resueltos", "disponibilidad", "parametros", "salida"),
+             "resueltos", "disponibilidad", "verificaciones", "parametros",
+             "salida"),
+    "replanificar": ("plan-vigente", "hoy", "dias", "catalogo",
+                     "prerrequisitos", "historial", "resueltos",
+                     "disponibilidad", "verificaciones", "parametros",
+                     "nivel", "salida"),
 }
 
 # Archivos de datos que la GUI puede leer/escribir (nunca toca src/ ni config
@@ -48,6 +54,7 @@ ARCHIVOS_DATOS = {
     "prerrequisitos.csv": "datos/prerrequisitos.csv",
     "historial.csv": "datos/historial.csv",
     "disponibilidad.csv": "datos/disponibilidad.csv",
+    "verificaciones.csv": "datos/verificaciones.csv",
     "resueltos.txt": "datos/resueltos.txt",
     "parametros.pl": "config/parametros.pl",
 }
@@ -69,6 +76,7 @@ RUTAS_POR_DEFECTO = {
     "historial": "datos/historial.csv",
     "resueltos": "datos/resueltos.txt",
     "disponibilidad": "datos/disponibilidad.csv",
+    "verificaciones": "datos/verificaciones.csv",
     "parametros": "config/parametros.pl",
 }
 

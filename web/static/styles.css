@@ -218,6 +218,7 @@ button.btn.ok { background: var(--ok); }
 .aviso.error { background: var(--bad-bg); color: var(--bad); border-color: #f2c4c0; }
 .aviso.info { background: var(--chip); color: var(--ink-soft); }
 .aviso.ok { background: var(--ok-bg); color: var(--ok); }
+.aviso.warn { background: var(--warn-bg); color: var(--warn); border-color: #f4d9a8; }
 .aviso code, .salida-cruda {
   font-family: var(--mono);
 }
@@ -278,6 +279,10 @@ table.tabla tr:hover td { background: #fafcff; }
 .etiqueta.no { background: var(--bad-bg); color: var(--bad); }
 .etiqueta.repaso { background: #f3e8fd; color: #6f3fa3; }
 .etiqueta.nuevo { background: #e4f0ff; color: #14508c; }
+.etiqueta.tipo-simulacro { background: #f0e6ff; color: #5b2cbf; }
+.etiqueta.tipo-verificacion { background: #e8f5f5; color: #0f6b6b; }
+.etiqueta.estado-hecho { background: var(--ok-bg); color: var(--ok); }
+.etiqueta.estado-pendiente { background: var(--chip); color: var(--ink-soft); }
 
 .stats {
   display: flex;

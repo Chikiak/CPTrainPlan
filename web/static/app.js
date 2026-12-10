@@ -123,17 +123,49 @@ function pintarResultado(sub, d, destino) {
     if (sub === "intentos") partes.push(renderIntentos(d));
     if (sub === "temas") partes.push(renderTemas(d));
     if (sub === "candidatos") partes.push(renderCandidatos(d));
-    if (sub === "plan") partes.push(renderPlan(d));
+    if (sub === "plan" || sub === "replanificar") partes.push(renderPlan(d));
   }
+  // Avisos destacados: del campo JSON `avisos` y de las líneas 'aviso: ...' de
+  // stderr (la CLI las emite con código 0, por eso se pintan aunque ok).
+  partes.push(renderAvisos(d));
   destino.innerHTML = partes.join("");
 
-  if (sub === "plan" && ok && d.salida_contenido) {
-    const btn = $("btn-plan-descargar");
-    btn.classList.remove("oculto");
-    btn.onclick = () => descargar(d.salida_contenido, $("plan-salida-nombre").value || "plan.json");
-  } else if (sub === "plan") {
-    $("btn-plan-descargar").classList.add("oculto");
+  const esPlanConSalida = (sub === "plan" || sub === "replanificar") && ok && d.salida_contenido;
+  const btnDesc = sub === "plan" ? $("btn-plan-descargar") : $("btn-replanificar-descargar");
+  const nombreInp = sub === "plan" ? $("plan-salida-nombre") : $("rep-salida-nombre");
+  if (esPlanConSalida && btnDesc) {
+    btnDesc.classList.remove("oculto");
+    btnDesc.onclick = () => descargar(d.salida_contenido, (nombreInp && nombreInp.value) || "plan.json");
+  } else if (btnDesc) {
+    btnDesc.classList.add("oculto");
   }
+}
+
+/* Avisos destacados: del campo JSON `avisos` del plan y de las líneas
+   'aviso: ...' que la CLI escribe en stderr con código de salida 0. */
+function renderAvisos(d) {
+  const avisos = [];
+  if (d.salida_contenido) {
+    try {
+      const plan = JSON.parse(d.salida_contenido);
+      if (Array.isArray(plan.avisos)) {
+        for (const a of plan.avisos) {
+          if (a && String(a).trim()) avisos.push(String(a));
+        }
+      }
+    } catch (e) { /* se ignora si no es JSON */ }
+  }
+  if (d.stderr) {
+    for (const l of (d.stderr || "").split("\n")) {
+      const t = l.trim();
+      if (t.toLowerCase().startsWith("aviso:")) {
+        avisos.push(t.replace(/^aviso:\s*/i, ""));
+      }
+    }
+  }
+  if (!avisos.length) return "";
+  const items = avisos.map((a) => `<li>${esc(a)}</li>`).join("");
+  return `<div class="aviso warn"><b>Avisos del plan:</b><ul style="margin:4px 0 0;padding-left:18px">${items}</ul></div>`;
 }
 
 function descargar(texto, nombre) {
@@ -252,9 +284,11 @@ function renderPlanJson(plan, ruta) {
     const pct = dia.disponible > 0 ? Math.min(100, Math.round((dia.carga / dia.disponible) * 100)) : 0;
     const items = (dia.items || []).map((it) => {
       const tags = (it.tags || []).map((t) => `<span class="etiqueta">${esc(t)}</span>`).join(" ");
+      const tipo = esc(it.tipo || "");
+      const estado = esc(it.estado || "");
       return `<li>
         <span class="titulo">${esc(it.problema)} · ${esc(it.nombre)} ${enlaceHtml(it)}</span>
-        <span><span class="etiqueta ${esc(it.tipo)}">${esc(it.tipo)}</span></span>
+        <span><span class="etiqueta tipo-${tipo}">${tipo}</span> <span class="etiqueta estado-${estado}">${estado}</span></span>
         <span class="datos">${esc(it.rating)} rating · ${esc(it.minutos)} min ${tags}</span>
         <span class="motivo">${esc(it.motivo)}</span>
       </li>`;
@@ -462,6 +496,7 @@ $("btn-plan").onclick = () => {
     historial: $("plan-historial").value,
     resueltos: $("plan-resueltos").value,
     disponibilidad: $("plan-disponibilidad").value,
+    verificaciones: $("plan-verificaciones").value,
     parametros: $("plan-parametros").value,
   };
   if ($("plan-salida").checked) ops.salida = $("plan-salida-nombre").value;
@@ -470,6 +505,31 @@ $("btn-plan").onclick = () => {
     return;
   }
   ejecutar("plan", ops);
+};
+$("btn-replanificar").onclick = () => {
+  const ops = {
+    "plan-vigente": $("rep-plan-vigente").value.trim(),
+    hoy: $("rep-hoy").value.trim(),
+    dias: $("rep-dias").value,
+    nivel: $("rep-nivel").value,
+    catalogo: $("rep-catalogo").value,
+    prerrequisitos: $("rep-prerrequisitos").value,
+    historial: $("rep-historial").value,
+    resueltos: $("rep-resueltos").value,
+    disponibilidad: $("rep-disponibilidad").value,
+    verificaciones: $("rep-verificaciones").value,
+    parametros: $("rep-parametros").value,
+  };
+  if ($("rep-salida").checked) ops.salida = $("rep-salida-nombre").value;
+  if (!ops.plan_vigente) {
+    $("out-replanificar").innerHTML = '<div class="aviso error"><b>--plan-vigente es obligatorio</b> en el subcomando replanificar.</div>';
+    return;
+  }
+  if (!ops.hoy) {
+    $("out-replanificar").innerHTML = '<div class="aviso error"><b>--hoy es obligatorio</b> en el subcomando replanificar.</div>';
+    return;
+  }
+  ejecutar("replanificar", ops);
 };
 $("dato-nombre").onchange = cargarEditor;
 $("btn-dato-recargar").onclick = cargarEditor;

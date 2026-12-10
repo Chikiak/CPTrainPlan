@@ -669,7 +669,8 @@ cmd_replanificar(Opts) :-
     % pendiente: se quitan de los pendientes los ids ya elegidos en los eventos.
     items_de_eventos(Eventos, ProbsEventos),
     excluir_ids(PendNuevosIds, ProbsEventos, PendNuevosSinEv),
-    % Paso B/C: asignar pendientes en la ventana restante.
+    % Asigna los pendientes (repasos y nuevos) en la ventana restante,
+    % respetando los eventos anclados, los cupos y la prioridad de debiles.
     replan_ventana(NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
                    Estados, Pares, NivelReplan,
                    PendRepasosIds, PendNuevosSinEv, Eventos,

@@ -460,15 +460,6 @@ avisos_nuevos_normales([Id|Rest], [Aviso|RestA]) :-
 % Salida del plan replanificado
 % ===========================================================================
 
-% dia_a_json_replan(+Candidatos, +Cat, +Estados, +RepasosCompletos,
-%                   +EventosMeta, +Hechos, +dia_restante(DiaNum,Fecha,Disp,ItemsRaw,DictDia),
-%                   -Dict)
-%   Para dias restantes construidos (Items son candidato/5). Usa dia_a_json/8.
-dia_a_json_replan(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
-                  dia_restante(DiaNum, Fecha, Disp, ItemsRaw, _DictDia), Dict) :-
-    % ItemsRaw aqui son candidato/5 ya (se construyen al asignar).
-    dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
-               dia(DiaNum, Fecha, Disp, 0, ItemsRaw), Dict).
 
 % escribir_plan_replanificado(+HoyAtom, +Nivel, +DiasTodosJson, +Avisos, +Ruta)
 escribir_plan_replanificado(HoyAtom, Nivel, DiasTodosJson, Avisos, Ruta) :-

@@ -9,7 +9,7 @@
 <body>
   <header class="app">
     <h1>CPTrainPlan</h1>
-    <span class="sub">Interfaz web del núcleo Prolog · rama <code id="rama-label">pr/gui-web</code></span>
+    <span class="sub">Interfaz web del núcleo Prolog · rama <code id="rama-label">main</code></span>
     <span class="estado-cli" id="estado-cli"><span class="punto" id="punto-cli"></span><span id="texto-cli">comprobando CLI…</span></span>
   </header>
 
@@ -20,6 +20,7 @@
       <button data-tab="temas">Temas</button>
       <button data-tab="candidatos">Candidatos</button>
       <button data-tab="plan">Plan</button>
+      <button data-tab="replanificar">Replanificar</button>
       <button data-tab="datos">Datos y demo</button>
     </nav>
 
@@ -178,6 +179,11 @@
             <input type="text" id="plan-disponibilidad" data-ruta="disponibilidad">
           </div>
           <div class="campo">
+            <label>Verificaciones (opcional)</label>
+            <input type="text" id="plan-verificaciones" data-ruta="verificaciones">
+            <span class="pista">CSV fecha,tema,problema,resultado (F3-02)</span>
+          </div>
+          <div class="campo">
             <label>Parámetros</label>
             <input type="text" id="plan-parametros" data-ruta="parametros">
           </div>
@@ -189,6 +195,65 @@
           <button class="btn suave oculto" id="btn-plan-descargar">Descargar JSON</button>
         </div>
         <div id="out-plan"></div>
+      </section>
+
+      <!-- ================= Replanificar ================= -->
+      <section class="panel tab-panel oculto" id="panel-replanificar">
+        <h2>Replanificar</h2>
+        <p class="ayuda">Subcomando <code>replanificar</code> (Fase 3): a partir de un <code>plan_vigente.json</code>, conserva los días anteriores a <code>--hoy</code> (registro, con su <code>estado</code> real) y reasigna los ítems <code>pendiente</code> a los días restantes respetando restricciones, preferencias y el anclaje de eventos. <code>--plan-vigente</code> y <code>--hoy</code> son obligatorios.</p>
+        <div class="campos">
+          <div class="campo">
+            <label>Plan vigente <span class="req">*</span></label>
+            <input type="text" id="rep-plan-vigente" placeholder="datos/plan_vigente.json">
+          </div>
+          <div class="campo">
+            <label>Hoy <span class="req">*</span></label>
+            <input type="text" id="rep-hoy" placeholder="AAAA-MM-DD">
+          </div>
+          <div class="campo">
+            <label>Días (opcional)</label>
+            <input type="number" id="rep-dias" min="1">
+          </div>
+          <div class="campo">
+            <label>Nivel (opcional)</label>
+            <input type="number" id="rep-nivel" min="0" step="50">
+          </div>
+          <div class="campo">
+            <label>Catálogo</label>
+            <input type="text" id="rep-catalogo" data-ruta="catalogo">
+          </div>
+          <div class="campo">
+            <label>Prerrequisitos</label>
+            <input type="text" id="rep-prerrequisitos" data-ruta="prerrequisitos">
+          </div>
+          <div class="campo">
+            <label>Historial</label>
+            <input type="text" id="rep-historial" data-ruta="historial">
+          </div>
+          <div class="campo">
+            <label>Resueltos</label>
+            <input type="text" id="rep-resueltos" data-ruta="resueltos">
+          </div>
+          <div class="campo">
+            <label>Disponibilidad</label>
+            <input type="text" id="rep-disponibilidad" data-ruta="disponibilidad">
+          </div>
+          <div class="campo">
+            <label>Verificaciones (opcional)</label>
+            <input type="text" id="rep-verificaciones" data-ruta="verificaciones">
+          </div>
+          <div class="campo">
+            <label>Parámetros</label>
+            <input type="text" id="rep-parametros" data-ruta="parametros">
+          </div>
+        </div>
+        <div class="fila-acciones">
+          <label style="font-size:13.5px"><input type="checkbox" id="rep-salida" checked> Guardar JSON en datos/</label>
+          <input type="text" id="rep-salida-nombre" value="plan_replan.json" style="font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:180px">
+          <button class="btn" id="btn-replanificar">Ejecutar</button>
+          <button class="btn suave oculto" id="btn-replanificar-descargar">Descargar JSON</button>
+        </div>
+        <div id="out-replanificar"></div>
       </section>
 
       <!-- ================= Datos ================= -->
@@ -210,6 +275,7 @@
                 <option value="prerrequisitos.csv">datos/prerrequisitos.csv</option>
                 <option value="historial.csv">datos/historial.csv</option>
                 <option value="disponibilidad.csv">datos/disponibilidad.csv</option>
+                <option value="verificaciones.csv">datos/verificaciones.csv</option>
                 <option value="resueltos.txt">datos/resueltos.txt</option>
                 <option value="parametros.pl">config/parametros.pl (solo lectura)</option>
               </select>
