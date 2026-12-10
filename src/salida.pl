@@ -157,25 +157,14 @@ item_a_json(_Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
                              minutos=Minutos, motivo=Motivo, estado=Estado]),
     !.
 
-% Capa de compatibilidad: misma aridad principal con Hechos como lista vacía.
-item_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, [],
-            Item, Dict) :-
-    !,
-    item_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta,
-                [], Item, Dict).
-
 % Capa de compatibilidad F0-06: sin repasos ni eventos, tipo siempre "nuevo".
 item_a_json(Candidatos, Cat, Estados, Item, Dict) :-
     !,
-    item_a_json(Candidatos, Cat, Estados, [], [], [], [], Item, Dict).
+    item_a_json(Candidatos, Cat, Estados, [], [], [], Item, Dict).
 
 item_a_json(Candidatos, Cat, Estados, RepasosCompletos, Item, Dict) :-
     !,
-    item_a_json(Candidatos, Cat, Estados, RepasosCompletos, [], [], [], Item, Dict).
-
-item_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Item, Dict) :-
-    !,
-    item_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, [], Item, Dict).
+    item_a_json(Candidatos, Cat, Estados, RepasosCompletos, [], [], Item, Dict).
 
 % Construye el motivo de un ítem (formato: "Temas: tema=estado, ..." o "(sin_tema)").
 motivo_de_item(Tags, Estados, Motivo) :-
@@ -219,4 +208,21 @@ lista_a_string([H|T], S) :-
     (   ST = '' -> S = H
     ;   atom_concat(H, ', ', S1),
         atom_concat(S1, ST, S)
+    ).
+
+% ---------------------------------------------------------------------------
+% Helper de escritura de JSON dict (reutiliza existe_directorio_padre/1).
+% Escribe Dict en Ruta con UTF-8, igual que escribir_plan.
+% ---------------------------------------------------------------------------
+
+escribir_json_dict(Dict, Ruta) :-
+    (   existe_directorio_padre(Ruta) ->
+        setup_call_cleanup(
+            open(Ruta, write, Out, [encoding(utf8)]),
+            json_write_dict(Out, Dict),
+            close(Out)
+        )
+    ;
+        format(user_error, 'error: no se encuentra la carpeta de salida: ~s~n', [Ruta]),
+        halt(1)
     ).

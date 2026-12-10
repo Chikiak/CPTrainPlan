@@ -19,6 +19,7 @@
 :- consult('../src/pesos.pl').
 :- consult('../src/preferencias.pl').
 :- consult('../src/eventos.pl').
+:- consult('../src/replan.pl').
 
 :- consult('test_catalogo.pl').
 :- consult('test_disponibilidad.pl').
@@ -43,5 +44,6 @@
 :- consult('test_verificacion.pl').
 :- consult('test_eventos.pl').
 :- consult('test_plan_vigente.pl').
+:- consult('test_replanificacion.pl').
 
 :- initialization(plunit:run_tests, main).

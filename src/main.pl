@@ -31,6 +31,7 @@
     atom_concat(Pre, "src/pesos.pl", PesosSrc),
     atom_concat(Pre, "src/preferencias.pl", PreferenciasSrc),
     atom_concat(Pre, "src/eventos.pl", EventosSrc),
+    atom_concat(Pre, "src/replan.pl", ReplanSrc),
     consult(CatSrc),
     consult(LimSrc),
     consult(HisSrc),
@@ -46,7 +47,8 @@
     consult(NivSrc),
     consult(PesosSrc),
     consult(PreferenciasSrc),
-    consult(EventosSrc)
+    consult(EventosSrc),
+    consult(ReplanSrc)
 )).
 
 :- initialization(main, main).
@@ -62,7 +64,7 @@ main :-
     ).
 
 dispatch([]) :-
-    format(user_error, 'error: se espera un subcomando: catalogo, intentos, temas, candidatos o plan~n'),
+    format(user_error, 'error: se espera un subcomando: catalogo, intentos, temas, candidatos o plan~n', []),
     halt(1).
 dispatch([catalogo|Opts]) :-
     !,
@@ -79,6 +81,9 @@ dispatch([candidatos|Opts]) :-
 dispatch([plan|Opts]) :-
     !,
     cmd_plan(Opts).
+dispatch([replanificar|Opts]) :-
+    !,
+    cmd_replanificar(Opts).
 dispatch([Sub|_]) :-
     format(user_error, 'error: subcomando desconocido: ~s~n', [Sub]),
     halt(1).
@@ -138,6 +143,7 @@ option_name('--salida', salida).
 option_name('--hoy', hoy).
 option_name('--dias', dias).
 option_name('--verificaciones', verificaciones).
+option_name('--plan-vigente', plan_vigente).
 
 opt_default(Key, KV, Def, Value) :-
     (   member(Key=Value, KV) -> true
@@ -203,10 +209,10 @@ cmd_catalogo(Opts) :-
 cmd_intentos(Opts) :-
     parse_opts(Opts, KV),
     (   member(catalogo=CatPath0, KV) -> true
-    ;   format(user_error, 'error: se espera --catalogo <archivo>~n'), halt(1)
+    ;   format(user_error, 'error: se espera --catalogo <archivo>~n', []), halt(1)
     ),
     (   member(historial=HistPath0, KV) -> true
-    ;   format(user_error, 'error: se espera --historial <archivo>~n'), halt(1)
+    ;   format(user_error, 'error: se espera --historial <archivo>~n', []), halt(1)
     ),
     resolve(CatPath0, CatPath),
     resolve(HistPath0, HistPath),
@@ -245,13 +251,13 @@ imprimir_veredicto(veredicto(Fecha, Problema, Veredicto, Motivos)) :-
 cmd_temas(Opts) :-
     parse_opts(Opts, KV),
     (   member(catalogo=CatPath0, KV) -> true
-    ;   format(user_error, 'error: se espera --catalogo <archivo>~n'), halt(1)
+    ;   format(user_error, 'error: se espera --catalogo <archivo>~n', []), halt(1)
     ),
     (   member(prerrequisitos=PrePath0, KV) -> true
-    ;   format(user_error, 'error: se espera --prerrequisitos <archivo>~n'), halt(1)
+    ;   format(user_error, 'error: se espera --prerrequisitos <archivo>~n', []), halt(1)
     ),
     (   member(historial=HistPath0, KV) -> true
-    ;   format(user_error, 'error: se espera --historial <archivo>~n'), halt(1)
+    ;   format(user_error, 'error: se espera --historial <archivo>~n', []), halt(1)
     ),
     resolve(CatPath0, CatPath),
     resolve(PrePath0, PrePath),
@@ -393,7 +399,7 @@ cmd_plan(Opts) :-
     (   member(hoy=Hoy, KV) ->
         validar_fecha_iso(Hoy)
     ;
-        format(user_error, 'error: --hoy es obligatorio en el subcomando plan~n'),
+        format(user_error, 'error: --hoy es obligatorio en el subcomando plan~n', []),
         halt(1)
     ),
     opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
@@ -497,6 +503,229 @@ cmd_plan(Opts) :-
                       RepasosOrdenados, EventosMeta, Avisos, Hechos, SalidaStr0)
     ),
     halt(0).
+
+% ===========================================================================
+% Subcomando `replanificar` (RF-8.1-8.5, RF-8.7) - issue F3-05.
+% Lee el plan vigente, conserva los dias pasados y reasigna los pendientes
+% a los dias restantes desde --hoy.
+% ===========================================================================
+
+cmd_replanificar(Opts) :-
+    parse_opts(Opts, KV),
+    % --plan-vigente obligatorio.
+    (   member(plan_vigente=PlanVigPath0, KV) -> true
+    ;   format(user_error, 'error: --plan-vigente es obligatorio en el subcomando replanificar~n', []),
+        halt(1)
+    ),
+    % --hoy obligatorio y validado (fecha ISO completa).
+    (   member(hoy=HoyRaw, KV) ->
+        validar_fecha_iso(HoyRaw),
+        atom_string(HoyAtom, HoyRaw)
+    ;   format(user_error, 'error: --hoy es obligatorio en el subcomando replanificar~n', []),
+        halt(1)
+    ),
+    % --dias opcional (none por defecto). Si se pasa, entero >= 1.
+    opt_default(dias, KV, none, DiasStr0),
+    (   DiasStr0 = none -> DiasLimit = none
+    ;   (   atom_number(DiasStr0, DiasLimit),
+            integer(DiasLimit),
+            DiasLimit >= 1
+        ->  true
+        ;   format(user_error, 'error: --dias debe ser un entero >= 1: ~s~n', [DiasStr0]),
+            halt(1)
+        )
+    ),
+    % Rutas con valores por defecto (como cmd_plan).
+    opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
+    opt_default(prerrequisitos, KV, 'datos/prerrequisitos.csv', PrePath0),
+    opt_default(historial, KV, none, HisPath0),
+    opt_default(resueltos, KV, none, ResPath0),
+    opt_default(disponibilidad, KV, none, DispOpt0),
+    opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
+    opt_default(salida, KV, none, SalidaStr0),
+    opt_default(verificaciones, KV, none, VerifPath0),
+    opt_default(nivel, KV, none, NivelStr0),
+    resolve(CatPath0, CatPath),
+    resolve(PrePath0, PrePath),
+    resolve(ParamPath0, ParamPath),
+    % Recarga de parametros (como cmd_plan): retira cláusulas previas.
+    retractall(repaso_pct_max(_)),
+    retractall(simulacro_cada_dias(_)),
+    retractall(simulacro_problemas(_)),
+    retractall(simulacro_banda_min(_)),
+    retractall(simulacro_banda_max(_)),
+    retractall(verificacion_cada_dias(_)),
+    retractall(verificacion_pct_x(_)),
+    retractall(verificacion_racha(_)),
+    (   exists_file(ParamPath) ->
+        consult(ParamPath)
+    ;
+        format(user_error, 'error: no se encuentra el archivo de parametros: ~s~n', [ParamPath]),
+        halt(1)
+    ),
+    % Catalogo y prerrequisitos obligatorios.
+    (   exists_file(CatPath) -> true
+    ;   format(user_error, 'error: no se encuentra el catalogo: ~s~n', [CatPath]),
+        halt(1)
+    ),
+    (   exists_file(PrePath) -> true
+    ;   format(user_error, 'error: no se encuentra el archivo de prerrequisitos: ~s~n', [PrePath]),
+        halt(1)
+    ),
+    cargar_catalogo(CatPath, Cat),
+    leer_prerrequisitos(PrePath, Pares),
+    (   ciclo_prerrequisitos(Pares, Ciclo),
+        Ciclo \== [] ->
+        format(user_error, 'error: ciclo detectado en prerrequisitos: ~w~n', [Ciclo]),
+        halt(1)
+    ;   true
+    ),
+    % Historial opcional (none -> []).
+    (   HisPath0 = none ->
+        Intentos = []
+    ;   resolve(HisPath0, HisPath),
+        (   exists_file(HisPath) ->
+            leer_historial(HisPath, Intentos)
+        ;
+            format(user_error, 'error: no se encuentra el archivo de historial: ~s~n', [HisPath]),
+            halt(1)
+        )
+    ),
+    % Resueltos opcional (silencioso si no existe).
+    (   ResPath0 = none ->
+        Resueltos = []
+    ;   resolve(ResPath0, ResPath),
+        leer_resueltos_opcional(ResPath, Resueltos)
+    ),
+    % Verificaciones opcional (si se pasa ruta inexistente -> error).
+    (   VerifPath0 = none ->
+        Verificaciones = []
+    ;   resolve(VerifPath0, VerifPath),
+        leer_verificaciones(VerifPath, Verificaciones)
+    ),
+    % Disponibilidad opcional para el plan vigente (none -> DispPares = []).
+    (   DispOpt0 = none ->
+        DispPares = []
+    ;   resolve(DispOpt0, DispPath),
+        (   exists_file(DispPath) ->
+            leer_disponibilidad(DispPath, DispPares)
+        ;
+            format(user_error, 'error: no se encuentra el archivo de disponibilidad: ~s~n', [DispPath]),
+            halt(1)
+        )
+    ),
+    % Leer el plan vigente.
+    resolve(PlanVigPath0, PlanVigPath),
+    leer_plan_vigente(PlanVigPath, plan_vigente(PlanVigHoyAtom, NivelPlanVig, DiasVig, AvisosOrig)),
+    % Nivel: --nivel se respeta; si none, usa el del plan vigente.
+    (   NivelStr0 = none -> NivelReplan = NivelPlanVig
+    ;   (   atom_number(NivelStr0, NivelReplan),
+            integer(NivelReplan),
+            NivelReplan >= 0
+        ->  true
+        ;   format(user_error, 'error: --nivel debe ser un entero no negativo: ~s~n', [NivelStr0]),
+            halt(1)
+        )
+    ),
+    % Separar dias pasados / restantes y construir pendientes.
+    excluir_resueltos(Intentos, Resueltos, IntentosFiltrados),
+    construir_pendientes(DiasVig, IntentosFiltrados, Resueltos, Cat,
+                         HoyAtom, PlanVigHoyAtom,
+                         DiasPasados, DiasRestantesVig,
+                         PendRepasosIds, PendNuevosIds, HechosTotal, AvisosDup),
+    % Si no quedan dias restantes desde Hoy -> error (RF-8.7).
+    (   DiasRestantesVig = [] ->
+        format(user_error, 'error: no quedan dias restantes desde Hoy ~s en el plan vigente~n', [HoyAtom]),
+        halt(1)
+    ;   true
+    ),
+    % Aplicar --dias: recortar a los primeros min(D, length) dias restantes.
+    % tomar_primeros/3 (src/candidatos.pl) es determinista y conserva el orden.
+    (   DiasLimit = none ->
+        DiasRestantes = DiasRestantesVig
+    ;   length(DiasRestantesVig, LRest),
+        (   DiasLimit =< LRest ->
+            tomar_primeros(DiasRestantesVig, DiasLimit, DiasRestantes)
+        ;   DiasRestantes = DiasRestantesVig
+        )
+    ),
+    % Disponibilidad por dia restante.
+    dias_restantes_con_disp(DiasRestantes, DispPares, DiasRestantesDisp),
+    % Fechas y disponibles para la ventana restante (ordenadas por fecha).
+    maplist(dia_restante_fecha, DiasRestantesDisp, FechasRest),
+    maplist(dia_restante_disp, DiasRestantesDisp, DispRest),
+    length(FechasRest, NRest),
+    % Estados actuales con verificaciones (como cmd_plan).
+    temas_del_catalogo(Cat, TodosTemas),
+    maplist(estado_de_tema_con_verifs(Intentos, Cat, Verificaciones), TodosTemas, Estados),
+    % Paso A: eventos regenerados para la ventana restante (D10).
+    % Los problemas ya hechos (historial o resueltos) nunca entran en un evento.
+    append(Resueltos, HechosTotal, ExclEv0),
+    sort(ExclEv0, ExclEv),
+    CtxEventos = ctx_eventos(Cat, Intentos, ExclEv, Estados, Pares, NivelReplan, Verificaciones),
+    eventos_de_plan_avisos(NRest, FechasRest, DispRest, CtxEventos,
+                           Eventos, AvisosEv, EventosMeta),
+    % Un problema no puede salir a la vez dentro de un evento y como nuevo
+    % pendiente: se quitan de los pendientes los ids ya elegidos en los eventos.
+    items_de_eventos(Eventos, ProbsEventos),
+    excluir_ids(PendNuevosIds, ProbsEventos, PendNuevosSinEv),
+    % Paso B/C: asignar pendientes en la ventana restante.
+    replan_ventana(NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
+                   Estados, Pares, NivelReplan,
+                   PendRepasosIds, PendNuevosSinEv, Eventos,
+                   PlanRestFinal, RepasosCompletos, _AvisosInt, AvisosPend),
+    % Ajustar numeros de dia de PlanRestFinal a los DiaNum originales.
+    % PlanRestFinal usa dia 1..NRest; mapear al D-esimo dia de DiasRestantesDisp.
+    ajustar_dias_plan(PlanRestFinal, DiasRestantesDisp, PlanRestAjustado),
+    % RF-8.6: estado de los items nuevos/reasignados (intento Fecha >= HoyAtom).
+    problemas_hechos(Intentos, Resueltos, HoyAtom, HechosRest),
+    % Combinar dias pasados (exactos del plan vigente) + dias restantes (JSON).
+    dias_pasados_json(DiasPasados, DiasPasadosJson),
+    dias_restantes_json(Cat, Estados, EventosMeta, RepasosCompletos, HechosRest,
+                        PlanRestAjustado, HoyAtom, DiasRestantesJson),
+    append(DiasPasadosJson, DiasRestantesJson, DiasTodosJson),
+    % Avisos combinados (incluye los del plan vigente original).
+    append(AvisosOrig, AvisosDup, AvisosTmp1),
+    append(AvisosTmp1, AvisosEv, AvisosTmp2),
+    append(AvisosTmp2, AvisosPend, Avisos),
+    % Imprimir avisos y dias restantes por salida estandar.
+    maplist(imprimir_aviso, Avisos),
+    maplist(imprimir_dia(Cat, Estados, EventosMeta), PlanRestAjustado),
+    % Salida JSON.
+    (   SalidaStr0 = none ->
+        true
+    ;
+        escribir_plan_replanificado(HoyAtom, NivelReplan, DiasTodosJson, Avisos, SalidaStr0)
+    ),
+    halt(0).
+
+% --- Helpers de replanificar ---
+dia_restante_fecha(dia_restante(_, F, _, _, _), F).
+dia_restante_disp(dia_restante(_, _, D, _, _), D).
+dias_pasados_json([], []).
+dias_pasados_json([dia_vig(_, _, _, _, _, Dict)|Rest], [Dict|RestJ]) :-
+    dias_pasados_json(Rest, RestJ).
+
+% ajustar_dias_plan(+PlanRest1..N, +DiasRestantesDisp, -PlanAjustado)
+%   Mapea dia D -> el D-esimo elemento de DiasRestantesDisp (DiaNum/Fecha/Disp
+%   originales) y recalcula la carga a partir de los ítems asignados.
+ajustar_dias_plan([], _, []).
+ajustar_dias_plan([dia(D, _F, _Disp, _C, Items)|RestPlan], DiasDisp,
+                  [dia(DiaNum, Fecha, DispDia, Carga, Items)|RestA]) :-
+    nth1(D, DiasDisp, dia_restante(DiaNum, Fecha, DispDia, _ItemsOrig, _Dict)),
+    carga_de_items(Items, Carga),
+    ajustar_dias_plan(RestPlan, DiasDisp, RestA).
+
+% dias_restantes_json(+Cat, +Estados, +EventosMeta, +RepasosCompletos, +Hechos,
+%                      +PlanRest, +HoyAtom, -DiasJson)
+dias_restantes_json(_Cat, _Estados, _EventosMeta, _RepasosCompletos, _Hechos, [], _HoyAtom, []).
+dias_restantes_json(Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
+                    [dia(DiaNum, Fecha, DispDia, Carga, Items)|Rest],
+                    HoyAtom, [Dict|RestJ]) :-
+    dia_a_json([], Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
+               dia(DiaNum, Fecha, DispDia, Carga, Items), Dict),
+    dias_restantes_json(Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
+                        Rest, HoyAtom, RestJ).
 
 % Valida que Fecha tenga formato ISO YYYY-MM-DD con calendario completo:
 % fechas imposibles como 2026-02-31 y signos se rechazan aquí mismo.
