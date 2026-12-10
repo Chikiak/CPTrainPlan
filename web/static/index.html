@@ -3,311 +3,490 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CPTrainPlan — GUI web</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <title>CPTrainPlan — consola de entrenamiento</title>
+  <meta name="description" content="Interfaz local del planificador Prolog de entrenamiento para programación competitiva.">
+  <link rel="stylesheet" href="/static/styles.css?v=20">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317171a'/%3E%3Cpath d='M8 22V13M14 22V9M20 22v-6M26 22v-3' stroke='%235b9be0' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
-  <header class="app">
-    <h1>CPTrainPlan</h1>
-    <span class="sub">Interfaz web del núcleo Prolog · rama <code id="rama-label">main</code></span>
-    <span class="estado-cli" id="estado-cli"><span class="punto" id="punto-cli"></span><span id="texto-cli">comprobando CLI…</span></span>
-  </header>
+<a class="skip" href="#main">Saltar al contenido</a>
 
-  <div class="layout">
-    <nav class="tabs" id="tabs">
-      <button data-tab="catalogo" class="activa">Catálogo</button>
-      <button data-tab="intentos">Intentos</button>
-      <button data-tab="temas">Temas</button>
-      <button data-tab="candidatos">Candidatos</button>
-      <button data-tab="plan">Plan</button>
-      <button data-tab="replanificar">Replanificar</button>
-      <button data-tab="datos">Datos y demo</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 14 9 5 9-5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5V5.5Z"/><path d="M4 18.5h16"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M19 8v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5Z"/><path d="M9 13h6M9 17h6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 13 8-13 8V4Z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17.5h.01"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 5 6-5 6M12 18h8"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  </defs>
+</svg>
+
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#resumen" aria-label="CPTrainPlan, ir al resumen">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="color:var(--accent)">
+          <path d="M4 19v-6M9.3 19V5M14.6 19v-8M20 19v-3"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">CPTrainPlan</span>
+        <span class="brand-scope">Planificador Prolog · local</span>
+      </span>
+    </a>
+
+    <nav class="nav" aria-label="Secciones">
+      <button class="nav-item" data-screen="resumen"><svg><use href="#i-grid"/></svg>Resumen</button>
+      <button class="nav-item" data-screen="plan"><svg><use href="#i-calendar"/></svg>Plan</button>
+      <button class="nav-item" data-screen="replanificar"><svg><use href="#i-refresh"/></svg>Replanificar</button>
+
+      <div class="nav-label">Entrenamiento</div>
+      <button class="nav-item" data-screen="temas"><svg><use href="#i-layers"/></svg>Temas</button>
+      <button class="nav-item" data-screen="intentos"><svg><use href="#i-list"/></svg>Intentos</button>
+      <button class="nav-item" data-screen="candidatos"><svg><use href="#i-target"/></svg>Candidatos</button>
+      <button class="nav-item" data-screen="catalogo"><svg><use href="#i-book"/></svg>Catálogo</button>
+
+      <div class="nav-label">Sistema</div>
+      <button class="nav-item" data-screen="parametros"><svg><use href="#i-sliders"/></svg>Parámetros</button>
+      <button class="nav-item" data-screen="datos"><svg><use href="#i-database"/></svg>Datos</button>
     </nav>
 
-    <main>
-      <!-- Rutas compartidas por todas las pestañas -->
-      <section class="panel">
-        <h2>Archivos de trabajo</h2>
-        <p class="ayuda">Rutas relativas a la raíz del proyecto, las mismas que usa la CLI. Los valores por defecto son los de la fase. Puedes dejarlos tal cual o copiar el juego de prueba desde «Datos y demo».</p>
-        <fieldset>
-          <legend>Rutas</legend>
-          <div class="campos" id="rutas-comunes"></div>
-        </fieldset>
-      </section>
+    <div class="sidebar-foot">
+      <div class="cli-state" id="cli-state">
+        <span class="dot" id="cli-dot"></span>
+        <span>
+          <b id="cli-title">Comprobando CLI…</b>
+          <span class="mono" id="cli-sub">swipl</span>
+        </span>
+      </div>
+      <button class="link-btn" data-open-files>
+        <svg><use href="#i-folder"/></svg><span>Archivos de trabajo</span>
+      </button>
+    </div>
+  </aside>
 
-      <!-- ================= Catálogo ================= -->
-      <section class="panel tab-panel" id="panel-catalogo">
-        <h2>Catálogo</h2>
-        <p class="ayuda">Subcomando <code>catalogo</code>: resumen del catálogo, o detalle de un problema concreto con su rating, etiquetas, enlace y límite de minutos.</p>
-        <div class="campos">
-          <div class="campo">
-            <label>Catálogo (JSON)</label>
-            <input type="text" id="cat-catalogo" data-ruta="catalogo">
-          </div>
-          <div class="campo">
-            <label>Problema (opcional)</label>
-            <input type="text" id="cat-problema" placeholder="p. ej. 2004B">
-            <span class="pista">Vacío → resumen del catálogo</span>
-          </div>
-          <div class="campo">
-            <label>Parámetros</label>
-            <input type="text" id="cat-parametros" data-ruta="parametros">
+  <main class="main" id="main">
+
+    <!-- ============ RESUMEN ============ -->
+    <section class="screen page" id="screen-resumen" aria-labelledby="h-resumen">
+      <div class="page-head">
+        <div>
+          <h1 id="h-resumen">Resumen del entrenamiento</h1>
+          <p class="lede" id="ov-lede">Plan, carga y estado de los datos de trabajo.</p>
+        </div>
+        <div class="head-actions" id="ov-actions"></div>
+      </div>
+      <div id="ov"></div>
+    </section>
+
+    <!-- ============ PLAN ============ -->
+    <section class="screen page hidden" id="screen-plan" aria-labelledby="h-plan">
+      <div class="page-head">
+        <div>
+          <h1 id="h-plan">Plan</h1>
+          <p class="lede">Plan de días con restricciones CLP(FD): problemas nuevos, repasos, simulacros y verificaciones anclados al calendario.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" id="plan-load-btn"><svg><use href="#i-folder"/></svg>Planes guardados</button>
+          <button class="btn primary" id="plan-go"><svg><use href="#i-play"/></svg>Generar plan</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="col-4 stack">
+          <form class="card" id="plan-form" novalidate>
+            <div class="card-head"><h2>Parámetros</h2><span class="sub">CLI · plan</span></div>
+            <div class="stack" style="gap:14px">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="plan-hoy">Hoy <span class="opt">obligatorio</span></label>
+                  <input class="input" type="date" id="plan-hoy" required>
+                  <span class="hint" id="plan-hoy-hint">Debe existir en la disponibilidad.</span>
+                </div>
+                <div class="field">
+                  <label for="plan-dias">Días</label>
+                  <input class="input" type="number" id="plan-dias" min="1" max="90" step="1" placeholder="14">
+                  <span class="hint">Vacío → dias_por_defecto.</span>
+                </div>
+              </div>
+              <div class="field">
+                <label for="plan-nivel">Nivel <span class="opt">opcional</span></label>
+                <input class="input" type="number" id="plan-nivel" min="0" step="50" placeholder="Automático desde el historial">
+                <span class="hint" id="plan-nivel-hint">Con 5+ aciertos nuevos se deduce la mediana; si no, nivel_inicial.</span>
+              </div>
+
+              <div id="plan-availability"></div>
+
+              <div class="field">
+                <label>Entradas opcionales</label>
+                <label class="check"><input type="checkbox" id="plan-use-resueltos" checked><span><b>Resueltos</b> · excluir problemas ya resueltos</span></label>
+                <label class="check"><input type="checkbox" id="plan-use-verificaciones" checked><span><b>Verificaciones</b> · aplicar resultados de dominio</span></label>
+              </div>
+
+              <div class="field">
+                <label class="check"><input type="checkbox" id="plan-save" checked><span><b>Guardar el JSON</b> en <code>datos/</code></span></label>
+                <div class="form-row" id="plan-save-row">
+                  <div class="field">
+                    <label for="plan-salida" class="sr-only">Nombre del archivo</label>
+                    <input class="input mono" type="text" id="plan-salida" value="plan_gui.json" spellcheck="false">
+                  </div>
+                </div>
+              </div>
+
+              <button class="btn primary wide" type="submit" id="plan-submit"><svg><use href="#i-play"/></svg>Generar plan</button>
+            </div>
+          </form>
+
+          <div class="card tight">
+            <div class="row" style="margin-bottom:8px">
+              <span class="small muted">Archivos de entrada</span>
+              <button class="link-btn" style="margin-left:auto" data-open-files>Cambiar <svg><use href="#i-arrow-right"/></svg></button>
+            </div>
+            <div id="plan-files" class="small"></div>
           </div>
         </div>
-        <div class="fila-acciones"><button class="btn" id="btn-catalogo">Ejecutar</button></div>
-        <div id="out-catalogo"></div>
-      </section>
 
-      <!-- ================= Intentos ================= -->
-      <section class="panel tab-panel oculto" id="panel-intentos">
-        <h2>Intentos</h2>
-        <p class="ayuda">Subcomando <code>intentos</code>: deduce el veredicto de cada intento del historial (resuelto, fallo por tiempo, por ayuda…) con sus motivos.</p>
-        <div class="campos">
-          <div class="campo">
-            <label>Catálogo</label>
-            <input type="text" id="int-catalogo" data-ruta="catalogo">
-          </div>
-          <div class="campo">
-            <label>Historial <span class="req">*</span></label>
-            <input type="text" id="int-historial" data-ruta="historial">
-          </div>
-          <div class="campo">
-            <label>Parámetros</label>
-            <input type="text" id="int-parametros" data-ruta="parametros">
-          </div>
+        <div class="col-8">
+          <div id="plan-result"></div>
         </div>
-        <div class="fila-acciones"><button class="btn" id="btn-intentos">Ejecutar</button></div>
-        <div id="out-intentos"></div>
-      </section>
+      </div>
+    </section>
 
-      <!-- ================= Temas ================= -->
-      <section class="panel tab-panel oculto" id="panel-temas">
-        <h2>Temas</h2>
-        <p class="ayuda">Subcomando <code>temas</code>: estado de cada tema (sin_datos, debil, en_progreso, dominado) y si es trabajable según los prerrequisitos.</p>
-        <div class="campos">
-          <div class="campo">
-            <label>Catálogo</label>
-            <input type="text" id="tem-catalogo" data-ruta="catalogo">
-          </div>
-          <div class="campo">
-            <label>Prerrequisitos <span class="req">*</span></label>
-            <input type="text" id="tem-prerrequisitos" data-ruta="prerrequisitos">
-          </div>
-          <div class="campo">
-            <label>Historial <span class="req">*</span></label>
-            <input type="text" id="tem-historial" data-ruta="historial">
-          </div>
-          <div class="campo">
-            <label>Parámetros</label>
-            <input type="text" id="tem-parametros" data-ruta="parametros">
-          </div>
+    <!-- ============ REPLANIFICAR ============ -->
+    <section class="screen page hidden" id="screen-replanificar" aria-labelledby="h-rep">
+      <div class="page-head">
+        <div>
+          <h1 id="h-rep">Replanificar</h1>
+          <p class="lede">Conserva los días ya pasados como registro y reasigna los ítems pendientes a los días restantes.</p>
         </div>
-        <div class="fila-acciones"><button class="btn" id="btn-temas">Ejecutar</button></div>
-        <div id="out-temas"></div>
-      </section>
+        <div class="head-actions">
+          <button class="btn primary" id="rep-go"><svg><use href="#i-refresh"/></svg>Replanificar</button>
+        </div>
+      </div>
 
-      <!-- ================= Candidatos ================= -->
-      <section class="panel tab-panel oculto" id="panel-candidatos">
-        <h2>Candidatos</h2>
-        <p class="ayuda">Subcomando <code>candidatos</code>: problemas preseleccionados alrededor del nivel indicado, con su límite de minutos y temas.</p>
-        <div class="campos">
-          <div class="campo">
-            <label>Nivel <span class="req">*</span></label>
-            <input type="number" id="cand-nivel" min="0" step="50" value="1200">
-          </div>
-          <div class="campo">
-            <label>Catálogo</label>
-            <input type="text" id="cand-catalogo" data-ruta="catalogo">
-          </div>
-          <div class="campo">
-            <label>Prerrequisitos</label>
-            <input type="text" id="cand-prerrequisitos" data-ruta="prerrequisitos">
-          </div>
-          <div class="campo">
-            <label>Historial</label>
-            <input type="text" id="cand-historial" data-ruta="historial">
-          </div>
-          <div class="campo">
-            <label>Resueltos</label>
-            <input type="text" id="cand-resueltos" data-ruta="resueltos">
-          </div>
-          <div class="campo">
-            <label>Parámetros</label>
-            <input type="text" id="cand-parametros" data-ruta="parametros">
-          </div>
-        </div>
-        <div class="fila-acciones"><button class="btn" id="btn-candidatos">Ejecutar</button></div>
-        <div id="out-candidatos"></div>
-      </section>
+      <div class="grid">
+        <div class="col-4 stack">
+          <form class="card" id="rep-form" novalidate>
+            <div class="card-head"><h2>Parámetros</h2><span class="sub">CLI · replanificar</span></div>
+            <div class="stack" style="gap:14px">
+              <div class="field">
+                <label for="rep-vigente">Plan vigente <span class="opt">obligatorio</span></label>
+                <select class="select" id="rep-vigente"></select>
+                <input class="input mono" type="text" id="rep-vigente-manual" placeholder="datos/plan_vigente.json" spellcheck="false" style="margin-top:6px">
+                <span class="hint">Selecciona un plan guardado o escribe la ruta relativa.</span>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="rep-hoy">Hoy <span class="opt">obligatorio</span></label>
+                  <input class="input" type="date" id="rep-hoy" required>
+                </div>
+                <div class="field">
+                  <label for="rep-dias">Días <span class="opt">opcional</span></label>
+                  <input class="input" type="number" id="rep-dias" min="1" max="90" placeholder="Igual que el plan">
+                </div>
+              </div>
+              <div class="field">
+                <label for="rep-nivel">Nivel <span class="opt">opcional</span></label>
+                <input class="input" type="number" id="rep-nivel" min="0" step="50" placeholder="Automático desde el historial">
+              </div>
+              <div class="field">
+                <label>Entradas opcionales</label>
+                <label class="check"><input type="checkbox" id="rep-use-resueltos" checked><span><b>Resueltos</b></span></label>
+                <label class="check"><input type="checkbox" id="rep-use-verificaciones" checked><span><b>Verificaciones</b></span></label>
+              </div>
+              <div class="field">
+                <label class="check"><input type="checkbox" id="rep-save" checked><span><b>Guardar el JSON</b> en <code>datos/</code></span></label>
+                <div class="form-row">
+                  <div class="field">
+                    <label for="rep-salida" class="sr-only">Nombre del archivo</label>
+                    <input class="input mono" type="text" id="rep-salida" value="plan_replan.json" spellcheck="false">
+                  </div>
+                </div>
+              </div>
+              <button class="btn primary wide" type="submit" id="rep-submit"><svg><use href="#i-refresh"/></svg>Replanificar</button>
+            </div>
+          </form>
 
-      <!-- ================= Plan ================= -->
-      <section class="panel tab-panel oculto" id="panel-plan">
-        <h2>Plan</h2>
-        <p class="ayuda">Subcomando <code>plan</code>: plan de N días con restricciones CLP(FD). Sin <code>--nivel</code> se deduce del historial. Marca «Guardar JSON» para obtener además el fichero máquina del plan.</p>
-        <div class="campos">
-          <div class="campo">
-            <label>Hoy <span class="req">*</span></label>
-            <input type="text" id="plan-hoy" placeholder="AAAA-MM-DD">
-            <span class="pista">Debe existir en el archivo de disponibilidad</span>
-          </div>
-          <div class="campo">
-            <label>Nivel (opcional)</label>
-            <input type="number" id="plan-nivel" min="0" step="50" placeholder="se deduce del historial">
-          </div>
-          <div class="campo">
-            <label>Días (opcional)</label>
-            <input type="number" id="plan-dias" min="1" placeholder="dias_por_defecto">
-          </div>
-          <div class="campo">
-            <label>Catálogo</label>
-            <input type="text" id="plan-catalogo" data-ruta="catalogo">
-          </div>
-          <div class="campo">
-            <label>Prerrequisitos</label>
-            <input type="text" id="plan-prerrequisitos" data-ruta="prerrequisitos">
-          </div>
-          <div class="campo">
-            <label>Historial</label>
-            <input type="text" id="plan-historial" data-ruta="historial">
-          </div>
-          <div class="campo">
-            <label>Resueltos</label>
-            <input type="text" id="plan-resueltos" data-ruta="resueltos">
-          </div>
-          <div class="campo">
-            <label>Disponibilidad</label>
-            <input type="text" id="plan-disponibilidad" data-ruta="disponibilidad">
-          </div>
-          <div class="campo">
-            <label>Verificaciones (opcional)</label>
-            <input type="text" id="plan-verificaciones" data-ruta="verificaciones">
-            <span class="pista">CSV fecha,tema,problema,resultado (F3-02)</span>
-          </div>
-          <div class="campo">
-            <label>Parámetros</label>
-            <input type="text" id="plan-parametros" data-ruta="parametros">
-          </div>
-        </div>
-        <div class="fila-acciones">
-          <label style="font-size:13.5px"><input type="checkbox" id="plan-salida" checked> Guardar JSON en datos/</label>
-          <input type="text" id="plan-salida-nombre" value="plan_gui.json" style="font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:180px">
-          <button class="btn" id="btn-plan">Ejecutar</button>
-          <button class="btn suave oculto" id="btn-plan-descargar">Descargar JSON</button>
-        </div>
-        <div id="out-plan"></div>
-      </section>
-
-      <!-- ================= Replanificar ================= -->
-      <section class="panel tab-panel oculto" id="panel-replanificar">
-        <h2>Replanificar</h2>
-        <p class="ayuda">Subcomando <code>replanificar</code> (Fase 3): a partir de un <code>plan_vigente.json</code>, conserva los días anteriores a <code>--hoy</code> (registro, con su <code>estado</code> real) y reasigna los ítems <code>pendiente</code> a los días restantes respetando restricciones, preferencias y el anclaje de eventos. <code>--plan-vigente</code> y <code>--hoy</code> son obligatorios.</p>
-        <div class="campos">
-          <div class="campo">
-            <label>Plan vigente <span class="req">*</span></label>
-            <input type="text" id="rep-plan-vigente" placeholder="datos/plan_vigente.json">
-          </div>
-          <div class="campo">
-            <label>Hoy <span class="req">*</span></label>
-            <input type="text" id="rep-hoy" placeholder="AAAA-MM-DD">
-          </div>
-          <div class="campo">
-            <label>Días (opcional)</label>
-            <input type="number" id="rep-dias" min="1">
-          </div>
-          <div class="campo">
-            <label>Nivel (opcional)</label>
-            <input type="number" id="rep-nivel" min="0" step="50">
-          </div>
-          <div class="campo">
-            <label>Catálogo</label>
-            <input type="text" id="rep-catalogo" data-ruta="catalogo">
-          </div>
-          <div class="campo">
-            <label>Prerrequisitos</label>
-            <input type="text" id="rep-prerrequisitos" data-ruta="prerrequisitos">
-          </div>
-          <div class="campo">
-            <label>Historial</label>
-            <input type="text" id="rep-historial" data-ruta="historial">
-          </div>
-          <div class="campo">
-            <label>Resueltos</label>
-            <input type="text" id="rep-resueltos" data-ruta="resueltos">
-          </div>
-          <div class="campo">
-            <label>Disponibilidad</label>
-            <input type="text" id="rep-disponibilidad" data-ruta="disponibilidad">
-          </div>
-          <div class="campo">
-            <label>Verificaciones (opcional)</label>
-            <input type="text" id="rep-verificaciones" data-ruta="verificaciones">
-          </div>
-          <div class="campo">
-            <label>Parámetros</label>
-            <input type="text" id="rep-parametros" data-ruta="parametros">
-          </div>
-        </div>
-        <div class="fila-acciones">
-          <label style="font-size:13.5px"><input type="checkbox" id="rep-salida" checked> Guardar JSON en datos/</label>
-          <input type="text" id="rep-salida-nombre" value="plan_replan.json" style="font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:180px">
-          <button class="btn" id="btn-replanificar">Ejecutar</button>
-          <button class="btn suave oculto" id="btn-replanificar-descargar">Descargar JSON</button>
-        </div>
-        <div id="out-replanificar"></div>
-      </section>
-
-      <!-- ================= Datos ================= -->
-      <section class="panel tab-panel oculto" id="panel-datos">
-        <h2>Datos y demo</h2>
-        <p class="ayuda">Edita los archivos de entrada (CSV) que consume la CLI, sube el catálogo de Codeforces, o copia un juego de prueba para probar la GUI sin descargar nada. <code>parametros.pl</code> se muestra solo lectura: es configuración del núcleo.</p>
-
-        <div class="fila-acciones" style="margin-bottom:12px">
-          <button class="btn ok" id="btn-demo">Cargar juego de prueba de demo</button>
-          <span class="pista" id="demo-nota">copia las fixtures de tests/ a datos/*_demo.* · hoy = 2026-11-23, 14 días</span>
-        </div>
-
-        <fieldset>
-          <legend>Editor de archivos</legend>
-          <div class="campos" style="margin-bottom:10px">
-            <div class="campo">
-              <label>Archivo</label>
-              <select id="dato-nombre">
-                <option value="prerrequisitos.csv">datos/prerrequisitos.csv</option>
-                <option value="historial.csv">datos/historial.csv</option>
-                <option value="disponibilidad.csv">datos/disponibilidad.csv</option>
-                <option value="verificaciones.csv">datos/verificaciones.csv</option>
-                <option value="resueltos.txt">datos/resueltos.txt</option>
-                <option value="parametros.pl">config/parametros.pl (solo lectura)</option>
-              </select>
+          <div class="card tight">
+            <div class="card-head" style="margin-bottom:10px"><h2>Cómo decide</h2></div>
+            <div class="stack" style="gap:10px">
+              <div class="row" style="align-items:flex-start;gap:8px"><span class="small muted"><b class="strong">Conserva</b> · copia sin cambios los días anteriores a <b>hoy</b>, con su estado real.</span></div>
+              <div class="row" style="align-items:flex-start;gap:8px"><span class="small muted"><b class="strong">Reubica</b> · recoloca los ítems pendientes respetando restricciones, preferencias y eventos.</span></div>
+              <div class="row" style="align-items:flex-start;gap:8px"><span class="small muted"><b class="strong">Prioriza</b> · si no caben todos, atiende temas débiles y repasos, y avisa del resto.</span></div>
             </div>
           </div>
-          <div class="campo">
-            <label>Contenido</label>
-            <textarea id="dato-contenido" spellcheck="false"></textarea>
-          </div>
-          <div class="fila-acciones">
-            <button class="btn" id="btn-dato-guardar">Guardar</button>
-            <button class="btn suave" id="btn-dato-recargar">Recargar</button>
-          </div>
-        </fieldset>
+        </div>
 
-        <fieldset>
-          <legend>Catálogo de Codeforces</legend>
-          <p class="ayuda" style="margin-bottom:8px">Pega aquí el JSON de <code>https://codeforces.com/api/problemset.problems</code> (o usa «Cargar juego de prueba de demo»).</p>
-          <div class="campo">
-            <textarea id="catalogo-subir" spellcheck="false" placeholder='{"status":"OK","result":{"problems":[...]}}' style="min-height:120px"></textarea>
-          </div>
-          <div class="fila-acciones"><button class="btn" id="btn-catalogo-subir">Guardar como datos/catalogo.json</button></div>
-        </fieldset>
+        <div class="col-8">
+          <div id="rep-result"></div>
+        </div>
+      </div>
+    </section>
 
-        <fieldset>
-          <legend>Fixtures disponibles (tests/fixtures)</legend>
-          <div class="fila-acciones" id="fixtures-lista"></div>
-        </fieldset>
-      </section>
-    </main>
+    <!-- ============ TEMAS ============ -->
+    <section class="screen page hidden" id="screen-temas" aria-labelledby="h-temas">
+      <div class="page-head">
+        <div>
+          <h1 id="h-temas">Temas</h1>
+          <p class="lede" id="temas-lede">Estado de cada etiqueta del catálogo y si el planificador puede trabajarla.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" id="temas-refresh"><svg><use href="#i-refresh"/></svg>Recalcular</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-head">
+          <h2>Distribución</h2>
+          <span class="sub" id="temas-dist-sub"></span>
+          <div class="right" id="temas-dist-legend"></div>
+        </div>
+        <div id="temas-dist"></div>
+      </div>
+
+      <div class="row" style="margin-bottom:14px">
+        <div class="field" style="max-width:280px">
+          <label for="temas-q" class="sr-only">Buscar tema</label>
+          <input class="input" id="temas-q" type="search" placeholder="Buscar tema…" autocomplete="off">
+        </div>
+        <div class="chips" id="temas-filtros"></div>
+        <label class="check" style="margin-left:auto"><input type="checkbox" id="temas-solo-trabajables"><span>Solo trabajables</span></label>
+      </div>
+
+      <div id="temas-body"></div>
+    </section>
+
+    <!-- ============ INTENTOS ============ -->
+    <section class="screen page hidden" id="screen-intentos" aria-labelledby="h-int">
+      <div class="page-head">
+        <div>
+          <h1 id="h-int">Intentos</h1>
+          <p class="lede" id="int-lede">Veredicto deducido de cada intento del historial, con sus motivos.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" id="int-refresh"><svg><use href="#i-refresh"/></svg>Recalcular</button>
+        </div>
+      </div>
+
+      <div id="int-kpis" style="margin-bottom:20px"></div>
+
+      <div class="row" style="margin-bottom:14px">
+        <div class="field" style="max-width:280px">
+          <label for="int-q" class="sr-only">Buscar problema</label>
+          <input class="input" id="int-q" type="search" placeholder="Buscar por problema…" autocomplete="off">
+        </div>
+        <div class="chips" id="int-filtros"></div>
+      </div>
+
+      <div id="int-body"></div>
+    </section>
+
+    <!-- ============ CANDIDATOS ============ -->
+    <section class="screen page hidden" id="screen-candidatos" aria-labelledby="h-cand">
+      <div class="page-head">
+        <div>
+          <h1 id="h-cand">Candidatos</h1>
+          <p class="lede" id="cand-lede">Problemas preseleccionados alrededor de un nivel, según historial y prerrequisitos.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" id="cand-refresh"><svg><use href="#i-refresh"/></svg>Recalcular</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-head">
+          <h2>Nivel objetivo</h2>
+          <span class="sub" id="cand-band"></span>
+          <div class="right" id="cand-total"></div>
+        </div>
+        <div class="row">
+          <div class="field" style="max-width:220px">
+            <label for="cand-nivel" class="sr-only">Nivel</label>
+            <input class="input" type="number" id="cand-nivel" min="0" step="50" value="1200">
+          </div>
+          <div class="seg" id="cand-presets">
+            <button type="button" data-nivel="800">800</button>
+            <button type="button" data-nivel="1000">1000</button>
+            <button type="button" data-nivel="1200">1200</button>
+            <button type="button" data-nivel="1400">1400</button>
+            <button type="button" data-nivel="1600">1600</button>
+            <button type="button" data-nivel="1900">1900</button>
+          </div>
+          <button class="btn primary" id="cand-go"><svg><use href="#i-search"/></svg>Buscar candidatos</button>
+        </div>
+      </div>
+
+      <div id="cand-body"></div>
+    </section>
+
+    <!-- ============ CATÁLOGO ============ -->
+    <section class="screen page hidden" id="screen-catalogo" aria-labelledby="h-cat">
+      <div class="page-head">
+        <div>
+          <h1 id="h-cat">Catálogo</h1>
+          <p class="lede" id="cat-lede">Metadatos del catálogo de Codeforces: rating, etiquetas, enlace y límite de tiempo.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" id="cat-refresh"><svg><use href="#i-refresh"/></svg>Recalcular</button>
+        </div>
+      </div>
+
+      <div id="cat-summary" style="margin-bottom:20px"></div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-head"><h2>Consultar un problema</h2><span class="sub">por id</span></div>
+        <form class="row" id="cat-form">
+          <div class="field" style="max-width:240px">
+            <label for="cat-problema" class="sr-only">Id del problema</label>
+            <input class="input mono" id="cat-problema" placeholder="p. ej. 2004B" spellcheck="false" autocomplete="off">
+          </div>
+          <button class="btn" type="submit"><svg><use href="#i-search"/></svg>Consultar</button>
+        </form>
+        <div class="hint" style="margin-top:8px">Déjalo vacío para recalcular el resumen del catálogo.</div>
+      </div>
+
+      <div id="cat-detail"></div>
+    </section>
+
+    <!-- ============ PARÁMETROS ============ -->
+    <section class="screen page hidden" id="screen-parametros" aria-labelledby="h-par">
+      <div class="page-head">
+        <div>
+          <h1 id="h-par">Parámetros</h1>
+          <p class="lede">Reglas del núcleo Prolog, leídas de <code>config/parametros.pl</code>. Aquí solo se consultan.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" data-goto-datos><svg><use href="#i-file"/></svg>Abrir en Datos</button>
+        </div>
+      </div>
+      <div id="params-body"></div>
+    </section>
+
+    <!-- ============ DATOS ============ -->
+    <section class="screen page hidden" id="screen-datos" aria-labelledby="h-datos">
+      <div class="page-head">
+        <div>
+          <h1 id="h-datos">Datos</h1>
+          <p class="lede">Entradas que consume la CLI: CSV, lista de resueltos y catálogo de Codeforces.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" data-open-files><svg><use href="#i-folder"/></svg>Rutas</button>
+          <button class="btn primary" id="demo-load"><svg><use href="#i-download"/></svg>Cargar juego de prueba</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="col-7 stack">
+          <div class="card">
+            <div class="card-head">
+              <h2>Editor de archivos</h2>
+              <span class="sub" id="editor-sub">datos/prerrequisitos.csv</span>
+              <div class="right"><span id="editor-dirty"></span></div>
+            </div>
+            <div class="tabs-select" id="editor-tabs"></div>
+            <div class="editor-wrap" style="margin-top:12px">
+              <textarea class="editor" id="editor" spellcheck="false" aria-label="Contenido del archivo"></textarea>
+            </div>
+            <div class="editor-meta">
+              <span id="editor-lines">0 líneas</span>
+              <span id="editor-bytes">0 B</span>
+              <span id="editor-readonly" class="hidden">solo lectura</span>
+            </div>
+            <div class="row" style="margin-top:12px">
+              <button class="btn primary" id="editor-save"><svg><use href="#i-check-circle"/></svg>Guardar</button>
+              <button class="btn ghost" id="editor-reload"><svg><use href="#i-refresh"/></svg>Recargar</button>
+              <span class="small faint" id="editor-note"></span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Catálogo de Codeforces</h2><span class="sub" id="cat-path-label">datos/catalogo.json</span></div>
+            <p class="small muted" style="margin:0 0 12px">Pega el JSON de la API <code>problemset.problems</code> o suelta el archivo. No se versiona en el repositorio.</p>
+            <div class="dropzone" id="cat-drop">
+              <svg><use href="#i-upload"/></svg>
+              <div>Arrastra <code>catalogo.json</code> aquí o <button class="link-btn" id="cat-file-btn" type="button" style="color:var(--accent)">elige un archivo</button></div>
+              <div class="small faint" style="margin-top:4px" id="cat-upload-name">Sin archivo seleccionado</div>
+            </div>
+            <input type="file" id="cat-file" accept=".json,application/json" class="hidden">
+            <details class="raw" style="margin-top:14px">
+              <summary>Pegar JSON manualmente</summary>
+              <textarea class="input mono" id="cat-paste" spellcheck="false" placeholder='{"status":"OK","result":{"problems":[…]}}' style="min-height:140px;margin-top:8px"></textarea>
+              <div class="row" style="margin-top:8px"><button class="btn sm" id="cat-paste-save">Guardar el catálogo</button></div>
+            </details>
+          </div>
+        </div>
+
+        <div class="col-5 stack">
+          <div class="card">
+            <div class="card-head"><h2>Estado de los archivos</h2></div>
+            <div class="file-list" id="datos-files"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Juego de prueba</h2></div>
+            <p class="small muted" style="margin:0 0 12px">Copia las fixtures de <code>tests/fixtures</code> a <code>datos/*_demo.*</code> y apunta las rutas ahí. No toca archivos versionados.</p>
+            <div class="stack" style="gap:8px">
+              <div class="row"><span class="mono small faint">hoy</span><span class="small">2026-11-23</span><span class="mono small faint" style="margin-left:12px">días</span><span class="small">14</span></div>
+              <button class="btn" id="demo-load-2"><svg><use href="#i-download"/></svg>Cargar juego de prueba</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Fixtures disponibles</h2><span class="sub">tests/fixtures</span></div>
+            <div id="fixtures" class="stack" style="gap:8px"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="drawer-overlay" id="drawer-overlay"></div>
+<aside class="drawer" id="drawer" aria-labelledby="drawer-title" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <h2 id="drawer-title">Archivos de trabajo</h2>
+      <p>Rutas relativas a la raíz del proyecto. Se usan en todas las secciones.</p>
+    </div>
+    <button class="icon-btn" id="drawer-close" aria-label="Cerrar"><svg><use href="#i-x"/></svg></button>
   </div>
+  <div class="drawer-body">
+    <div id="drawer-files" class="stack" style="gap:12px"></div>
+    <div class="notice info">
+      <svg><use href="#i-info"/></svg>
+      <div>Los nombres de salida se guardan dentro de <code>datos/</code>. La CLI se ejecuta sobre este mismo árbol.</div>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn primary" id="drawer-save">Guardar rutas</button>
+    <button class="btn ghost" id="drawer-reset">Restablecer</button>
+  </div>
+</aside>
 
-  <script src="/static/app.js"></script>
+<div id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<script src="/static/app.js?v=20"></script>
 </body>
 </html>

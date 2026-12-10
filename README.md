@@ -63,7 +63,7 @@ El JSON del plan es determinista (RNF-5): dos ejecuciones con las mismas entrada
 
 ## Interfaz web (GUI)
 
-Hay una GUI local sobre la CLI, sin tocar la lógica del núcleo: `python3 web/server.py --port 8791` y se abre en `http://127.0.0.1:8791`. Solo escucha en `127.0.0.1` (herramienta personal), no necesita dependencias externas y expone las pestañas catálogo, intentos, temas, candidatos, plan y replanificar más edición de los CSV de entrada (incluye `datos/verificaciones.csv`) y carga de fixtures de prueba. Cada ítem del plan muestra su `tipo` (`nuevo`, `repaso`, `simulacro`, `verificación`) y su `estado` (`hecho`/`pendiente`); los `avisos` del JSON y de stderr se destacan. Véase `web/README.md`.
+Hay una GUI local sobre la CLI, sin tocar la lógica del núcleo: `python3 web/server.py --port 8791` y se abre en `http://127.0.0.1:8791`. Solo escucha en `127.0.0.1` (herramienta personal) y no necesita dependencias externas ni conexión a internet. Nueve pantallas cubren todo el flujo: resumen del plan vigente, generación del plan, replanificación, temas, intentos, candidatos, catálogo, parámetros y edición de los CSV de entrada (incluye `datos/verificaciones.csv`), además de la carga de fixtures de prueba. Cada ítem del plan muestra su `tipo` (`nuevo`, `repaso`, `simulacro`, `verificación`) y su `estado` (`hecho`/`pendiente`); los `avisos` del JSON y de stderr se destacan. Véase `web/README.md` para la guía de uso y la API.
 
 ## Cómo usar
 
