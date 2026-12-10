@@ -6,9 +6,10 @@ El núcleo está en Prolog (SWI-Prolog, con CLP(FD)) y funciona sin conexión un
 
 ## Documentos
 
-- `PROYECTO_BASE.md`: ideas y requisitos del proyecto base.
-- `MEJORAS.md`: ideas para después de terminar el base.
-- `plan/MASTER.md`: plan de implementación por fases.
+- `docs.local/PROYECTO_BASE.md`: ideas y requisitos del proyecto base.
+- `plan.local/MASTER.md`: plan de implementación por fases.
+
+> `docs.local/` y `plan.local/` están cubiertos por `*.local` en `.gitignore`, así que **no se versionan** en el repo.
 
 ## Ejecutar
 
@@ -26,14 +27,43 @@ Sin `--problema` imprime el resumen (con rating, excluidos sin rating, rating mi
 - Subcomando `temas`: lee el catálogo, prerrequisitos e historial, deduce el estado de cada tema e imprime si es trabajable:
   `swipl src/main.pl temas --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> [--parametros <archivo>]`
 - Subcomando `candidatos`: selecciona problemas candidatos acotados para el plan:
-  `swipl src/main.pl candidatos --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> --nivel <nivel> [--parametros <archivo>]`
+  `swipl src/main.pl candidatos --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> --nivel <nivel> [--resueltos <archivo>] [--parametros <archivo>]`
 - Subcomando `plan`: genera un plan de N días válido con restricciones CLP(FD):
-  `swipl src/main.pl plan --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> --disponibilidad <archivo> [--nivel <nivel>] --hoy <fecha> [--dias <N>] [--parametros <archivo>] [--salida <archivo>]`
-  `--nivel` es opcional: si se omite, se deduce del historial (mediana de aciertos nuevos o `nivel_inicial`, F1-01). La salida incluye el campo `tipo` (`nuevo` o `repaso` según el día) y respeta `repaso_pct_max` de `config/parametros.pl` (cupo máximo de minutos de repaso por día; las filas de repaso que lo superan se dejan de asignar).
+  `swipl src/main.pl plan --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> [--resueltos <archivo>] --disponibilidad <archivo> [--nivel <nivel>] --hoy <fecha> [--dias <N>] [--parametros <archivo>] [--verificaciones <archivo>] [--salida <archivo>]`
+  `--nivel` es opcional: si se omite, se deduce del historial (mediana de aciertos nuevos o `nivel_inicial`, F1-01). El campo `tipo` de cada ítem vale `nuevo`, `repaso`, `simulacro` o `verificacion` (RF-3.9), cada ítem lleva `estado` (`hecho` o `pendiente`, RF-8.6) y el documento lleva `avisos` (lista de avisos, vacía si todo cabe; RF-6.4). La generación respeta `repaso_pct_max` de `config/parametros.pl` (cupo máximo de minutos de repaso por día) y las filas de eventos de la Fase 3 (`simulacro_*`, `verificacion_*`, ver más abajo). Si un evento no cabe en ningún día de su período, se avisa por stderr (`aviso: ...`) y el evento queda sin asignar, con código 0.
+- Subcomando `replanificar` (Fase 3): a partir de un plan vigente, recalcula desde `--hoy` conservando los días pasados:
+  `swipl src/main.pl replanificar --plan-vigente <plan.json> [--catalogo <archivo>] [--prerrequisitos <archivo>] [--historial <archivo>] [--resueltos <archivo>] [--disponibilidad <archivo>] [--verificaciones <archivo>] [--parametros <archivo>] [--nivel <nivel>] [--dias <N>] --hoy <fecha> [--salida <archivo>]`
+  `--plan-vigente` y `--hoy` son obligatorios. Los días con fecha anterior a `--hoy` se copian tal cual (son registro, con su `estado` real) y los ítems `pendiente` se reasignan a los días restantes respetando las restricciones duras, las preferencias y el anclaje de eventos; si no caben todos, se priorizan temas débiles y repasos y el resto se lista en `avisos`.
 
 > `datos/catalogo.json` no se versiona en el repo (está en `.gitignore`). Si lo necesitas, descárgalo manualmente cuando haya conexión, por ejemplo:
 > `curl -sSL https://codeforces.com/api/problemset.problems -o datos/catalogo.json`
 > No se añade ningún script de descarga al repositorio.
+
+## Eventos, verificaciones y replanificación (Fase 3)
+
+Además de problemas nuevos y repasos, el plan ancla **simulacros** de concurso y **verificaciones de dominio** al calendario:
+
+- Un **simulacro** cae en los días `k · simulacro_cada_dias` (con los valores por defecto, los días 7 y 14 de un plan de 14 días) y agrupa `simulacro_problemas` problemas de rating en `nivel ± banda` (`simulacro_banda_min`/`simulacro_banda_max`), de temas en progreso o dominados (RF-6.1-6.4).
+- Una **verificación** cae en un día distinto al de cualquier simulacro (`k · verificacion_cada_dias − (verificacion_cada_dias // 2)`, por defecto los días 4 y 11) y asigna un problema de un tema **dominado** que no se haya intentado antes, con `minutos = verificacion_pct_x` % del límite normal de su rating (RF-7.1-7.3).
+
+Todas esas filas viven en `config/parametros.pl` (RNF-3), junto a las anteriores:
+
+| Fila | Por defecto | Para qué |
+|------|-------------|----------|
+| `simulacro_cada_dias` | 7 | cada cuántos días se ancla un simulacro |
+| `simulacro_problemas` | 3 | problemas por bloque de simulacro (entran todos o ninguno, D11) |
+| `simulacro_banda_min` / `simulacro_banda_max` | 100 / 100 | rating mínimo y máximo alrededor del nivel |
+| `verificacion_cada_dias` | 7 | cada cuántos días se verifica un tema |
+| `verificacion_pct_x` | 70 | porcentaje del límite normal que dura la verificación |
+| `verificacion_racha` | 2 | aciertos seguidos necesarios para volver a `dominado` tras un fallo |
+
+`--verificaciones <archivo>` (opcional, tanto en `plan` como en `replanificar`) lee los resultados de verificaciones: CSV con cabecera `fecha,tema,problema,resultado`, donde `resultado` es `acierto` o `fallo`, con la misma mecánica de opcional que `--resueltos`. Un `acierto` mantiene el tema `dominado` (RF-7.4); un `fallo` cuenta como fallo del tema y lo deja `debil` hasta `verificacion_racha` aciertos seguidos posteriores (RF-7.5). Sin la bandera todo funciona igual y el estado de los temas solo depende del historial.
+
+El JSON del plan es determinista (RNF-5): dos ejecuciones con las mismas entradas producen el mismo archivo byte a byte, para `plan` y para `replanificar`.
+
+## Interfaz web (GUI)
+
+Hay una GUI local sobre la CLI, sin tocar la lógica del núcleo: `python3 web/server.py --port 8791` y se abre en `http://127.0.0.1:8791`. Solo escucha en `127.0.0.1` (herramienta personal), no necesita dependencias externas y expone las mismas pestañas que los subcomandos (catálogo, intentos, temas, candidatos, plan) más edición de los CSV de entrada y carga de fixtures de prueba. Véase `web/README.md`.
 
 ## Cómo usar
 
