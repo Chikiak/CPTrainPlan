@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC = os.path.join(ROOT, "web", "static")
@@ -91,6 +92,26 @@ def ruta_proyecto(relativa):
     return full
 
 
+EXTENSIONES_DATOS = (".csv", ".txt", ".json", ".pl")
+
+
+def ruta_datos_permitida(relativa):
+    """Valida una ruta de datos: dentro de datos/ o config/ y con extensión conocida."""
+    if not isinstance(relativa, str) or not relativa.strip():
+        return None
+    try:
+        full = ruta_proyecto(relativa.strip())
+    except ValueError:
+        return None
+    base_datos = ruta_proyecto("datos") + os.sep
+    base_config = ruta_proyecto("config") + os.sep
+    if not (full.startswith(base_datos) or full.startswith(base_config)):
+        return None
+    if not full.endswith(EXTENSIONES_DATOS):
+        return None
+    return full
+
+
 def escritura_atomica(ruta, contenido_bytes):
     """Escribe un archivo vía temporal + rename, para nunca dejarlo a medias."""
     directorio = os.path.dirname(ruta)
@@ -150,9 +171,18 @@ class Handler(BaseHTTPRequestHandler):
             if ruta == "/api/defaults":
                 return self._json({"rutas": RUTAS_POR_DEFECTO,
                                    "subcomandos": SUBCOMANDOS,
-                                   "opciones": OPCIONES})
+                                   "opciones": OPCIONES,
+                                   "cli": self._estado_cli()})
             if ruta == "/api/data":
                 return self._leer_dato()
+            if ruta == "/api/planes":
+                return self._listar_planes()
+            if ruta == "/api/plan":
+                return self._leer_plan()
+            if ruta == "/api/existe":
+                return self._existe_archivo()
+            if ruta == "/api/leer":
+                return self._leer_ruta()
             if ruta == "/api/fixtures":
                 return self._listar_fixtures()
             return self._error(404, "ruta desconocida: %s" % ruta)
@@ -160,13 +190,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(500, "%s: %s" % (type(e).__name__, e))
 
     def _servir_estatico(self, nombre):
-        if nombre != os.path.basename(nombre) or nombre in ("", ".", ".."):
+        if not nombre or nombre in (".", "..") or ".." in nombre.split("/"):
             return self._error(400, "nombre de archivo inválido")
-        full = os.path.join(STATIC, nombre)
+        full = os.path.abspath(os.path.join(STATIC, nombre))
+        if not full.startswith(STATIC + os.sep):
+            return self._error(400, "nombre de archivo inválido")
         if not os.path.isfile(full):
             return self._error(404, "no existe: %s" % nombre)
         tipos = {".html": "text/html", ".css": "text/css",
-                 ".js": "text/javascript", ".svg": "image/svg+xml"}
+                 ".js": "text/javascript", ".svg": "image/svg+xml",
+                 ".woff2": "font/woff2", ".woff": "font/woff",
+                 ".png": "image/png", ".ico": "image/x-icon"}
         ext = os.path.splitext(nombre)[1]
         with open(full, "rb") as f:
             cuerpo = f.read()
@@ -187,6 +221,106 @@ class Handler(BaseHTTPRequestHandler):
         with open(full, "r", encoding="utf-8", errors="replace") as f:
             return self._json({"nombre": nombre, "contenido": f.read(),
                                "existe": True})
+
+    def _estado_cli(self):
+        exe = shutil.which("swipl")
+        if not exe:
+            return {"ok": False, "ruta": None, "version": None}
+        version = None
+        try:
+            salida = subprocess.run([exe, "--version"], capture_output=True,
+                                    text=True, timeout=5)
+            version = (salida.stdout or salida.stderr).strip().splitlines()
+            version = version[0] if version else None
+        except Exception:
+            pass
+        return {"ok": True, "ruta": exe, "version": version}
+
+    def _existe_archivo(self):
+        params = self._query()
+        relativa = params.get("ruta") or ""
+        try:
+            full = ruta_proyecto(relativa)
+        except ValueError:
+            return self._error(400, "ruta fuera del proyecto")
+        if not (full.startswith(ruta_proyecto("datos") + os.sep)
+                or full.startswith(ruta_proyecto("config") + os.sep)):
+            return self._error(400, "ruta no permitida")
+        if not os.path.isfile(full):
+            return self._json({"ruta": relativa, "existe": False, "bytes": 0})
+        return self._json({"ruta": relativa, "existe": True,
+                           "bytes": os.path.getsize(full)})
+
+    def _leer_ruta(self):
+        params = self._query()
+        relativa = params.get("ruta") or ""
+        full = ruta_datos_permitida(relativa)
+        if not full:
+            return self._error(400, "ruta no permitida")
+        if not os.path.isfile(full):
+            return self._json({"ruta": relativa, "existe": False,
+                               "contenido": "", "bytes": 0})
+        if os.path.getsize(full) > 4 * 1024 * 1024:
+            return self._error(413, "archivo demasiado grande para el editor")
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            contenido = f.read()
+        return self._json({"ruta": relativa, "existe": True,
+                           "contenido": contenido,
+                           "bytes": os.path.getsize(full)})
+
+    def _query(self):
+        consulta = self.path.split("?", 1)[1] if "?" in self.path else ""
+        params = {}
+        for trozo in consulta.split("&"):
+            if "=" in trozo:
+                k, v = trozo.split("=", 1)
+                params[unquote(k)] = unquote(v)
+        return params
+
+    def _listar_planes(self):
+        """Lista los JSON de datos/ con un resumen del plan, sin cargarlos enteros."""
+        base = ruta_proyecto("datos")
+        planes = []
+        if os.path.isdir(base):
+            for nombre in sorted(os.listdir(base)):
+                if not nombre.endswith(".json"):
+                    continue
+                full = os.path.join(base, nombre)
+                if not os.path.isfile(full):
+                    continue
+                entrada = {"archivo": "datos/" + nombre, "nombre": nombre,
+                           "bytes": os.path.getsize(full),
+                           "mtime": int(os.path.getmtime(full))}
+                try:
+                    with open(full, "r", encoding="utf-8", errors="replace") as f:
+                        datos = json.load(f)
+                    if isinstance(datos, dict) and isinstance(datos.get("dias"), list):
+                        dias = datos["dias"]
+                        entrada.update({
+                            "hoy": datos.get("hoy"),
+                            "nivel": datos.get("nivel"),
+                            "dias": len(dias),
+                            "items": sum(len(d.get("items") or []) for d in dias
+                                         if isinstance(d, dict)),
+                            "avisos": len(datos.get("avisos") or []),
+                        })
+                except Exception:
+                    pass
+                planes.append(entrada)
+        planes.sort(key=lambda p: p["mtime"], reverse=True)
+        return self._json({"planes": planes})
+
+    def _leer_plan(self):
+        nombre = self._query().get("archivo") or ""
+        if "/" in nombre:
+            nombre = nombre.rsplit("/", 1)[-1]
+        if not NOMBRE_SEGURO.match(nombre) or not nombre.endswith(".json"):
+            return self._error(400, "archivo de plan inválido: %s" % nombre)
+        full = ruta_proyecto(os.path.join("datos", nombre))
+        if not os.path.isfile(full):
+            return self._error(404, "no existe: datos/%s" % nombre)
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            return self._json({"archivo": "datos/" + nombre, "contenido": f.read()})
 
     def _listar_fixtures(self):
         fixtures = []
@@ -287,11 +421,18 @@ class Handler(BaseHTTPRequestHandler):
         pet = self._cuerpo_json()
         nombre = pet.get("nombre")
         contenido = pet.get("contenido")
-        if nombre not in ARCHIVOS_DATOS:
-            return self._error(400, "archivo no permitido: %s" % nombre)
         if not isinstance(contenido, str):
             return self._error(400, "contenido debe ser texto")
-        full = ruta_proyecto(ARCHIVOS_DATOS[nombre])
+        ruta = pet.get("ruta")
+        if ruta:
+            full = ruta_datos_permitida(ruta)
+            if not full:
+                return self._error(400, "ruta no permitida: %s" % ruta)
+            nombre = ruta
+        else:
+            if nombre not in ARCHIVOS_DATOS:
+                return self._error(400, "archivo no permitido: %s" % nombre)
+            full = ruta_proyecto(ARCHIVOS_DATOS[nombre])
         escritura_atomica(full, contenido.encode("utf-8"))
         self.log_message("data escrito %s (%d bytes)", nombre, len(contenido))
         return self._json({"ok": True, "nombre": nombre,
@@ -306,10 +447,13 @@ class Handler(BaseHTTPRequestHandler):
             json.loads(contenido)  # el catálogo es JSON de la API de Codeforces
         except ValueError as e:
             return self._error(400, "no es JSON válido: %s" % e)
-        full = ruta_proyecto(DESTINOS_CATALOGO[0])
+        ruta = pet.get("ruta") or DESTINOS_CATALOGO[0]
+        full = ruta_datos_permitida(ruta)
+        if not full or not full.endswith(".json"):
+            return self._error(400, "destino de catálogo no permitido")
         escritura_atomica(full, contenido.encode("utf-8"))
         self.log_message("catálogo subido (%d bytes)", len(contenido))
-        return self._json({"ok": True, "ruta": DESTINOS_CATALOGO[0]})
+        return self._json({"ok": True, "ruta": ruta})
 
     def _usar_fixture(self):
         """Copia una fixture de tests/ a un archivo de datos real (demo)."""

@@ -1,79 +1,110 @@
 # GUI web de CPTrainPlan
 
-Interfaz gráfica local sobre el núcleo Prolog, **sin tocar la lógica**: el
-servidor lanza `swipl src/main.pl <subcomando> …` como subproceso y pinta su
-salida. Todo lo que la GUI hace lo puedes hacer tú en la terminal; ella solo
-añade formularios, tablas y la salida JSON del plan.
-
-## Arrancar
+Interfaz local sobre el núcleo Prolog, **sin duplicar la lógica**: el servidor
+lanza `swipl src/main.pl <subcomando> …` como subproceso y la interfaz presenta
+su salida (texto o JSON). Todo lo que hace la GUI se puede hacer en la
+terminal; ella añade formularios, tablas, validación de rutas y una lectura
+visual del plan.
 
 ```bash
 python3 web/server.py --port 8791
 # abre http://127.0.0.1:8791
 ```
 
-Requiere `swipl` en el PATH (la CLI del proyecto) y Python 3. Sin dependencias
-externas. Para pararlo: Ctrl+C.
+Requiere `swipl` en el `PATH` y Python 3. Sin dependencias externas ni acceso a
+internet: las tipografías se sirven desde `web/static/fonts/`. Solo escucha en
+`127.0.0.1`.
 
-## Qué conecta
+## Pantallas
 
-| Pestaña     | Subcomando   | Opciones que expone                                                             |
-|-------------|--------------|---------------------------------------------------------------------------------|
-| Catálogo    | `catalogo`   | `--catalogo`, `--problema`, `--parametros`                                      |
-| Intentos    | `intentos`   | `--catalogo`, `--historial`, `--parametros`                                     |
-| Temas       | `temas`      | `--catalogo`, `--prerrequisitos`, `--historial`, `--parametros`                 |
-| Candidatos  | `candidatos` | `--nivel` (oblig.), `--catalogo`, `--prerrequisitos`, `--historial`, `--resueltos`, `--parametros` |
-| Plan        | `plan`       | `--hoy` (oblig.), `--nivel`, `--dias`, `--catalogo`, `--prerrequisitos`, `--historial`, `--resueltos`, `--disponibilidad`, `--verificaciones`, `--parametros`, `--salida` |
-| Replanificar| `replanificar`| `--plan-vigente` (oblig.), `--hoy` (oblig.), `--nivel`, `--dias`, `--catalogo`, `--prerrequisitos`, `--historial`, `--resueltos`, `--disponibilidad`, `--verificaciones`, `--parametros`, `--salida` |
-| Datos y demo| —            | edición de los CSV de entrada (incluye `datos/verificaciones.csv`), subida del catálogo, copia de fixtures de `tests/` |
+| Pantalla | Qué hace | CLI que invoca |
+|---|---|---|
+| **Resumen** | Estado del plan vigente, KPIs, ítems de hoy, carga de los 14 días, avance, entradas y actividad reciente. Detecta planes terminados y ofrece replanificar. | — (lee el JSON y los CSV) |
+| **Plan** | Genera el plan con fecha, días, nivel, disponibilidad y banderas opcionales; muestra KPIs, tira de carga, filtros por tipo, ledger por día con estado y avisos. Descarga o copia el JSON y abre planes guardados. | `plan` |
+| **Replanificar** | Conserva los días anteriores a `hoy` y recoloca los pendientes desde un plan guardado. Marca los días preservados como «Registro». | `replanificar` |
+| **Temas** | Distribución de estados, búsqueda, filtro por estado y «solo trabajables», intentos y prerrequisitos por tema. | `temas` |
+| **Intentos** | Historial con KPIs de acierto, filtros por resultado y enlaces a Codeforces. | `intentos` |
+| **Candidatos** | Problemas elegibles para un nivel (presets 1000–1800 o valor libre), con banda, total y tiempo de cómputo. | `candidatos` |
+| **Catálogo** | Resumen del catálogo (con y sin rating, rango) y ficha de un problema concreto con enlace y límite de tiempo. | `catalogo` |
+| **Parámetros** | Lectura agrupada de `config/parametros.pl` con descripción en español de cada clave. Solo lectura. | — |
+| **Datos** | Editor de los CSV de entrada con estado de cambios, subida o pegado del catálogo, y copia de fixtures de `tests/`. | — |
 
-## Probar sin el catálogo real
+Un panel lateral («Archivos de trabajo») permite reasignar la ruta de cada
+entrada, comprobar si existe y recargar todo sin reiniciar el servidor. Las
+rutas se guardan en `localStorage`.
 
-`datos/catalogo.json` no se versiona (está en `.gitignore`). El botón
-**«Cargar juego de prueba de demo»** copia las fixtures de `tests/fixtures`
-a archivos con nombre propio (`datos/catalogo_demo.json`,
-`datos/prerrequisitos_demo.csv`, `datos/historial_demo.csv`,
-`datos/disponibilidad_demo.csv`), nunca sobre archivos versionados, y apunta
-las rutas de las pestañas ahí. El Plan queda prefijado con `hoy=2026-11-23`,
-`--dias 14`. Con eso las seis pestañas funcionan de inmediato.
+## Primera ejecución
 
-## Detalles de implementación
+1. Descarga el catálogo de Codeforces y súbelo desde **Datos** (o colócalo en
+   `datos/catalogo.json`).
+2. Revisa `prerrequisitos`, `historial` y `disponibilidad` en el editor.
+3. Abre **Plan**, elige `hoy` y `días`, y genera. El nivel se deduce del
+   historial si no lo fijas.
+4. Marca «Guardar el JSON» para conservar el plan y poder replanificar después.
 
-- `web/server.py`: `http.server` de la biblioteca estándar. Endpoints:
-  - `POST /api/run` — cuerpo `{subcommand, options}`; ejecuta la CLI y
-    devuelve `exit_code`, `stdout`, `stderr`, `ms` y, si se pidió `--salida`,
-    el contenido del JSON.
-  - `GET/POST /api/data` — lectura/escritura atómica de los archivos de datos
-    permitidos (`datos/*.csv`, `datos/resueltos.txt`, `config/parametros.pl`
-    en solo lectura desde la interfaz).
-  - `POST /api/catalogo` — guarda el JSON de la API de Codeforces en
-    `datos/catalogo.json` (validando que sea JSON).
-  - `GET /api/fixtures` y `POST /api/fixture-usar` — listar y copiar fixtures.
-  - `GET /api/defaults` — rutas por defecto y banderas válidas por subcomando.
-- `web/static/`: página única (`index.html`, `app.js`, `styles.css`) que solo
-  presenta datos; no hay reglas de negocio duplicadas.
-- Solo escucha en `127.0.0.1`: es una herramienta personal.
+Si falta alguna entrada, el **Resumen** lo dice y enlaza al panel de rutas; las
+banderas opcionales (`--verificaciones`, `--resueltos`) se desactivan solas
+cuando su archivo no existe.
+
+## Juego de prueba
+
+`datos/catalogo.json` no se versiona. El botón **«Cargar juego de prueba»**
+copia las fixtures de `tests/fixtures` a archivos con nombre propio
+(`datos/catalogo_demo.json`, `datos/prerrequisitos_demo.csv`,
+`datos/historial_demo.csv`, `datos/disponibilidad_demo.csv`), nunca sobre
+archivos versionados, apunta las rutas de la sesión ahí y prefija el plan con
+`hoy=2026-11-23` y `dias=14`. Así las nueve pantallas funcionan de inmediato.
+
+## API del servidor
+
+Todas las respuestas son JSON. El servidor no autentica: es una herramienta
+personal en `127.0.0.1`.
+
+| Endpoint | Uso |
+|---|---|
+| `GET /api/defaults` | Rutas por defecto, banderas válidas por subcomando y estado de la CLI (`swipl --version`). |
+| `POST /api/run` | `{subcommand, options}`. Ejecuta la CLI y devuelve `exit_code`, `stdout`, `stderr`, `ms` y el JSON de `--salida` si se pidió. |
+| `GET /api/planes` | Planes `.json` de `datos/` ordenados por fecha de modificación, con `hoy`, `nivel`, `dias`, `items` y `avisos`. |
+| `GET /api/plan?archivo=` | Contenido de un plan guardado (solo nombre seguro dentro de `datos/`). |
+| `GET /api/existe?ruta=` | `{existe, bytes}` para una ruta permitida. |
+| `GET /api/leer?ruta=` | Contenido de un archivo permitido (máx. 4 MB). |
+| `GET/POST /api/data` | Lectura y escritura atómica. `POST` acepta `ruta` opcional; sin ella escribe el nombre canónico. |
+| `POST /api/catalogo` | Guarda el JSON de Codeforces validándolo, en `datos/catalogo.json` o en la `ruta` indicada. |
+| `GET /api/fixtures` | Lista las fixtures de `tests/` con su destino sugerido. |
+| `POST /api/fixture-usar` | Copia una fixture a `datos/`. |
+
+Rutas permitidas: `datos/**` y `config/**` con extensión `.csv`, `.txt`, `.json`
+o `.pl`. Se rechazan `..`, rutas absolutas y nombres fuera de esos directorios.
+Las escrituras usan archivo temporal + `os.replace`.
+
+## Estructura
+
+```
+web/
+├── server.py            # http.server de la stdlib, sin dependencias
+└── static/
+    ├── index.html       # una página, nueve secciones y un sprite de iconos
+    ├── styles.css       # consola de entrenamiento en oscuro
+    ├── app.js           # estado, router por hash y render de cada pantalla
+    └── fonts/           # Public Sans y JetBrains Mono (locales)
+```
+
+`app.js` no contiene reglas de negocio: solo construye argumentos, valida
+formularios, llama a `/api/run` y presenta la salida. Cuando la CLI no produce
+JSON, la vista recurre al parseo del texto para no perder información.
+
+## Interfaz
+
+Tema oscuro denso: superficies más oscuras que el fondo, cifras tabulares en
+JetBrains Mono, color reservado a los datos y al estado. Los dos elementos
+firma son la **tira de carga** (14 columnas con minutos apilados por tipo) y el
+**ledger por día** (fecha, problemas, minutos). Layout adaptable a 1100, 860 y
+560 px; en móvil el ledger se apila y las tablas pasan a filas.
 
 ## Límites conocidos
 
-- El servidor no autentica (red local de confianza, como el resto del proyecto).
-- `--salida` acepta únicamente un nombre de archivo seguro dentro de `datos/`.
-- Los nombres de fixture con destino ambiguo (p. ej. catálogos de otras
-  pruebas) no ofrecen botón de copia directa.
-
-## Fase 3 conectada en la GUI
-
-- **Pestaña «Replanificar»**: ejecuta `swipl src/main.pl replanificar …`
-  desde un `plan_vigente.json`, conservando los días anteriores a `--hoy` y
-  reasignando los pendientes. Expone `--verificaciones` (opcional) y guarda
-  el JSON resultante en `datos/` si se marca «Guardar JSON».
-- **Pestaña «Plan»**: además expone `--verificaciones` para cargar el CSV
-  `datos/verificaciones.csv` (cabecera `fecha,tema,problema,resultado`) y
-  aplicar RF-7.4/RF-7.5 sobre el estado de los temas.
-- **Renderizado**: cada ítem del plan muestra su `tipo` (`nuevo`,
-  `repaso`, `simulacro`, `verificación`) y su `estado` (`hecho`/`pendiente`);
-  los `avisos` del JSON y las líneas `aviso: …` de stderr se destacan en la
-  salida.
-- `config/parametros.pl` se muestra solo lectura desde la interfaz; las filas
-  de Fase 3 (`simulacro_*`, `verificacion_*`) se editan directamente en ese
-  archivo y se recargan al ejecutar cada subcomando.
+- Sin autenticación: pensado para `127.0.0.1`.
+- El editor no interpreta los CSV: guarda texto. La validación real la hace la
+  CLI al ejecutar.
+- `config/parametros.pl` es de solo lectura desde la interfaz.
+- Los planes se leen de `datos/`; no hay explorador de archivos arbitrario.
