@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Selección de candidatos acotada (F0-04).
 % Un candidato tiene rating, no aparece en el historial ni en resueltos
 % previos, todos sus temas seguidos son trabajables y su rating esta en la

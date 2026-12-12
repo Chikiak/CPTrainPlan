@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Lectura del historial de intentos (CSV con cabecera) y de problemas
 % resueltos previos (texto, un identificador por línea, # comentario).
 

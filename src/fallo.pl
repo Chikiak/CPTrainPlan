@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Deduccion del veredicto (acierto/fallo) y los motivos de cada intento
 % del historial. Usa el catalogo real y los limites de src/limites.pl.
 

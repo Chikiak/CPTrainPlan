@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Lectura del catálogo de Codeforces: identificadores, enlaces y excluir
 % problemas sin rating.
 % Forma esperada del JSON: {"status":"OK","result":{"problems":[...]}}

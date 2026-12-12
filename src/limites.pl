@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Consulta del límite de tiempo por rating, según la tabla editable
 % limite_tiempo en config/parametros.pl (consultada en el contexto de usuario).
 

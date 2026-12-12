@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Punto de entrada del proyecto CPTrainPlan.
 % Uso: swipl src/main.pl <subcomando> <opciones>
 % Subcomandos F0: catalogo, intentos, temas y candidatos.

@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Deduccion del nivel de usuario a partir del historial de intentos (F1-01).
 % Regla (MASTER.md seccion 7):
 %   - Con >= 5 aciertos nuevos en el historial: nivel = mediana del rating de

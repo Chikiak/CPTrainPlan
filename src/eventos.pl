@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Selección de problemas para eventos especiales (F3-01: simulacro).
 % Sin :- module/2: se carga con consult/1 en el contexto de usuario.
 
