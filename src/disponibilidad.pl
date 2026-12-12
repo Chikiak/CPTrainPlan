@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Lectura de la disponibilidad y fechas de los días para el plan.
 % Una fila por día: fecha (ISO, YYYY-MM-DD) y minutos disponibles.
 % La cabecera es "fecha,minutos". Las líneas en blanco y los comentarios
@@ -14,9 +15,10 @@ cabecera_disponibilidad(["fecha", "minutos"]).
 % y termina con código 1.
 leer_disponibilidad(Archivo, Disponibilidad) :-
     (   exists_file(Archivo) ->
-        open(Archivo, read, In),
-        leer_lineas_disp(In, Archivo, 0, [], false, Linas),
-        close(In),
+        setup_call_cleanup(
+            open(Archivo, read, In, [encoding(utf8)]),
+            leer_lineas_disp(In, Archivo, 0, [], false, Linas),
+            close(In)),
         reverse(Linas, EnOrden),
         Disponibilidad = EnOrden
     ;
