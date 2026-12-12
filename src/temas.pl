@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Estado de tema y tema trabajable.
 % Estados: sin_datos, debil, en_progreso, dominado.
 % Un tema es trabajable si todos sus ancestros (prerrequisitos directos e

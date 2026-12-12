@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Lectura del archivo opcional de resultados de verificaciones (F3-02).
 % Formato CSV con cabecera obligatoria: fecha,tema,problema,resultado
 % Comentarios con '#' y líneas en blanco ignorados. Sin :- module/2.

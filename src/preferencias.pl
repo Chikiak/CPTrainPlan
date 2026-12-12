@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Seleccion de candidatos por preferencia, dia a dia (F1-03).
 % Los candidatos ya vienen acotados por F0-04 (src/candidatos.pl): banda de
 % nivel, temas trabajables y topes. Aqui solo se decide QUE problema se coloca

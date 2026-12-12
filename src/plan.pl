@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Modelo de restricciones para el plan de N días (F0-05).
 % Usa library(clpfd). Recibe solo los candidatos de F0-04 (nunca el catálogo).
 % Asigna cada candidato a lo más un día, respeta la disponibilidad diaria y

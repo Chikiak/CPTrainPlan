@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Salida del plan en formato máquina (JSON) con motivo en cada ítem.
 % Usa library(json) para serializar el plan a un archivo.
 

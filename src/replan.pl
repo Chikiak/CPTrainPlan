@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Replanificacion desde hoy (RF-8.1-8.5, RF-8.7) - issue F3-05.
 % Lee el plan vigente (JSON de F3-04), conserva los dias pasados tal cual,
 % reasigna los pendientes a los dias restantes desde --hoy y avisa lo que

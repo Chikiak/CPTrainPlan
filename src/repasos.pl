@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Lista de repasos a partir del historial de intentos.
 %
 % lista_repasos(+Intentos, +Catalogo, -Lista)
