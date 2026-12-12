@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Tabla de parámetros del proyecto CPTrainPlan.
 % Cada fila es editable y es usada por los issues que la crean.
 % F0-01 crea la tabla limite_tiempo.
