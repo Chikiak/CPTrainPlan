@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Lectura del archivo de prerrequisitos (CSV con cabecera: tema, prerrequisito),
 % cierre transitivo (ancestros) y detección de ciclos.
 % Una línea que empieza por # es comentario; las líneas vacías se ignoran.
@@ -11,9 +12,10 @@
 % y termina con código 1.
 leer_prerrequisitos(Archivo, Pares) :-
     (   exists_file(Archivo) ->
-        open(Archivo, read, In),
-        leer_lineas_prer(In, Archivo, 0, [], false, Pares),
-        close(In)
+        setup_call_cleanup(
+            open(Archivo, read, In, [encoding(utf8)]),
+            leer_lineas_prer(In, Archivo, 0, [], false, Pares),
+            close(In))
     ;
         format(user_error, 'error: no se encuentra el archivo de prerrequisitos: ~s~n', [Archivo]),
         halt(1)
