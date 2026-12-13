@@ -17,8 +17,7 @@ leer_prerrequisitos(Archivo, Pares) :-
             leer_lineas_prer(In, Archivo, 0, [], false, Pares),
             close(In))
     ;
-        format(user_error, 'error: no se encuentra el archivo de prerrequisitos: ~s~n', [Archivo]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
 % Lee líneas: salta comentarios y vacías, valida la cabecera (primera línea
@@ -27,8 +26,7 @@ leer_lineas_prer(In, Archivo, N, Acum, HeaderSeen, Salida) :-
     read_line_to_string(In, Linea),
     (   Linea = end_of_file ->
         (   HeaderSeen = false ->
-            format(user_error, 'error: cabecera de prerrequisitos faltante en ~s~n', [Archivo]),
-            halt(1)
+            throw(error(dato_invalido(Archivo, cabecera_prerrequisitos_faltante), _))
         ;   reverse(Acum, Salida)
         )
     ;   N1 is N + 1,
@@ -40,8 +38,7 @@ leer_lineas_prer(In, Archivo, N, Acum, HeaderSeen, Salida) :-
             (   es_cabecera_prer(Linea) ->
                 leer_lineas_prer(In, Archivo, N1, Acum, true, Salida)
             ;
-                format(user_error, 'error: cabecera de prerrequisitos invalida en ~s: ~s~n', [Archivo, Linea]),
-                halt(1)
+                throw(error(dato_invalido(Archivo, cabecera_prerrequisitos_invalida(Linea)), _))
             )
         ;   HeaderSeen = true ->
             linea_a_par(Linea, Archivo, N1, Par),
@@ -60,13 +57,11 @@ linea_a_par(Linea, Archivo, LineaNum, Tema-Prerrequisito) :-
         Tema = TParte,
         Prerrequisito = PParte,
         (   TParte = "" ->
-            format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
-            halt(1)
+            throw(error(dato_invalido(Archivo, linea_prer_mal_formada(LineaNum)), _))
         ;   true
         )
     ;
-        format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, linea_prer_mal_formada(LineaNum)), _))
     ).
 
 % Línea vacía o solo espacios en blanco (helper local, no depende de historial.pl).

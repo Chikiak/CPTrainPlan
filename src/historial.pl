@@ -27,8 +27,7 @@ leer_historial(Archivo, Intentos) :-
             ),
             close(In))
     ;
-        format(user_error, 'error: no se encuentra el archivo de historial: ~s~n', [Archivo]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
 % Lee una línea, valida que sea la cabecera esperada y sigue con las siguientes.
@@ -39,8 +38,7 @@ leer_lineas(In, Archivo, N, Acum, HeaderSeen, Salida) :-
     read_line_to_string(In, Linea),
     (   Linea = end_of_file ->
         (   HeaderSeen = false ->
-            format(user_error, 'error: cabecera de historial faltante en ~s~n', [Archivo]),
-            halt(1)
+            throw(error(dato_invalido(Archivo, cabecera_historial_faltante), _))
         ;   Salida = Acum
         )
     ;   N1 is N + 1,
@@ -52,8 +50,7 @@ leer_lineas(In, Archivo, N, Acum, HeaderSeen, Salida) :-
             ;   es_cabecera(Linea) ->
                 leer_lineas(In, Archivo, N1, Acum, true, Salida)
             ;
-                format(user_error, 'error: cabecera de historial invalida en ~s: ~s~n', [Archivo, Linea]),
-                halt(1)
+                throw(error(dato_invalido(Archivo, cabecera_historial_invalida(Linea)), _))
             )
         ;   HeaderSeen = true ->
             (   linea_blanca(Linea) ->
@@ -90,8 +87,7 @@ leer_intento_linea(Linea, Archivo, LineaNum, intento(Problema, Fecha, Minutos, A
         validar_si_no(Ayuda, AParte, Archivo, LineaNum),
         validar_si_no(Resuelto, RParte, Archivo, LineaNum)
     ;
-        format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, linea_historial_mal_formada(LineaNum)), _))
     ).
 
 % Comprobación pura de fecha ISO YYYY-MM-DD: forma (4+2+2 dígitos, sin
@@ -115,9 +111,8 @@ fecha_iso_valida(Fecha) :-
 % Fecha ISO: YYYY-MM-DD, exactamente 4+2+2 dígitos, sin signos ni espacios.
 validar_fecha(Fecha, _Archivo, _LineaNum) :-
     fecha_iso_valida(Fecha), !.
-validar_fecha(Fecha, Archivo, LineaNum) :-
-    format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, Fecha]),
-    halt(1).
+validar_fecha(Fecha, Archivo, _LineaNum) :-
+    throw(error(dato_invalido(Archivo, fecha_no_iso(Fecha)), _)).
 
 es_digitos(S) :-
     string_chars(S, Chars),
@@ -150,17 +145,15 @@ validar_minutos(Minutos, MinStr, _Archivo, _LineaNum) :-
     integer(Minutos),
     Minutos >= 0,
     !.
-validar_minutos(_Minutos, MinStr, Archivo, LineaNum) :-
-    format(user_error, 'error: minutos no numericos en ~s: línea ~w: ~s~n', [Archivo, LineaNum, MinStr]),
-    halt(1).
+validar_minutos(_Minutos, MinStr, Archivo, _LineaNum) :-
+    throw(error(dato_invalido(Archivo, minutos_no_numericos(MinStr)), _)).
 
-validar_si_no(Valor, Str, Archivo, LineaNum) :-
+validar_si_no(Valor, Str, Archivo, _LineaNum) :-
     atom_string(ValorAtom, Str),
     (   ValorAtom = si -> Valor = si
     ;   ValorAtom = no -> Valor = no
     ;
-        format(user_error, 'error: valor no si/no en ~s: línea ~w: ~s~n', [Archivo, LineaNum, Str]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, valor_no_si_no(Str)), _))
     ).
 
 intento_fecha(intento(_P, F, _M, _A, _R, _L), F).

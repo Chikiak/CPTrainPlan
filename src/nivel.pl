@@ -57,7 +57,7 @@ drop_n(N, [_|Rest], Resultado) :-
 % intento, leido del catalogo.
 rating_de_acierto(Catalogo, Intento, Rating) :-
     intento_problema(Intento, Id),
-    find_problema(Catalogo, Id, P),
+    problema_o_error(Catalogo, Id, P),
     problema_rating(P, Rating).
 
 % mediana(+Ratings, -Mediana)

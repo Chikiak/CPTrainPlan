@@ -32,13 +32,10 @@ find_problema_rating(Catalogo, Problema, Rating, Linea) :-
         (   problema_rating(P, Rating) ->
             true
         ;
-            format(user_error, 'error: problema sin rating (excluido): ~s en línea ~w~n', [Problema, Linea]),
-            halt(1)
+            throw(error(dato_invalido(catalogo, problema_sin_rating_en_linea(Problema, Linea)), _))
         )
     ;
-        format(user_error, 'error: problema no encontrado en el catalogo: ~s en línea ~w~n', [Problema, Linea]),
-        halt(1)
-    ).
+        throw(error(dato_invalido(catalogo, problema_no_encontrado_en_linea(Problema, Linea)), _))).
 
 motivos(Resuelto, Ayuda, Minutos, Limite, Motivos) :-
     motivo_no_resuelto(Resuelto, M1),

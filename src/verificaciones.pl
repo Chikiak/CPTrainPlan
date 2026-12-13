@@ -21,16 +21,14 @@ leer_verificaciones(Archivo, Verificaciones) :-
                 maplist(snd, Ordenadas, Verificaciones)
             ),
             close(In))
-    ;   format(user_error, 'error: no se encuentra el archivo de verificaciones: ~s~n', [Archivo]),
-        halt(1)
+    ;   throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
 leer_lineas_verif(In, Archivo, N, Acum, HeaderSeen, Salida) :-
     read_line_to_string(In, Linea),
     (   Linea == end_of_file ->
         (   HeaderSeen == false ->
-            format(user_error, 'error: cabecera de verificaciones faltante en ~s~n', [Archivo]),
-            halt(1)
+            throw(error(dato_invalido(Archivo, cabecera_verificaciones_faltante), _))
         ;   Salida = Acum
         )
     ;   N1 is N + 1,
@@ -41,8 +39,8 @@ leer_lineas_verif(In, Archivo, N, Acum, HeaderSeen, Salida) :-
         ;   HeaderSeen == false ->
             (   es_cabecera_verif(Linea) ->
                 leer_lineas_verif(In, Archivo, N1, Acum, true, Salida)
-            ;   format(user_error, 'error: cabecera de verificaciones invalida en ~s: ~s~n', [Archivo, Linea]),
-                halt(1)
+            ;
+                throw(error(dato_invalido(Archivo, cabecera_verificaciones_invalida(Linea)), _))
             )
         ;   leer_verif_linea(Linea, Archivo, N1, Verif),
             Verif = verificacion(Fecha, _T, _P, _R),
@@ -61,22 +59,18 @@ leer_verif_linea(Linea, Archivo, LineaNum, verificacion(Fecha, Tema, Problema, R
         atom_string(Fecha, FParte),
         validar_fecha(Fecha, Archivo, LineaNum),
         (   TParte \== "" -> Tema = TParte
-        ;   format(user_error, 'error: tema vacio en ~s: línea ~w~n', [Archivo, LineaNum]),
-            halt(1)
+        ;   throw(error(dato_invalido(Archivo, tema_vacio_en_verif(LineaNum)), _))
         ),
         (   PParte \== "" -> atom_string(Problema, PParte)
-        ;   format(user_error, 'error: problema vacio en ~s: línea ~w~n', [Archivo, LineaNum]),
-            halt(1)
+        ;   throw(error(dato_invalido(Archivo, problema_vacio_en_verif(LineaNum)), _))
         ),
         validar_resultado_verif(RParte, Resultado, Archivo, LineaNum)
-    ;   format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
-        halt(1)
+    ;   throw(error(dato_invalido(Archivo, linea_verif_mal_formada(LineaNum)), _))
     ).
 
-validar_resultado_verif(Str, Resultado, Archivo, LineaNum) :-
+validar_resultado_verif(Str, Resultado, Archivo, _LineaNum) :-
     atom_string(Atom, Str),
     (   Atom == acierto -> Resultado = acierto
     ;   Atom == fallo -> Resultado = fallo
-    ;   format(user_error, 'error: resultado no acierto/fallo en ~s: línea ~w: ~s~n', [Archivo, LineaNum, Str]),
-        halt(1)
+    ;   throw(error(dato_invalido(Archivo, resultado_no_valido_en_verif(Str)), _))
     ).

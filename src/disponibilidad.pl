@@ -21,8 +21,7 @@ leer_disponibilidad(Archivo, Disponibilidad) :-
         reverse(Linas, EnOrden),
         Disponibilidad = EnOrden
     ;
-        format(user_error, 'error: no se encuentra el archivo de disponibilidad: ~s~n', [Archivo]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
 % Lee líneas: salta comentarios y vacías, valida la cabecera (primera línea
@@ -33,8 +32,7 @@ leer_lineas_disp(In, Archivo, N, Acum, HeaderSeen, Salida) :-
     read_line_to_string(In, Linea),
     (   Linea = end_of_file ->
         (   HeaderSeen = false ->
-            format(user_error, 'error: cabecera de disponibilidad faltante en ~s~n', [Archivo]),
-            halt(1)
+            throw(error(dato_invalido(Archivo, cabecera_disponibilidad_faltante), _))
         ;   Salida = Acum
         )
     ;   N1 is N + 1,
@@ -46,8 +44,7 @@ leer_lineas_disp(In, Archivo, N, Acum, HeaderSeen, Salida) :-
             (   es_cabecera_disp(Linea) ->
                 leer_lineas_disp(In, Archivo, N1, Acum, true, Salida)
             ;
-                format(user_error, 'error: cabecera de disponibilidad invalida en ~s: ~s~n', [Archivo, Linea]),
-                halt(1)
+                throw(error(dato_invalido(Archivo, cabecera_disponibilidad_invalida(Linea)), _))
             )
         ;   HeaderSeen = true ->
             linea_a_par_disp(Linea, Archivo, N1, Par),
@@ -68,8 +65,7 @@ linea_a_par_disp(Linea, Archivo, LineaNum, Fecha-Minutos) :-
         Fecha = FechaStr,
         validar_minutos_disp(Minutos, MParte, Archivo, LineaNum)
     ;
-        format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, linea_disp_mal_formada(LineaNum)), _))
     ).
 
 validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
@@ -77,9 +73,8 @@ validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
     % (forma ISO + día válido según mes, incluido bisiesto).
     validar_fecha(FechaStr, Archivo, LineaNum),
     !.
-validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
-    format(user_error, 'error: fecha no ISO en ~s: línea ~w: ~s~n', [Archivo, LineaNum, FechaStr]),
-    halt(1).
+validar_fecha_disp(FechaStr, Archivo, _LineaNum) :-
+    throw(error(dato_invalido(Archivo, fecha_no_iso(FechaStr)), _)).
 
 % Minutos: entero no negativo compuesto solo por digitos (sin + ni - ni
 % espacios). Contrato igual que validar_minutos de src/historial.pl.
@@ -90,9 +85,8 @@ validar_minutos_disp(Minutos, MinStr, _Archivo, _LineaNum) :-
     integer(Minutos),
     Minutos >= 0,
     !.
-validar_minutos_disp(_Minutos, MinStr, Archivo, LineaNum) :-
-    format(user_error, 'error: minutos no numericos en ~s: línea ~w: ~s~n', [Archivo, LineaNum, MinStr]),
-    halt(1).
+validar_minutos_disp(_Minutos, MinStr, Archivo, _LineaNum) :-
+    throw(error(dato_invalido(Archivo, minutos_no_numericos(MinStr)), _)).
 
 minutos_solo_digitos(MinStr) :-
     string_chars(MinStr, Chars),
