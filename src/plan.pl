@@ -1,10 +1,9 @@
-:- encoding(utf8).
-% Modelo de restricciones para el plan de N días (F0-05).
-% Usa library(clpfd). Recibe solo los candidatos de F0-04 (nunca el catálogo).
-% Asigna cada candidato a lo más un día, respeta la disponibilidad diaria y
-% maximiza la carga total (aprovechamiento AC5). Todo determinista.
+%% plan.pl — Planificador determinista por pases voraces.
+%%
+%% El plan se construye asignando cada candidato al día con el MAYOR
+%% hueco disponible que admita su coste (desempate por día menor) y
+%% refinando el resultado con pases sucesivos. No se usa CLP(FD).
 
-:- use_module(library(clpfd)).
 :- style_check(-singleton).
 :- use_module(library(lists)).
 
@@ -17,73 +16,32 @@ construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias) :-
     length(Candidatos, NC),
     length(Fechas, N),
     maplist(coste_de, Candidatos, Costes),
-    % A[c] in 0..N: día al que se asigna el candidato c (0 = no asignado).
     length(A, NC),
-    maplist(domain_dia(N), A),
     % resolver: partida factible (todos los candidatos sin asignar, día 0) y
     % mejora greedy determinista. plan_mejorar/6 solo coloca un candidato si
-    % cabe en el hueque restante (carga <= disponibilidad), por lo que no hace
-    % falta una restricción clpfd adicional ni una búsqueda que pueda no terminar.
-    maplist(=(0), A),
+    % cabe en el hueque restante (carga <= disponibilidad).
     % mejora greedy determinista: asignar candidatos no asignados si caben
     plan_mejorar(A, Candidatos, Costes, N, Disponibles, A2),
-    % reconstruir cargas con la asignación mejorada (enteros puros, sin variables
-    % clpfd residuales que dejen choicepoints y hagan que plunit rehaga los tests)
+    % reconstruir cargas con la asignación mejorada (enteros puros)
     cargas_enteras(A2, Costes, N, Cargas),
     % construir salida en orden día 1..N (usar asignación mejorada)
     construir_dias(1, N, Fechas, Disponibles, A2, Candidatos, [], PlanDias),
     !.  % corte: una unica solucion de plan (AC7 determinismo), evita rehacer cmd_plan
 
 coste_de(candidato(_Id, _R, M, _T, _G), M).
-domain_dia(N, A) :- A in 0..N.
 
-% capacidades_dias: para cada día d en 1..n, carga[d] #<= Disponibles[d].
-capacidades_dias(A, Costes, N, Disponibles) :-
-    capacidades_dias_idx(A, Costes, 1, N, Disponibles).
 
-capacidades_dias_idx(_A, _Costes, D, N, []) :- D > N, !.
-capacidades_dias_idx(A, Costes, D, N, [Disponible|Rest]) :-
-    carga_de_dia(A, Costes, D, Carga),
-    Carga #=< Disponible,
-    D1 is D + 1,
-    capacidades_dias_idx(A, Costes, D1, N, Rest).
 
-% carga de un día concreto D: suma de costes de candidatos con A[c] = D.
-% Itera por índices 1..NC de forma determinista.
-carga_de_dia(A, Costes, D, Carga) :-
-    length(A, NC),
-    carga_de_dia_idx(A, Costes, D, 1, NC, 0, Carga).
-
-carga_de_dia_idx(_A, _Costes, _D, Idx, NC, Acc, Acc) :- Idx > NC, !.
-carga_de_dia_idx(A, Costes, D, Idx, NC, Acc, Carga) :-
-    nth1(Idx, A, Ac),
-    nth1(Idx, Costes, Coste),
-    (   (Ac #= D) #<==> B ),
-    Acc1 #= Acc + B * Coste,
-    Idx1 is Idx + 1,
-    carga_de_dia_idx(A, Costes, D, Idx1, NC, Acc1, Carga).
-
-% cargas de todos los días 1..n.
-cargas_todas(A, Costes, N, Cargas) :-
-    cargas_todas_idx(A, Costes, 1, N, Cargas).
-
-cargas_todas_idx(_A, _Costes, D, N, []) :- D > N, !.
-cargas_todas_idx(A, Costes, D, N, [Carga|Rest]) :-
-    carga_de_dia(A, Costes, D, Carga),
-    D1 is D + 1,
-    cargas_todas_idx(A, Costes, D1, N, Rest).
-
-sumlist_clpfd([], 0).
-sumlist_clpfd([H|T], S) :- S #= H + S1, sumlist_clpfd(T, S1).
-
-% Mejora greedy determinista: asigna candidatos no asignados al día con menor
-% hueco donde quepan. Usa aritmética entera pura (sin clpfd) para ser rápida,
-% determinista y terminar siempre. Repite pases hasta que no se asigne ninguno.
+% Mejora greedy determinista: asigna candidatos no asignados al día con MAYOR
+% hueco disponible que admita su coste (desempate por día menor). Usa
+% aritmética entera pura para ser rápida, determinista y terminar siempre.
+% Repite pases hasta que no se asigne ninguno.
 % Al converger, ningún candidato sin asignado cabe en el hueco restante de
 % ningún día (AC5: aprovechamiento fino). No relaja tests ni cambia topes:
 % solo rellena huecos con candidatos que ya cumplen carga <= disponibilidad.
 % plan_mejorar(+A0, +Candidatos, +Costes, +N, +Disponibles, -A)
-% Asigna candidatos no asignados (A0[c] = 0) al día con menor hueco >= coste.
+% Asigna candidatos no asignados (A0[c] = 0) al día con MAYOR hueco disponible
+% que admita el coste, desempate por día menor.
 % Repite pases hasta que ningún candidato quepa. Al terminar, ningún candidato
 % sin asignar cabe en el hueco de ningún día (AC5: aprovechamiento fino). Todo
 % con aritmética entera pura: rápido, determinista y siempre terminante.
@@ -91,7 +49,7 @@ plan_mejorar(A0, Candidatos, Costes, N, Disponibles, A) :-
     cargas_enteras(A0, Costes, N, Cargas0),
     mejorar_bucle(A0, Candidatos, Costes, N, Disponibles, Cargas0, A).
 
-% Carga por día como enteros puros (A ya ground tras labeling/1).
+%% A queda completamente instanciado tras los pases de plan_mejorar/6.
 cargas_enteras(A, Costes, N, Cargas) :-
     cargas_enteras_idx(1, N, A, Costes, Cargas).
 
