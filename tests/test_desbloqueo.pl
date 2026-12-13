@@ -20,10 +20,11 @@ dia_de([_|PlanDias], Id, D) :- dia_de(PlanDias, Id, D).
 % ---- AC4.1 / AC1: prerrequisito cubierto al inicio => trabajable desde el dia 1
 test(tema_prerrequisito_cubierto_inicio_trabajable) :-
     % b requiere a; a esta cubierto (en_progreso) al inicio, b sin datos.
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [b-a],
     Estados = [estado(a, en_progreso), estado(b, sin_datos)],
     Candidatos = [candidato(pb, 1300, 30, [b], con_tema)],
-    asignar_por_preferencia(2, [d1, d2], [60, 60], Candidatos, Estados, Pares,
+    asignar_por_preferencia(Par, 2, [d1, d2], [60, 60], Candidatos, Estados, Pares,
                             1200, Plan),
     dia_de(Plan, pb, 1).
 
@@ -31,11 +32,12 @@ test(tema_prerrequisito_cubierto_inicio_trabajable) :-
 test(tema_desbloqueado_durante_plan_dia_siguiente) :-
     % c requiere b, b requiere a. a cubierto al inicio; b se asigna el dia 1
     % y se cubre, así que c se desbloquea desde el dia 2.
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [b-a, c-b],
     Estados = [estado(a, en_progreso), estado(b, sin_datos), estado(c, sin_datos)],
     Candidatos = [candidato(pb, 1300, 30, [b], con_tema),
                   candidato(pc, 1300, 30, [c], con_tema)],
-    asignar_por_preferencia(3, [d1, d2, d3], [60, 60, 60], Candidatos, Estados,
+    asignar_por_preferencia(Par, 3, [d1, d2, d3], [60, 60, 60], Candidatos, Estados,
                             Pares, 1200, Plan),
     dia_de(Plan, pb, 1),
     dia_de(Plan, pc, Dc),
@@ -45,10 +47,11 @@ test(tema_desbloqueado_durante_plan_dia_siguiente) :-
 test(tema_sin_prerrequisito_cubierto_no_trabajable) :-
     % c requiere b, b requiere a. Ninguno de a ni b se cubre en el plan: no hay
     % candidatos de a ni b, así que c nunca se desbloquea y nunca se asigna.
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [b-a, c-b],
     Estados = [estado(a, sin_datos), estado(b, sin_datos), estado(c, sin_datos)],
     Candidatos = [candidato(pc, 1300, 30, [c], con_tema)],
-    asignar_por_preferencia(5, [d1, d2, d3, d4, d5],
+    asignar_por_preferencia(Par, 5, [d1, d2, d3, d4, d5],
                             [60, 60, 60, 60, 60], Candidatos, Estados, Pares,
                             1200, Plan),
     \+ dia_de(Plan, pc, _).
@@ -128,13 +131,14 @@ test(tema_ausente_en_estados_progresa_a_en_progreso) :-
 % con su prerrequisito b sin cubrir y NUNCA se ofrecia: el dia 4 quedaba
 % vacio teniendo cupo, es decir el desbloqueo no operaba.
 test(tema_desbloqueado_con_hueco_se_asigna) :-
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [b-a, c-b, w-b, w-c],
     Estados = [estado(a, en_progreso), estado(b, sin_datos),
                estado(c, sin_datos), estado(w, sin_datos)],
     Candidatos = [candidato(pb, 1300, 30, [b], con_tema),
                   candidato(pc, 1300, 30, [c], con_tema),
                   candidato(pw, 1300, 30, [w], con_tema)],
-    asignar_por_preferencia(4, [d1, d2, d3, d4], [30, 0, 30, 30],
+    asignar_por_preferencia(Par, 4, [d1, d2, d3, d4], [30, 0, 30, 30],
                             Candidatos, Estados, Pares, 1200, Plan),
     dia_de(Plan, pb, 1),
     dia_de(Plan, pc, 3),
@@ -144,12 +148,13 @@ test(tema_desbloqueado_con_hueco_se_asigna) :-
 % Los problemas de B se asignan desde el dia 1; los de C solo a partir del dia
 % siguiente a la asignacion de un problema de B.
 test(no_asigna_antes_de_cubrir_ancestros) :-
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [b-a, c-b],
     Estados = [estado(a, en_progreso), estado(b, sin_datos), estado(c, sin_datos)],
     Candidatos = [candidato(pa, 1300, 30, [a], con_tema),
                   candidato(pb, 1300, 30, [b], con_tema),
                   candidato(pc, 1300, 30, [c], con_tema)],
-    asignar_por_preferencia(4, [d1, d2, d3, d4],
+    asignar_por_preferencia(Par, 4, [d1, d2, d3, d4],
                             [60, 60, 60, 60], Candidatos, Estados, Pares,
                             1200, Plan),
     dia_de(Plan, pb, 1),
