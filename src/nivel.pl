@@ -24,10 +24,16 @@ nivel_del_historial(Par, Intentos, Catalogo, Nivel) :-
         nivel_inicial(Par, Nivel)
     ).
 
+% nivel_inicial(+Par, -Nivel): nivel por defecto cuando hay pocos aciertos nuevos.
+nivel_inicial(Par, Nivel) :- param_valor(Par, nivel_inicial, Nivel).
+
+% dias_por_defecto(+Par, -Dias): numero de dias por defecto del plan.
+dias_por_defecto(Par, Dias) :- param_valor(Par, dias_por_defecto, Dias).
+
 % aciertos_nuevos(+Par, +Intentos, +Catalogo, +Vistos, -Aciertos)
 % Filtra intentos con veredicto acierto cuyo problema no haya aparecido
 % antes en el historial (Vistos acumula los problemas ya vistos).
-aciertos_nuevos(_, [], _, []).
+aciertos_nuevos(_, [], _, _, []).
 aciertos_nuevos(Par, [I|Rest], Catalogo, Vistos, Aciertos) :-
     (   veredicto_intento(Par, I, Catalogo, acierto, _Motivos),
         intento_problema(I, Id),
