@@ -146,7 +146,7 @@ f2e2e_plan_repasos(ArgsExtra, Dict) :-
                                      '--dias','14',
                                      '--parametros',ParamPath,
                                      '--salida',SalidaPath], FullArgs),
-                    cmd_plan(FullArgs),
+                    once(cmd_plan(FullArgs)),
                     open(SalidaPath, read, In, [encoding(utf8)]),
                     json_read_dict(In, Dict),
                     close(In)
@@ -189,7 +189,7 @@ f2e2e_plan_default(ArgsExtra, Dict) :-
                     '--hoy','2026-11-23',
                     '--dias','14'|ArgsExtra],
                    ['--salida', SalidaPath], FullArgs),
-            cmd_plan(FullArgs),
+            once(cmd_plan(FullArgs)),
             open(SalidaPath, read, In, [encoding(utf8)]),
             json_read_dict(In, Dict),
             close(In)
@@ -202,14 +202,14 @@ f2e2e_plan_default(ArgsExtra, Dict) :-
 %   cmd_plan directo con fixtures de repasos (historial_fallos.csv,
 %   parametros por defecto) escribiendo en SalidaPath. Para reproducibilidad.
 f2e2e_plan_a_fichero(SalidaPath) :-
-    cmd_plan(['--catalogo','tests/fixtures/catalogo_plan.json',
-              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
-              '--historial','tests/fixtures/historial_fallos.csv',
-              '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
-              '--nivel','1200',
-              '--hoy','2026-11-23',
-              '--dias','14',
-              '--salida',SalidaPath]).
+    once(cmd_plan(['--catalogo','tests/fixtures/catalogo_plan.json',
+                   '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                   '--historial','tests/fixtures/historial_fallos.csv',
+                   '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
+                   '--nivel','1200',
+                   '--hoy','2026-11-23',
+                   '--dias','14',
+                   '--salida',SalidaPath])).
 
 % ---------------------------------------------------------------------------
 % Helpers locales para leer el JSON de salida (sin cambios).

@@ -22,7 +22,7 @@ plan_direct(Args, Dict) :-
     setup_call_cleanup(
         tmp_file(replan, SalidaPath),
         (   append(Args, ['--salida', SalidaPath], FullArgs),
-            cmd_plan(FullArgs),
+            once(cmd_plan(FullArgs)),
             open(SalidaPath, read, In, [encoding(utf8)]),
             json_read_dict(In, Dict),
             close(In)
@@ -38,7 +38,7 @@ replan_direct(Args, Dict) :-
     setup_call_cleanup(
         tmp_file(replan, SalidaPath),
         (   append(Args, ['--salida', SalidaPath], FullArgs),
-            cmd_replanificar(FullArgs),
+            once(cmd_replanificar(FullArgs)),
             open(SalidaPath, read, In, [encoding(utf8)]),
             json_read_dict(In, Dict),
             close(In)
@@ -52,7 +52,7 @@ replan_direct(Args, Dict) :-
 %   comparar los bytes de dos ejecuciones (determinismo, AC6).
 replan_a_fichero(SalidaPath, Args) :-
     append(Args, ['--salida', SalidaPath], FullArgs),
-    cmd_replanificar(FullArgs).
+    once(cmd_replanificar(FullArgs)).
 
 % leer_plan_json(+Path, -DictJSON)
 leer_plan_json(Path, Dict) :-

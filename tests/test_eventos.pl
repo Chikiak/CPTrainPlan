@@ -23,7 +23,7 @@ eventos_plan(Args, Dict) :-
     setup_call_cleanup(
         tmp_file(eventos, SalidaPath),
         (   append(Args, ['--salida', SalidaPath], ArgsSalida),
-            cmd_plan(ArgsSalida),
+            once(cmd_plan(ArgsSalida)),
             setup_call_cleanup(
                 open(SalidaPath, read, In, [encoding(utf8)]),
                 json_read_dict(In, Dict),
