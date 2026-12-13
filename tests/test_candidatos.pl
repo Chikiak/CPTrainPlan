@@ -268,13 +268,13 @@ test(error_nivel_faltante) :-
     ejecutar_cli_candidatos('swipl src/main.pl candidatos --catalogo tests/fixtures/catalogo_candidatos.json --prerrequisitos tests/fixtures/prerrequisitos_mini.csv --historial tests/fixtures/historial_candidatos.csv', Codigo, _Salida, Error),
     assertion(Codigo = 1),
     assertion(sub_string(Error, _, _, _, 'error:')),
-    assertion(sub_string(Error, _, _, _, '--nivel')).
+    assertion(sub_string(Error, _, _, _, 'falta_nivel')).
 
 test(error_nivel_invalido) :-
     ejecutar_cli_candidatos('swipl src/main.pl candidatos --catalogo tests/fixtures/catalogo_candidatos.json --prerrequisitos tests/fixtures/prerrequisitos_mini.csv --historial tests/fixtures/historial_candidatos.csv --nivel invalido', Codigo, _Salida, Error),
     assertion(Codigo = 1),
     assertion(sub_string(Error, _, _, _, 'error:')),
-    assertion(sub_string(Error, _, _, _, '--nivel')).
+    assertion(sub_string(Error, _, _, _, 'nivel_no_entero_o_negativo')).
 
 es_linea_candidato(Linea) :-
     sub_string(Linea, 0, _, _, 'candidato: ').

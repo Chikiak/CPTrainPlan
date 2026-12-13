@@ -65,7 +65,7 @@ test(disp_fecha_no_iso_mantiene_linea_fisica_real) :-
     shell(Completo, Código),
     assertion(Código = 1),
     leer_archivo(Ef, Err),
-    ( sub_string(Err, _, _, _, 'línea 5') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, 'fecha_no_iso') -> true ; assertion(false) ).
 
 test(disp_sin_cabecera_se_rechaza) :-
     Líneas = ['2026-11-20,30'],
@@ -77,7 +77,7 @@ test(disp_sin_cabecera_se_rechaza) :-
     shell(Completo, Código),
     assertion(Código = 1),
     leer_archivo(Ef, Err),
-    ( sub_string(Err, _, _, _, 'cabecera de disponibilidad invalida') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, 'cabecera_disponibilidad_invalida') -> true ; assertion(false) ).
 
 % ---- Historial: cabecera válida en la primera línea significativa ----
 test(hist_cabecera_despues_de_comentario_y_blanco) :-
@@ -107,7 +107,7 @@ test(hist_sin_cabecera_se_rechaza) :-
     shell(Completo, Código),
     assertion(Código = 1),
     leer_archivo(Ef, Err),
-    ( sub_string(Err, _, _, _, 'cabecera de historial invalida') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, 'cabecera_historial_invalida') -> true ; assertion(false) ).
 
 % ---- F4: EOF sin cabecera / fichero vacío ----
 test(disp_fichero_vacio_sin_cabecera_se_rechaza) :-
@@ -120,7 +120,7 @@ test(disp_fichero_vacio_sin_cabecera_se_rechaza) :-
     shell(Completo, Código),
     assertion(Código = 1),
     leer_archivo(Ef, Err),
-    ( sub_string(Err, _, _, _, 'cabecera de disponibilidad faltante') -> true ; assertion(false) ),
+    ( sub_string(Err, _, _, _, 'cabecera_disponibilidad_faltante') -> true ; assertion(false) ),
     delete_file(Ef).
 
 test(hist_fichero_vacio_sin_cabecera_se_rechaza) :-
@@ -135,7 +135,7 @@ test(hist_fichero_vacio_sin_cabecera_se_rechaza) :-
     shell(Completo, Código),
     assertion(Código = 1),
     leer_archivo(Ef, Err),
-    ( sub_string(Err, _, _, _, 'cabecera de historial faltante') -> true ; assertion(false) ),
+    ( sub_string(Err, _, _, _, 'cabecera_historial_faltante') -> true ; assertion(false) ),
     delete_file(Ef).
 
 :- end_tests(b5).

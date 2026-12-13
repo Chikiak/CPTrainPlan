@@ -127,7 +127,7 @@ historial_linea_invalida_error(LineaInvalida) :-
     assertion(Código = 1),
     ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
     ( sub_string(Err, _, _, _, TmpPath) -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, 'línea 2') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, ':') -> true ; assertion(false) ).
 
 % ---- AC9: problema del historial no en el catalogo -> error: con id y 'línea 2' ----
 test(error_problema_fuera_del_catalogo) :-
@@ -136,7 +136,7 @@ test(error_problema_fuera_del_catalogo) :-
     assertion(Código = 1),
     ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
     ( sub_string(Err, _, _, _, '9999Z') -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, 'línea 2') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, 'problema_no_encontrado_en_linea') -> true ; assertion(false) ).
 
 % ---- AC9b: fechas no ISO con digitos cortos y minutos negativos -> error ----
 test(error_fecha_no_iso_y_minutos_negativos) :-

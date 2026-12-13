@@ -206,7 +206,7 @@ test(b2_hoy_formato_iso_rechazado) :-
     (   sub_string(Stderr, _, _, _, 'hoy') -> true
     ;   assertion(false)
     ),
-    (   sub_string(Stderr, _, _, _, 'YYYY-MM-DD') -> true
+    (   sub_string(Stderr, _, _, _, 'fecha_iso') -> true
     ;   assertion(false)
     ).
 

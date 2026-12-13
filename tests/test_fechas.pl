@@ -107,7 +107,8 @@ fecha_mala_en_historial(BadFecha) :-
                             'tests/fixtures/disponibilidad_plan.csv',
                             SalidaPath, Code, _Stdout, Stderr),
                 Code =:= 1,
-                fechas_empieza_por(Stderr, "error: fecha no ISO en "),
+                fechas_empieza_por(Stderr, "error: "),
+                fechas_contiene(Stderr, "fecha_no_iso"),
                 fechas_contiene(Stderr, BadFecha)
             ),
             fechas_limpiar(SalStream, SalidaPath)),
@@ -129,7 +130,8 @@ fecha_mala_en_disponibilidad(BadFecha) :-
                 fechas_plan('tests/fixtures/historial_plan.csv',
                             DispPath, SalidaPath, Code, _Stdout, Stderr),
                 Code =:= 1,
-                fechas_empieza_por(Stderr, "error: fecha no ISO en "),
+                fechas_empieza_por(Stderr, "error: "),
+                fechas_contiene(Stderr, "fecha_no_iso"),
                 fechas_contiene(Stderr, BadFecha)
             ),
             fechas_limpiar(SalStream, SalidaPath)),
@@ -151,7 +153,7 @@ test(opcion_repetida_error_claro) :-
                              '--salida', SalidaPath],
                             Code, _Stdout, Stderr),
             Code =:= 1,
-            fechas_empieza_por(Stderr, "error: opción repetida: --nivel")
+            fechas_empieza_por(Stderr, "error: argumentos: opcion_repetida")
         ),
         fechas_limpiar(SalStream, SalidaPath)).
 
@@ -168,7 +170,7 @@ test(hoy_imposible_rechazado) :-
                      '--dias', '2'],
                     Code, _Stdout, Stderr),
     Code =:= 1,
-    fechas_empieza_por(Stderr, "error: --hoy debe tener formato ISO YYYY-MM-DD: 2026-02-31").
+    fechas_empieza_por(Stderr, "error: argumentos: hoy_no_es_fecha_iso").
 
 % ---------------------------------------------------------------------------
 % AC2: determinismo de los helpers de fecha (bisiesto/dia_valido_mes)
