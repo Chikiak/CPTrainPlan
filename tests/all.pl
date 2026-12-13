@@ -1,4 +1,5 @@
 :- set_prolog_flag(encoding, utf8).
+:- setenv('LC_CTYPE','C.UTF-8').
 % Arnés de pruebas del proyecto CPTrainPlan.
 % Carga los módulos y las pruebas de F0-01 a F0-04, con rutas relativas
 % al propio tests/all.pl.
