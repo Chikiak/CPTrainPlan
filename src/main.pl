@@ -192,15 +192,7 @@ chequear_requerido(Rutas, Nombre) :-
 ruta_de(Rutas, Nombre, Camino) :-
     (   member(Nombre=Camino, Rutas) -> true ; Camino = none ).
 
-indice_catalogo(Catalogo, Indice) :-
-    (   problemas_lista(Catalogo, Lista)
-    ->  true
-    ;   Lista = []
-    ),
-    maplist(par_problema, Lista, Pares),
-    dict_create(Indice, catalogo_indice, Pares).
 
-par_problema(P, Id-P) :- problema_id(P, Id).
 
 % Analiza las opciones de los subcomandos de F0. Cualquier opción desconocida,
 % bandera sin valor o bandera repetida emite 'error:' en user_error y termina

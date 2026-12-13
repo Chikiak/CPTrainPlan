@@ -100,3 +100,13 @@ problema_o_error(Cat, Id, P) :-
     ;
         throw(error(dato_invalido(catalogo, problema_desconocido(Id)), _))
     ).
+
+% Indice del catalogo: mapeo de identificador a problema, construido una vez.
+indice_catalogo(Lista, Idx) :-
+    foldl(agregar_al_indice, Lista, #{}, Idx).
+
+agregar_al_indice(P, Acc, Nuevo) :-
+    problema_id(P, Id),
+    put_dict(Id, Acc, P, Nuevo).
+
+find_problema_idx(Idx, Id, P) :- get_dict(Id, Idx, P).
