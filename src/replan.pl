@@ -8,6 +8,16 @@
 :- use_module(library(lists)).
 :- use_module(library(json)).
 
+% con_archivo(+Ruta, +Goal): abre Ruta para lectura con UTF-8, llama a Goal
+% en el contexto del stream y lo cierra tras la llamada. Si Goal lanza
+% syntax_error/1 se traduce a sintaxis_archivo(Ruta, Formal).
+con_archivo(Ruta, Goal) :-
+    setup_call_cleanup(
+        open(Ruta, read, In, [encoding(utf8)]),
+        catch(Goal, error(syntax_error(Formal), _),
+              throw(error(sintaxis_archivo(Ruta, Formal), _))),
+        close(In)).
+
 % ===========================================================================
 % Lectura del plan vigente (RF-8.1)
 %   json_read_dict devuelve strings; fechas/IDs/tipos/estados se convierten
@@ -28,27 +38,17 @@
 %     AvisosOrig: avisos del plan vigente original.
 leer_plan_vigente(Ruta, plan_vigente(HoyAtom, Nivel, DiasVig, AvisosOrig)) :-
     (   exists_file(Ruta) -> true
-    ;   format(user_error, 'error: no se encuentra el plan vigente: ~s~n', [Ruta]),
-        halt(1)
+    ;   throw(error(dato_invalido(Ruta, archivo_no_encontrado), _))
     ),
-    (   catch(
-            setup_call_cleanup(
-                open(Ruta, read, In, [encoding(utf8)]),
-                json_read_dict(In, Dict),
-                close(In)
-            ),
-            _E,
-            (   format(user_error, 'error: JSON mal formado en el plan vigente: ~s~n', [Ruta]),
-                halt(1)
-            )
-        ) -> true
-    ;   false
-    ),
+    setup_call_cleanup(
+        open(Ruta, read, In, [encoding(utf8)]),
+        catch(json_read_dict(In, Dict), error(syntax_error(Formal), _),
+              throw(error(sintaxis_archivo(Ruta, Formal), _))),
+        close(In)),
     (   get_dict(hoy, Dict, HoyRaw),
         atom_string(HoyAtom, HoyRaw),
         fecha_iso_valida(HoyAtom) -> true
-    ;   format(user_error, 'error: el plan vigente no tiene hoy valido: ~s~n', [Ruta]),
-        halt(1)
+    ;   throw(error(dato_invalido(Ruta, plan_vigente_hoy_invalido), _))
     ),
     (   get_dict(nivel, Dict, NivelRaw) ->
         (   integer(NivelRaw) ->
@@ -59,14 +59,13 @@ leer_plan_vigente(Ruta, plan_vigente(HoyAtom, Nivel, DiasVig, AvisosOrig)) :-
         NivelAtom >= 0,
         Nivel = NivelAtom
     ;
-        format(user_error, 'error: el plan vigente no tiene nivel entero >= 0: ~s~n', [Ruta]),
-        halt(1)
+        throw(error(dato_invalido(Ruta, plan_vigente_nivel_invalido), _))
     ),
     (   get_dict(dias, Dict, DiasRaw),
         is_list(DiasRaw),
         DiasRaw \= [] -> true
-    ;   format(user_error, 'error: el plan vigente no tiene dias (lista no vacia): ~s~n', [Ruta]),
-        halt(1)
+    ;
+        throw(error(dato_invalido(Ruta, plan_vigente_sin_dias), _))
     ),
     (   get_dict(avisos, Dict, AvisosOrig0) -> AvisosOrig = AvisosOrig0
     ;   AvisosOrig = []
@@ -302,11 +301,11 @@ build_repasos_lista([], _, _, []).
 build_repasos_lista([Id|Ids], RepasosLista, Cat, [Rep|RestR]) :-
     (   member(repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas), RepasosLista) ->
         Rep = repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)
-    ;   find_problema(Cat, Id, P),
+    ;   problema_o_error(Cat, Id, P),
         problema_rating(P, Rating),
         problema_tags(P, Tags),
         % Minutos reales: el limite de la tabla limite_tiempo para ese rating.
-        limite_por_rating(Rating, Minutos),
+        rating_o_error(parametros, Rating, Minutos),
         Rep = repaso(Id, '1900-01-01', 'replan pendiente sin historial', Rating, Minutos, Tags)
     ),
     build_repasos_lista(Ids, RepasosLista, Cat, RestR).
@@ -316,10 +315,10 @@ build_repasos_lista([Id|Ids], RepasosLista, Cat, [Rep|RestR]) :-
 %   reales sacados del catalogo (Minutos = limite_por_rating(Rating)).
 build_nuevos_pendientes(_Cat, [], []).
 build_nuevos_pendientes(Cat, [Id|Ids], [Cand|Rest]) :-
-    find_problema(Cat, Id, P),
+    problema_o_error(Cat, Id, P),
     problema_rating(P, Rating),
     problema_tags(P, Tags),
-    limite_por_rating(Rating, Minutos),
+    rating_o_error(parametros, Rating, Minutos),
     (   Tags = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ),
@@ -436,7 +435,7 @@ repartir_nuevos_debiles(Cat, Estados, [Id|Rest], Debiles, [Id|Normales]) :-
     repartir_nuevos_debiles(Cat, Estados, Rest, Debiles, Normales).
 
 nuevo_tiene_tema_debil(Cat, Estados, Id) :-
-    find_problema(Cat, Id, P),
+    problema_o_error(Cat, Id, P),
     problema_tags(P, Tags),
     member(Tag, Tags),
     memberchk(estado(Tag, debil), Estados),
