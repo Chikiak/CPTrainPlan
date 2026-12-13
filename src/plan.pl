@@ -17,6 +17,7 @@ construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias) :-
     length(Fechas, N),
     maplist(coste_de, Candidatos, Costes),
     length(A, NC),
+    asignar_ceros(A),
     % resolver: partida factible (todos los candidatos sin asignar, día 0) y
     % mejora greedy determinista. plan_mejorar/6 solo coloca un candidato si
     % cabe en el hueque restante (carga <= disponibilidad).
@@ -29,6 +30,11 @@ construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias) :-
     !.  % corte: una unica solucion de plan (AC7 determinismo), evita rehacer cmd_plan
 
 coste_de(candidato(_Id, _R, M, _T, _G), M).
+
+% Inicializa la asignacion A con todos los candidatos sin asignar (dia 0),
+% sin CLP(FD): enteros puros para que =:= y is funcionen ground.
+asignar_ceros([]).
+asignar_ceros([0|T]) :- asignar_ceros(T).
 
 
 
