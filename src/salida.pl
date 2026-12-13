@@ -23,8 +23,7 @@ escribir_plan(Hoy, Nivel, _Dias, PlanDias, Candidatos, Cat, Estados,
             close(Out)
         )
     ;
-        format(user_error, 'error: no se encuentra la carpeta de salida: ~s~n', [Ruta]),
-        halt(1)
+        throw(error(dato_invalido(Ruta, carpeta_de_salida_no_encontrada), _))
     ).
 
 % Verifica que el directorio padre de la ruta exista.
@@ -117,7 +116,7 @@ dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
 %   Campos y orden del contrato F0-06, con estado=Estado al final (aditivo, AC3).
 item_a_json(_Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
             candidato(Id, _Rating, Minutos, _Temas, _Grupo), Dict) :-
-    find_problema(Cat, Id, P),
+    problema_o_error(Cat, Id, P),
     problema_nombre(P, Nombre),
     problema_enlace(P, Enlace),
     problema_rating(P, Rating),
@@ -206,6 +205,5 @@ escribir_json_dict(Dict, Ruta) :-
             close(Out)
         )
     ;
-        format(user_error, 'error: no se encuentra la carpeta de salida: ~s~n', [Ruta]),
-        halt(1)
+        throw(error(dato_invalido(Ruta, carpeta_de_salida_no_encontrada), _))
     ).

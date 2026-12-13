@@ -72,7 +72,7 @@ repaso_de_veredicto(Fecha, Problema, Motivos, Intentos, Catalogo,
     ;   throw(error(motivos_vacios_en_fallo(Problema, Fecha),
                    'src/repasos.pl:repaso_de_veredicto/6'))
     ),
-    find_problema(Catalogo, Problema, P),
+    problema_o_error(Catalogo, Problema, P),
     problema_rating(P, Rating),
     problema_tags(P, Temas),
     intento_del_fallo(Intentos, Problema, Fecha, Minutos).
