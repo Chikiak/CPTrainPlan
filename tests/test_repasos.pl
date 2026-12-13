@@ -79,7 +79,7 @@ test(lista_sin_duplicados_determinista) :-
     ],
     % 1850A aparece UNA vez, DESPUES de 1850B1 (su ultimo fallo es mas
     % reciente), con la FechaFallado, Motivo y Minutos del ultimo fallo.
-    lista_repasos(Intentos, Cat, Lista1),
+    lista_repasos(Par, Intentos, Cat, Lista1),
     assertion(Lista1 = [
         repaso('1850B1', '2026-11-21', tiempo, 1000, 25, ["implementation","math"]),
         repaso('1850A',  '2026-11-23', tiempo, 800,  30, ["implementation","math"])
@@ -88,7 +88,7 @@ test(lista_sin_duplicados_determinista) :-
             SoloA),
     assertion(SoloA = [repaso('1850A', '2026-11-23', tiempo, 800, 30, _)]),
     % determinismo: dos ejecuciones con el mismo historial dan la misma lista
-    lista_repasos(Intentos, Cat, Lista2),
+    lista_repasos(Par, Intentos, Cat, Lista2),
     assertion(Lista1 = Lista2).
 
 % ---- Regresion: dos fallos del MISMO problema en la MISMA fecha ----
