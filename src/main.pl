@@ -10,7 +10,6 @@
 
 :- use_module(library(lists)).
 :- use_module(library(json)).
-:- use_module(library(clpfd)).
 
 % Carga los módulos de F0-01 a F0-05.
 :- initialization((
