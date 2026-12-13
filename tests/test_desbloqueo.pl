@@ -156,4 +156,29 @@ test(no_asigna_antes_de_cubrir_ancestros) :-
     dia_de(Plan, pc, Dc),
     Dc >= 2.
 
+% Definiciones movidas de src/temas.pl (borradas por codigo muerto;
+% necesarias por el test estados_con_asignados_progreso_monotono).
+estados_con_asignados(EstadosIniciales, Asignados, EstadosDia) :-
+    (   Asignados = [] ->
+        EstadosDia = [dia_estados(1, EstadosIniciales)]
+    ;
+        max_dia_asignado(Asignados, MaxD),
+        Limite is MaxD + 2,
+        estados_para_dias(1, Limite, Asignados, EstadosIniciales, EstadosDia)
+    ).
+
+estados_para_dias(D, Limite, _Asignados, _Estados, []) :- D >= Limite, !.
+estados_para_dias(D, Limite, Asignados, EstadosPrevios,
+                  [dia_estados(D, EstadosDia)|Resto]) :-
+    estados_dia(EstadosPrevios, Asignados, D, EstadosDia),
+    D1 is D + 1,
+    estados_para_dias(D1, Limite, Asignados, EstadosDia, Resto).
+
+estados_dia(EstadosBase, Asignados, D, EstadosDia) :-
+    findall(estado(Tema, EstadoNuevo),
+            (   member(estado(Tema, EstadoBase), EstadosBase),
+                efecto_acierto_para_dia(Tema, Asignados, D, EstadoBase, EstadoNuevo)
+            ),
+            EstadosDia).
+
 :- end_tests(desbloqueo).

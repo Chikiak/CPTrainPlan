@@ -151,9 +151,9 @@ test(multietiqueta_no_deja_otro_tema_sin_cupo) :-
         candidato('X5', 1300, 30, ["a", "b"], con_tema),
         candidato('Z1', 1300, 30, ["b"], con_tema)
     ],
-    Cat = catalogo{result:resultado{problems:[problema{tags:["a", "b"]}]}},
+    _Cat = catalogo{result:resultado{problems:[problema{tags:["a", "b"]}]}},
     ordenar_por_cercania(Candidatos, 1200, Ordenados),
-    seleccionar_por_tema_y_total(Cat, Ordenados, [], [], 1200, Seleccionados),
+    seleccionar_por_tema_y_total(Ordenados, [], [], 1200, Seleccionados),
     assertion(\+ member(candidato('X1', _, _, _, _), Seleccionados)),
     assertion(member(candidato('Z1', _, _, _, _), Seleccionados)),
     ids_de_tema(Seleccionados, "a", IdsA),
@@ -167,11 +167,11 @@ test(tope_total_con_catalogo_sintetico) :-
         candidatos_para_tope_total(0, Candidatos),
         assertion(length(Candidatos, 205)),
         maplist(candidato_a_problema, Candidatos, Problemas),
-        Cat = catalogo{result:resultado{problems:Problemas}},
+        _Cat = catalogo{result:resultado{problems:Problemas}},
         ordenar_por_cercania(Candidatos, 1200, Ordenados),
         length(Esperados, 200),
         append(Esperados, _, Ordenados),
-        seleccionar_por_tema_y_total(Cat, Ordenados, [], [], 1200, Seleccionados),
+        seleccionar_por_tema_y_total(Ordenados, [], [], 1200, Seleccionados),
         assertion(Seleccionados == Esperados)
     )).
 

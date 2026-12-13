@@ -4,6 +4,10 @@
 :- consult('../src/pesos.pl').
 :- consult('../config/parametros.pl').
 
+% Definicion movida de src/pesos.pl (se borro de src por ser codigo muerto;
+% el test orden_importancia_pesos_respetado la necesita).
+orden_pesos([debil, banda, progresiva, variedad]).
+
 :- begin_tests(pesos).
 
 % ---- AC1 / AC2: los pesos se leen del archivo de parametros y ninguno
