@@ -4,7 +4,6 @@
 %% hueco disponible que admita su coste (desempate por día menor) y
 %% refinando el resultado con pases sucesivos. No se usa CLP(FD).
 
-:- style_check(-singleton).
 :- use_module(library(lists)).
 
 % construir_plan(+N, +Fechas, +Disponibles, +Candidatos, -PlanDias)
@@ -24,7 +23,7 @@ construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias) :-
     % mejora greedy determinista: asignar candidatos no asignados si caben
     plan_mejorar(A, Candidatos, Costes, N, Disponibles, A2),
     % reconstruir cargas con la asignación mejorada (enteros puros)
-    cargas_enteras(A2, Costes, N, Cargas),
+    cargas_enteras(A2, Costes, N, _Cargas),
     % construir salida en orden día 1..N (usar asignación mejorada)
     construir_dias(1, N, Fechas, Disponibles, A2, Candidatos, [], PlanDias),
     !.  % corte: una unica solucion de plan (AC7 determinismo), evita rehacer cmd_plan
@@ -87,12 +86,12 @@ mejorar_bucle(A, Candidatos, Costes, N, Disponibles, Cargas, A2) :-
     ).
 
 % Un pase por los candidatos (por índice 1..NC).
-mejorar_pase(_A, [], _, _, _, Cargas, A, Cargas, false).
+mejorar_pase(_, [], _, _, _, Cargas, _, Cargas, false).
 mejorar_pase(A, [C|Cs], Costes, N, Disponibles, Cargas, A2, Cargas2, Cambio) :-
     mejorar_pase_idx(A, [C|Cs], Costes, N, Disponibles, Cargas, 1, A2, Cargas2, Cambio).
 
 mejorar_pase_idx(A, [], _, _, _, Cargas, _, A, Cargas, false).
-mejorar_pase_idx(A, [C|Cs], Costes, N, Disponibles, Cargas, Idx, A2, Cargas2, Cambio) :-
+mejorar_pase_idx(A, [_C|Cs], Costes, N, Disponibles, Cargas, Idx, A2, Cargas2, Cambio) :-
     nth1(Idx, A, DiaActual),
     (   DiaActual =:= 0 ->
         nth1(Idx, Costes, Coste),

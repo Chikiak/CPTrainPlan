@@ -4,24 +4,6 @@
 
 :- use_module(library(lists)).
 :- use_module(library(json)).
-:- style_check(-singleton).
-
-% escribir_plan(+Hoy, +Nivel, +Dias, +PlanDias, +Candidatos, +Cat, +Estados,
-%               +RepasosCompletos, +Ruta)
-%   Capa de compatibilidad F0-06/F2-03: sin eventos, avisos ni hechos.
-escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
-              RepasosCompletos, Ruta) :-
-    escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
-                  RepasosCompletos, [], [], [], Ruta).
-
-% escribir_plan(+Hoy, +Nivel, +Dias, +PlanDias, +Candidatos, +Cat, +Estados,
-%               +RepasosCompletos, +EventosMeta, +Avisos, +Ruta)
-%   Capa de compatibilidad F3-03: sin lista de hechos (todos pendientes salvo
-%   lo que diga el historial/resueltos cuando se pase Hechos).
-escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
-              RepasosCompletos, EventosMeta, Avisos, Ruta) :-
-    escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
-                  RepasosCompletos, EventosMeta, Avisos, [], Ruta).
 
 % escribir_plan(+Hoy, +Nivel, +Dias, +PlanDias, +Candidatos, +Cat, +Estados,
 %               +RepasosCompletos, +EventosMeta, +Avisos, +Hechos, +Ruta)
@@ -30,7 +12,7 @@ escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
 %   los ítems de evento (F3-03). Avisos = lista de strings para el campo JSON.
 %   Hechos = lista de ids de problemas ya hechos (intento Fecha >= Hoy o
 %   --resueltos); cada ítem lleva estado=hecho si su id esta en Hechos.
-escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
+escribir_plan(Hoy, Nivel, _Dias, PlanDias, Candidatos, Cat, Estados,
               RepasosCompletos, EventosMeta, Avisos, Hechos, Ruta) :-
     plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
                 RepasosCompletos, EventosMeta, Avisos, Hechos, JsonTerm),
