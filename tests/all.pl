@@ -22,6 +22,9 @@
 :- consult('../src/preferencias.pl').
 :- consult('../src/eventos.pl').
 :- consult('../src/replan.pl').
+% cmd_plan/1, cmd_replanificar/1 y project_root/1 (resolucion de rutas
+% relativas) se necesitan para llamar al nucleo directamente desde las pruebas.
+:- consult('../src/main.pl').
 
 :- consult('test_catalogo.pl').
 :- consult('test_disponibilidad.pl').

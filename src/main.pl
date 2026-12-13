@@ -52,7 +52,15 @@
     consult(ReplanSrc)
 )).
 
-:- initialization(main, main).
+% Al consultarse como biblioteca (tests/all.pl) argv esta vacio y no se
+% arranca main/0 (evitaria halt(1) durante la carga). Al invocarse como
+% script (`swipl src/main.pl ...`) argv lleva el subcomando y se ejecuta igual
+% que antes; el comportamiento observable de la CLI no cambia.
+:- initialization((   current_prolog_flag(argv, Argv),
+                    Argv = [_|_]
+                ->  main
+                ;   true
+                ), main).
 
 main :-
     catch(main_, Error, reportar_y_salir(Error)).
