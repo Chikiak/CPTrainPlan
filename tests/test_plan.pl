@@ -169,10 +169,10 @@ test(plan_determinista) :-
     construir_plan(N, Fechas, Disponibles, Candidatos, Plan2),
     Plan1 = Plan2.
 
-% ---- AC8: usa library(clpfd) ----
-test(modelo_usa_clpfd) :-
-    shell('grep -q clpfd src/plan.pl', Code),
-    Code =:= 0.
+% ---- AC8: no usa library(clpfd) ----
+test(modelo_no_usa_clpfd) :-
+    shell('grep -rn clpfd src/', Code),
+    Code =:= 1.
 
 % ---- AC9: falta fecha de disponibilidad -> error ----
 test(error_falta_disponibilidad_de_un_dia) :-
@@ -187,6 +187,36 @@ test(error_falta_disponibilidad_de_un_dia) :-
         assertion(false)
     ;   true
     ).
+
+% ---- Carga por dia menor o igual que la capacidad disponible ----
+test(carga_dia_menor_igual_capacidad) :-
+    cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    Pares = [(dp-math), (graphs-dp), (greedy-math)],
+    Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
+    Resueltos = [],
+    Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
+    Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
+    length(Fechas, N),
+    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
+    maplist(carga_ok_con_disp, PlanDias, Disponibles).
+
+% ---- Ningun identificador de problema repetido entre los dias del plan ----
+test(ids_unicos_entre_dias) :-
+    cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    Pares = [(dp-math), (graphs-dp), (greedy-math)],
+    Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
+    Resueltos = [],
+    Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
+    Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
+    length(Fechas, N),
+    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
+    maplist(ids_de_dia, PlanDias, TodasIds),
+    append(TodasIds, Todos),
+    length(Todos, Total),
+    list_to_set(Todos, SinDups),
+    length(SinDups, Total).
 
 % ---- AC10: escala con catalogo sintetico de 3000 problemas ----
 test(plan_14_dias_catalogo_sintetico) :-
