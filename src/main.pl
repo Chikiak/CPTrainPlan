@@ -76,6 +76,8 @@ reportar_y_salir(Error) :-
     format(user_error, 'error: ~w~n', [Msg]),
     halt(1).
 
+mensaje_error(error(dato_invalido(Origen, archivo_no_encontrado), _), Msg) :- !,
+    format(atom(Msg), 'no se encuentra el archivo de parámetros: ~w', [Origen]).
 mensaje_error(error(dato_invalido(Origen, Detalle), _), Msg) :- !,
     format(atom(Msg), '~w: ~w', [Origen, Detalle]).
 mensaje_error(error(sintaxis_archivo(Ruta, Detalle), _), Msg) :- !,
@@ -125,6 +127,80 @@ resolve(Path, Full) :-
         atom_concat(Prefix, Path, Full)
     ).
 
+% Nombres de rutas que forma el contexto.
+nombre_ruta(historial). nombre_ruta(disponibilidad). nombre_ruta(prerrequisitos).
+nombre_ruta(verificaciones). nombre_ruta(plan_vigente). nombre_ruta(salida).
+nombre_ruta(catalogo). nombre_ruta(parametros).
+
+%% cargar_contexto(+Opciones, +Requeridos, -Ctx)
+%% Ctx = ctx{raiz:Raiz, parametros:Par, catalogo:Cat, indice:Idx,
+%%           rutas:rutas{historial:R1, disponibilidad:R2,
+%%                        prerrequisitos:R3, verificaciones:R4,
+%%                        plan_vigente:R5, salida:R6}}
+%% Donde cada R es la ruta resuelta o el átomo none si no aplica. Requeridos
+%% es la lista de nombres de rutas obligatorias; si falta alguna, lanza
+%% error(dato_invalido(Ruta, archivo_no_encontrado), _).
+cargar_contexto(Opciones, Requeridos, Ctx) :-
+    project_root(Raiz),
+    rutas_resueltas(Opciones, Raiz, Rutas),
+    maplist(chequear_requerido(Rutas), Requeridos),
+    ruta_de(Rutas, parametros, ParamPath),
+    (   ParamPath = none ->
+        throw(error(dato_invalido(parametros, archivo_no_encontrado), _))
+    ;   cargar_parametros(ParamPath, Par)
+    ),
+    ruta_de(Rutas, catalogo, CatPath),
+    (   CatPath = none ->
+        throw(error(dato_invalido(catalogo, archivo_no_encontrado), _))
+    ;   cargar_catalogo(CatPath, Cat)
+    ),
+    indice_catalogo(Cat, Idx),
+    ruta_de(Rutas, historial, Historial),
+    ruta_de(Rutas, disponibilidad, Disponibilidad),
+    ruta_de(Rutas, prerrequisitos, Prerrequisitos),
+    ruta_de(Rutas, verificaciones, Verificaciones),
+    ruta_de(Rutas, plan_vigente, PlanVigente),
+    ruta_de(Rutas, salida, Salida),
+    dict_create(Ctx, ctx, [raiz:Raiz, parametros:Par, catalogo:Cat, indice:Idx,
+        rutas:rutas{historial:Historial, disponibilidad:Disponibilidad,
+                    prerrequisitos:Prerrequisitos, verificaciones:Verificaciones,
+                    plan_vigente:PlanVigente, salida:Salida}]).
+
+rutas_resueltas([], _, []).
+rutas_resueltas(Opciones, Raiz, Rutas) :-
+    include(nombre_ruta_opcion, Opciones, SoloRutas),
+    maplist(resolver_una_ruta(Raiz), SoloRutas, Rutas).
+
+nombre_ruta_opcion(Nombre=_) :- nombre_ruta(Nombre).
+
+resolver_una_ruta(_Raiz, Nombre=none, Nombre=none) :- true.
+resolver_una_ruta(_Raiz, Nombre=Ruta0, Nombre=Camino) :-
+    Ruta0 \== none,
+    resolve(Ruta0, Camino).
+
+chequear_requerido(Rutas, Nombre) :-
+    (   member(Nombre=Ruta, Rutas) ->
+        (   Ruta = none ->
+            throw(error(dato_invalido(Nombre, archivo_no_encontrado), _))
+        ;   exists_file(Ruta) -> true
+        ;   throw(error(dato_invalido(Ruta, archivo_no_encontrado), _))
+        )
+    ;   throw(error(dato_invalido(Nombre, archivo_no_encontrado), _))
+    ).
+
+ruta_de(Rutas, Nombre, Camino) :-
+    (   member(Nombre=Camino, Rutas) -> true ; Camino = none ).
+
+indice_catalogo(Catalogo, Indice) :-
+    (   problemas_lista(Catalogo, Lista)
+    ->  true
+    ;   Lista = []
+    ),
+    maplist(par_problema, Lista, Pares),
+    dict_create(Indice, catalogo_indice, Pares).
+
+par_problema(P, Id-P) :- problema_id(P, Id).
+
 % Analiza las opciones de los subcomandos de F0. Cualquier opción desconocida,
 % bandera sin valor o bandera repetida emite 'error:' en user_error y termina
 % con halt(1). Una bandera repetida (p. ej. --nivel 1200 --nivel 999) no gana
@@ -173,21 +249,14 @@ cmd_catalogo(Opts) :-
     opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
     opt_default(problema, KV, none, Problema),
     opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
-    resolve(CatPath0, CatPath),
-    resolve(ParamPath0, ParamPath),
-    % Carga inmutable de los parámetros una vez por ejecución (sin consult ni
-    % borrado de cláusulas previas: el dict Par se pasa a los predicados que
-    % leen parámetros).
-    (   exists_file(ParamPath) ->
-        cargar_parametros(ParamPath, Par)
-    ;
-        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
-    ),
-    % Carga el catálogo.
-    cargar_catalogo(CatPath, Cat),
+    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
+    (   member(parametros=_, KV1) -> KV2 = KV1 ; KV2 = [parametros=ParamPath0|KV1] ),
+    cargar_contexto(KV2, [catalogo, parametros], Ctx),
+    get_dict(parametros, Ctx, Par),
+    get_dict(catalogo, Ctx, Cat),
     (   problemas_lista(Cat, _) -> true
     ;
-        throw(error(dato_invalido(CatPath, catalogo_sin_result_problems), _))
+        throw(error(dato_invalido(CatPath0, catalogo_sin_result_problems), _))
     ),
     (   Problema \== none ->
         % 1) Búsqueda del problema (separada de rating/límite).
