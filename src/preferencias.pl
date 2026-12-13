@@ -6,9 +6,9 @@
 % se relaja ni se reimplementa: el empaquetado de cada dia se delega en
 % construir_plan/5 (src/plan.pl) con un solo dia.
 %
-% Por que seleccion por dia y no reordenar la lista de candidatos:
-%   la mejora greedy de src/plan.pl (plan_mejorar/6) coloca cada candidato en el
-%   dia de MEJOR HUECO (el menor hueco donde quepa), no en el dia 1, y repite
+%% Seleccion por dia: cada candidato se coloca en el dia con el MAYOR
+%% hueco disponible que admita su coste; en caso de empate gana el dia
+%% menor. Esto evita reordenar la lista de candidatos.
 %   pases. El dia que le toca a un candidato depende de la disponibilidad de
 %   todos los dias del plan y del orden de la lista, de modo que reordenar la
 %   lista no decide que problema cae en que dia: con disponibilidad heterogenea
