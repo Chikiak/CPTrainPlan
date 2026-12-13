@@ -43,7 +43,7 @@ plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
 % _Hoy se conserva en la cabecera por aridad (las fechas reales del plan son
 % las de Fechas), pero no se usa dentro del predicado.
 plan_de(Par, _Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
-        Nivel, RepasosEsperados, Cat, PlanDias, Candidatos) :-
+        Nivel, RepasosEsperados, Cat, PlanDias) :-
     length(Fechas, N),
     problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel,
                          Candidatos),
@@ -81,7 +81,7 @@ test(repaso_nunca_el_mismo_dia_del_fallo) :-
     plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
                Nivel, RepasosEsperados),
     plan_de(Par, Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
-            Nivel, RepasosEsperados, Cat, PlanDias, _Candidatos),
+            Nivel, RepasosEsperados, Cat, PlanDias),
     maplist(verificar_dia_fecha(RepasosEsperados), PlanDias),
     % La prueba solo es significativa si el plan lleva items de repaso: sin
     % esta asercion pasaria tambien sobre un plan sin ningun repaso.
@@ -112,7 +112,7 @@ test(repaso_al_menos_un_dia_despues) :-
     plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
                Nivel, RepasosEsperados),
     plan_de(Par, Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
-            Nivel, RepasosEsperados, Cat, PlanDias, _Candidatos),
+            Nivel, RepasosEsperados, Cat, PlanDias),
     % Dia 1 lleva al repaso del fallo de ayer (1850B2).
     nth1(1, PlanDias, dia(1, '2026-11-23', _Disp, _Carga, Items1)),
     memberchk(candidato('1850B2', _, _, _, _), Items1),
@@ -129,10 +129,11 @@ test(repaso_al_menos_un_dia_despues) :-
 % fallo ("repaso (fallado por ...)"); los nuevos mantienen tipo="nuevo".
 test(item_repaso_tipo_y_motivo) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
                Nivel, RepasosEsperados),
-    plan_de(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
-            Nivel, RepasosEsperados, Cat, PlanDias, Candidatos),
+    plan_de(Par, Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
+            Nivel, RepasosEsperados, Cat, PlanDias),
     plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
                 RepasosEsperados, Dict),
     get_dict(dias, Dict, DiasList),

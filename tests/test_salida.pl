@@ -39,7 +39,7 @@ setup_salida(_Hoy, Nivel, _Dias, PlanDias, Estados, Cat, Par) :-
 
 % ---- AC1: JSON válido con campos del contrato ----
 test(salida_tiene_los_campos_del_contrato) :-
-    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat),
+    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
     plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
     get_dict(hoy, Dict, '2026-11-23'),
     get_dict(nivel, Dict, 1200),
@@ -67,7 +67,7 @@ test(salida_tiene_los_campos_del_contrato) :-
 
 % ---- AC2: dias consecutivos y vacíos ----
 test(dias_consecutivos_y_vacios) :-
-    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat),
+    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
     plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
     get_dict(dias, Dict, DiasList),
     length(DiasList, 14),
@@ -83,7 +83,7 @@ test(dias_consecutivos_y_vacios) :-
 
 % ---- AC3: carga coincide con items ----
 test(carga_coincide_con_items) :-
-    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat),
+    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
     plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
     get_dict(dias, Dict, DiasList),
     maplist(dia_carga_ok, DiasList).
@@ -99,7 +99,7 @@ sumar_items([Item|Rest], Total) :-
 
 % ---- AC4: motivo con temas y estados ----
 test(motivo_con_temas_y_estados) :-
-    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat),
+    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
     plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
     get_dict(dias, Dict, DiasList),
     % Verificar que al menos un ítem tiene motivo con formato Temas:
@@ -117,7 +117,7 @@ verificar_item_motivo(ItemDict) :-
 
 % ---- AC5: items nuevos con coste del límite ----
 test(items_nuevos_con_coste_del_limite) :-
-    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat),
+    setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
     plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
     get_dict(dias, Dict, DiasList),
     maplist(verificar_items_tipo_limite, DiasList).
@@ -134,10 +134,10 @@ verificar_item_tipo_limite(ItemDict) :-
 
 % ---- AC7: salida idéntica en dos ejecuciones ----
 test(salida_identica_en_dos_ejecuciones) :-
-    setup_salida('2026-11-23', 1200, 14, PlanDias1, Estados1, Cat1),
-    setup_salida('2026-11-23', 1200, 14, PlanDias2, Estados2, Cat2),
-    plan_a_json(Par, '2026-11-23', 1200, PlanDias1, _, Cat1, Estados1, Dict1),
-    plan_a_json(Par, '2026-11-23', 1200, PlanDias2, _, Cat2, Estados2, Dict2),
+    setup_salida('2026-11-23', 1200, 14, PlanDias1, Estados1, Cat1, Par1),
+    setup_salida('2026-11-23', 1200, 14, PlanDias2, Estados2, Cat2, Par2),
+    plan_a_json(Par1, '2026-11-23', 1200, PlanDias1, _, Cat1, Estados1, Dict1),
+    plan_a_json(Par2, '2026-11-23', 1200, PlanDias2, _, Cat2, Estados2, Dict2),
     Dict1 = Dict2.
 
 % Texto igual aceptando string o atomo (el borde puede devolver cualquiera).
@@ -145,6 +145,7 @@ texto_es(M, E) :- atom_chars(M, Ca), atom_chars(E, Cb), Ca = Cb.
 
 % ---- AC4 reforzado (B3): motivo con estado real, nunca vacio ni (sin_tema) injustificado ----
 test(motivo_json_estado_correcto) :-
+    cargar_parametros('config/parametros.pl', Par),
     Estados = [estado("math",sin_datos), estado("graphs",debil), estado("strings",en_progreso)],
     motivo_de_item(Par,["math"], Estados, M1),
     texto_es(M1, "Temas: math=sin_datos"),
@@ -154,16 +155,19 @@ test(motivo_json_estado_correcto) :-
     texto_es(M3, "Temas: strings=en_progreso").
 
 test(motivo_json_varios_temas_ordenados) :-
+    cargar_parametros('config/parametros.pl', Par),
     Estados = [estado("math",sin_datos), estado("graphs",debil)],
     motivo_de_item(Par,["math","graphs"], Estados, M),
     texto_es(M, "Temas: graphs=debil, math=sin_datos").
 
 test(motivo_json_sin_tema_tema_ignorado) :-
+    cargar_parametros('config/parametros.pl', Par),
     Estados = [estado("math",sin_datos)],
     motivo_de_item(Par,["implementation"], Estados, M),
     texto_es(M, "(sin_tema)").
 
 test(motivo_json_sin_tema_sin_estado_registrado) :-
+    cargar_parametros('config/parametros.pl', Par),
     Estados = [estado("math",sin_datos)],
     motivo_de_item(Par,["xyz"], Estados, M),
     texto_es(M, "(sin_tema)").

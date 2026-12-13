@@ -37,33 +37,38 @@ test(estado_segun_tabla) :-
         [fallo, acierto, acierto, acierto, acierto]-dominado,
         [fallo, fallo, fallo, acierto, acierto, acierto, acierto, acierto]-dominado
     ],
-    maplist(estado_caso, Casos).
+    check_casos(Casos).
 
-estado_caso(Secuencia-Esperado) :-
-    estado_tema(Secuencia, Estado),
-    assertion(Estado = Esperado).
+check_casos([]).
+check_casos([Secuencia-Esperado|Rest]) :-
+    cargar_parametros('config/parametros.pl', Par),
+    estado_tema(Par, Secuencia, Estado),
+    assertion(Estado = Esperado),
+    check_casos(Rest).
 
 % ---- AC2: intentos de un problema con varios tags cuentan para cada tema ----
 test(intento_cuenta_para_todos_sus_temas) :-
     cargar_catalogo('tests/fixtures/catalogo_mini.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     leer_historial('tests/fixtures/historial_casos.csv', Intentos),
-    veredictos_por_tema("math", Intentos, Cat, Vmath),
+    veredictos_por_tema(Par, "math", Intentos, Cat, Vmath),
     length(Vmath, 6),
     % dp y greedy cuentan para 1850C que no esta en el historial => sin datos.
-    veredictos_por_tema("dp", Intentos, Cat, Vdp),
+    veredictos_por_tema(Par, "dp", Intentos, Cat, Vdp),
     length(Vdp, 0),
-    veredictos_por_tema("greedy", Intentos, Cat, Vgreedy),
+    veredictos_por_tema(Par, "greedy", Intentos, Cat, Vgreedy),
     length(Vgreedy, 0).
 
 % ---- AC2: tags de temas_ignorados no tienen estado ----
 test(temas_ignorados_no_tienen_estado) :-
     cargar_catalogo('tests/fixtures/catalogo_mini.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     % implementation es ignorado: 1850A, 1850B1, 1850B2, 1850H tienen este tag.
     leer_historial('tests/fixtures/historial_casos.csv', Intentos),
-    veredictos_por_tema("implementation", Intentos, Cat, Vimpl),
+    veredictos_por_tema(Par, "implementation", Intentos, Cat, Vimpl),
     length(Vimpl, 0),
     % interactive, communication, *special no aparecen en el catálogo mini.
-    veredictos_por_tema("interactive", Intentos, Cat, Vint),
+    veredictos_por_tema(Par, "interactive", Intentos, Cat, Vint),
     length(Vint, 0).
 
 % ---- AC3: ancestros incluyen indirectos (A requiere B, B requiere C) ----
@@ -249,8 +254,10 @@ test(umbral_editable_sin_tocar_codigo) :-
             open(TmpScript, write, Script),
             format(Script, ":- initialization(main).~n", []),
             format(Script, "main :- consult('src/temas.pl'),~n", []),
+            format(Script, "    consult('src/parametros.pl'),~n", []),
             format(Script, "    consult('~w'),~n", [TmpParam]),
-            format(Script, "    estado_tema([fallo, acierto], E), format('estado:~~w~~n', [E]), halt.~n", []),
+            format(Script, "    cargar_parametros('~w', Par),~n", [TmpParam]),
+            format(Script, "    estado_tema(Par, [fallo, acierto], E), format('estado:~~w~~n', [E]), halt.~n", []),
             close(Script)
         ),
         (   format(atom(Cmd), 'swipl -q ~w > ~w 2> ~w', [TmpScript, TmpOut, TmpErr]),

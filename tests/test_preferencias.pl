@@ -83,8 +83,8 @@ test(dificultad_dentro_de_banda_y_creciente) :-
     Nivel = 1200,
     cargar_parametros('config/parametros.pl', Par),
     % Los limites de banda se leen de config (F0-04), no se hardcodean.
-    banda_nivel_min(Par, Min),
-    banda_nivel_max(Par, Max),
+    banda_nivel_min_param(Par, Min),
+    banda_nivel_max_param(Par, Max),
     % Seis candidatos, coste 30, ratings repartidos por toda la banda
     % [nivel+Min, nivel+Max], de temas debiles y en progreso. La lista de
     % entrada llega DESORDENADA a proposito: el orden ascendente no puede
