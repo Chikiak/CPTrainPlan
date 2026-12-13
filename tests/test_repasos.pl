@@ -16,10 +16,11 @@ cargar_cat(Cat) :-
 % catalogo.
 test(fallado_entra_en_lista) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Intentos = [
         intento('1850A', '2026-11-20', 20, no, no, 1)  % fallo: no_resuelto
     ],
-    lista_repasos(Intentos, Cat, Lista),
+    lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = [repaso('1850A', '2026-11-20', no_resuelto, 800, 20,
                               ["implementation","math"])]).
 
@@ -28,10 +29,11 @@ test(fallado_entra_en_lista) :-
 % lista con ese motivo.
 test(fallo_con_motivo_ayuda) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Intentos = [
         intento('1850A', '2026-11-20', 15, si, si, 1)  % fallo: ayuda
     ],
-    lista_repasos(Intentos, Cat, Lista),
+    lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = [repaso('1850A', '2026-11-20', ayuda, 800, 15,
                               ["implementation","math"])]).
 
@@ -40,11 +42,12 @@ test(fallo_con_motivo_ayuda) :-
 % el problema de la lista.
 test(superado_sale_de_lista) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Intentos = [
         intento('1850A', '2026-11-20', 20, no, no, 1),  % fallo: no_resuelto
         intento('1850A', '2026-11-21', 15, no, si, 2)    % acierto (1850A, 800, <=20)
     ],
-    lista_repasos(Intentos, Cat, Lista),
+    lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = []).
 
 % ---- AC2: recaida_acierto_despues_fallo_entra ----
@@ -52,12 +55,13 @@ test(superado_sale_de_lista) :-
 % problema en la lista, con los datos del ultimo fallo.
 test(recaida_acierto_despues_fallo_entra) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Intentos = [
         intento('1850A', '2026-11-20', 20, no, no, 1),  % fallo: no_resuelto
         intento('1850A', '2026-11-21', 15, no, si, 2),  % acierto: sale de la lista
         intento('1850A', '2026-11-22', 25, si, no, 3)   % fallo: no_resuelto+ayuda+tiempo
     ],
-    lista_repasos(Intentos, Cat, Lista),
+    lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = [repaso('1850A', '2026-11-22', no_resuelto, 800, 25,
                               ["implementation","math"])]).
 
@@ -67,6 +71,7 @@ test(recaida_acierto_despues_fallo_entra) :-
 % en el mismo orden, sin get_time/1 ni ordenaciones inestables.
 test(lista_sin_duplicados_determinista) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Intentos = [
         intento('1850A',  '2026-11-20', 20, no, no, 1),  % fallo: no_resuelto
         intento('1850B1', '2026-11-21', 25, no, si, 2),  % fallo: tiempo (25 > 20)
@@ -91,11 +96,12 @@ test(lista_sin_duplicados_determinista) :-
 % 25 minutos del segundo intento), no del primero (no_resuelto, 10 minutos).
 test(misma_fecha_minutos_del_ultimo_intento) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Intentos = [
         intento('1850A', '2026-11-20', 10, no, no, 1),  % fallo: no_resuelto
         intento('1850A', '2026-11-20', 25, no, si, 2)   % fallo: tiempo, mismo dia
     ],
-    lista_repasos(Intentos, Cat, Lista),
+    lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = [repaso('1850A', '2026-11-20', tiempo, 800, 25,
                               ["implementation","math"])]).
 
@@ -105,6 +111,7 @@ test(misma_fecha_minutos_del_ultimo_intento) :-
 % src/repasos.pl (no una copia local de la prueba).
 test(resuelto_previamente_no_entra) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     leer_resueltos('tests/fixtures/resueltos_mini.txt', Resueltos),
     assertion(member('1850A', Resueltos)),
     assertion(member('1850B2', Resueltos)),
@@ -116,7 +123,7 @@ test(resuelto_previamente_no_entra) :-
     ],
     % filtrado con el predicado real de produccion
     excluir_resueltos(Intentos, Resueltos, Filtrados),
-    lista_repasos(Filtrados, Cat, Lista),
+    lista_repasos(Par, Filtrados, Cat, Lista),
     % solo 1850C entra
     assertion(Lista = [repaso('1850C', '2026-11-22', no_resuelto, 1400, 30,
                               ["dp","greedy"])]),
@@ -124,7 +131,7 @@ test(resuelto_previamente_no_entra) :-
     \+ member(repaso('1850A',_,_,_,_,_), Lista),
     \+ member(repaso('1850B2',_,_,_,_,_), Lista),
     % la variante lista_repasos/4 produce el mismo resultado
-    lista_repasos(Intentos, Cat, Resueltos, Lista4),
+    lista_repasos(Par, Intentos, Cat, Resueltos, Lista4),
     assertion(Lista4 = Lista).
 
 :- end_tests(repasos).
