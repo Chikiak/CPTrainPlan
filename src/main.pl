@@ -330,27 +330,16 @@ cmd_temas(Opts) :-
     (   member(historial=HistPath0, KV) -> true
     ;   throw(error(dato_invalido(argumentos, falta_historial), _))
     ),
-    resolve(CatPath0, CatPath),
-    resolve(PrePath0, PrePath),
-    resolve(HistPath0, HistPath),
-    opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
-    resolve(ParamPath0, ParamPath),
-    (   exists_file(ParamPath) ->
-        cargar_parametros(ParamPath, Par)
-    ;
-        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
-    ),
-    (   exists_file(PrePath) ->
-        true
-    ;
-        throw(error(dato_invalido(PrePath, archivo_no_encontrado), _))
-    ),
-    (   exists_file(HistPath) ->
-        true
-    ;
-        throw(error(dato_invalido(HistPath, archivo_no_encontrado), _))
-    ),
-    cargar_catalogo(CatPath, Cat),
+    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
+    (   member(prerrequisitos=_, KV1) -> KV2 = KV1 ; KV2 = [prerrequisitos=PrePath0|KV1] ),
+    (   member(historial=_, KV2) -> KV3 = KV2 ; KV3 = [historial=HistPath0|KV2] ),
+    (   member(parametros=_, KV3) -> KV4 = KV3 ; KV4 = [parametros='config/parametros.pl'|KV3] ),
+    cargar_contexto(KV4, [catalogo, prerrequisitos, historial, parametros], Ctx),
+    get_dict(parametros, Ctx, Par),
+    get_dict(catalogo, Ctx, Cat),
+    get_dict(rutas, Ctx, Rutas),
+    get_dict(prerrequisitos, Rutas, PrePath),
+    get_dict(historial, Rutas, HistPath),
     leer_prerrequisitos(PrePath, Pares),
     ciclo_prerrequisitos(Pares, Ciclo),
     (   Ciclo \= [] ->
