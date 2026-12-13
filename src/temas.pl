@@ -130,38 +130,6 @@ veredicto_de_intento(Catalogo, Intento, Veredicto) :-
 % desde el día siguiente. Los estados solo avanzan, nunca retroceden.
 % ---------------------------------------------------------------------------
 
-% estados_con_asignados(+EstadosIniciales, +Asignados, -EstadosDia)
-%   EstadosDia = lista de dia_estados(D, EstadosD) para D = 1..MaxD,
-%   donde MaxD es el último día que tiene asignados (o 1 si no los hay).
-%   EstadosD = EstadosIniciales más el efecto de un acierto sobre los temas
-%   de cada problema asignado en días 1..D-1. Día 1 = EstadosIniciales.
-estados_con_asignados(EstadosIniciales, Asignados, EstadosDia) :-
-    (   Asignados = [] ->
-        EstadosDia = [dia_estados(1, EstadosIniciales)]
-    ;
-        max_dia_asignado(Asignados, MaxD),
-        % Un día extra tras el último asignado: el desbloqueo ocurre el día
-        % siguiente a la asignación que cubre el prerrequisito, y tras eso los
-        % estados ya no cambian (progreso monótono).
-        Limite is MaxD + 2,
-        estados_para_dias(1, Limite, Asignados, EstadosIniciales, EstadosDia)
-    ).
-
-estados_para_dias(D, Limite, _Asignados, _Estados, []) :- D >= Limite, !.
-estados_para_dias(D, Limite, Asignados, EstadosPrevios,
-                  [dia_estados(D, EstadosDia)|Resto]) :-
-    estados_dia(EstadosPrevios, Asignados, D, EstadosDia),
-    D1 is D + 1,
-    estados_para_dias(D1, Limite, Asignados, EstadosDia, Resto).
-
-% Estados del día D: Estados base más aciertos de asignados en días estrictamente menores.
-estados_dia(EstadosBase, Asignados, D, EstadosDia) :-
-    findall(estado(Tema, EstadoNuevo),
-            (   member(estado(Tema, EstadoBase), EstadosBase),
-                efecto_acierto_para_dia(Tema, Asignados, D, EstadoBase, EstadoNuevo)
-            ),
-            EstadosDia).
-
 % Si el tema recibe al menos un acierto en días < D, aplica la transición;
 % si no, se mantiene su estado base (progreso monótono).
 efecto_acierto_para_dia(Tema, Asignados, D, EstadoBase, EstadoNuevo) :-

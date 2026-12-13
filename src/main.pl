@@ -741,14 +741,6 @@ obtener_disponibles([Fecha|Fechas], Disponibilidad, [Minutos|Rest]) :-
     minutos_de_fecha(Fecha, Disponibilidad, Minutos),
     obtener_disponibles(Fechas, Disponibilidad, Rest).
 
-imprimir_dia(Cat, Estados, dia(Dia, Fecha, Disponible, Carga, Items)) :-
-    format('Día ~w (~s): ~w/~w minutos~n', [Dia, Fecha, Carga, Disponible]),
-    (   Items = [] ->
-        format('  (sin problemas)~n')
-    ;
-        maplist(imprimir_item(Cat, Estados), Items)
-    ).
-
 % F3-03: impresión de día con motivo de evento (si el ítem es de evento).
 imprimir_dia(Cat, Estados, EventosMeta, dia(Dia, Fecha, Disponible, Carga, Items)) :-
     format('Día ~w (~s): ~w/~w minutos~n', [Dia, Fecha, Carga, Disponible]),
@@ -757,13 +749,6 @@ imprimir_dia(Cat, Estados, EventosMeta, dia(Dia, Fecha, Disponible, Carga, Items
     ;
         maplist(imprimir_item(Cat, Estados, EventosMeta), Items)
     ).
-
-imprimir_item(Cat, Estados, candidato(Id, Rating, Minutos, _Temas, _Grupo)) :-
-    find_problema(Cat, Id, P),
-    problema_nombre(P, Nombre),
-    problema_enlace(P, Enlace),
-    motivo_de_item(Cat, Estados, Id, Motivo),
-    format('  ~s ~s ~w ~w ~s~n    ~s~n', [Id, Nombre, Rating, Minutos, Enlace, Motivo]).
 
 % F3-03: motivo de evento si el ítem pertenece a un evento, si no motivo normal.
 imprimir_item(Cat, Estados, EventosMeta, candidato(Id, Rating, Minutos, _Temas, _Grupo)) :-

@@ -5,5 +5,3 @@ peso(debil, Valor) :- peso_debil(Valor).
 peso(banda, Valor) :- peso_banda(Valor).
 peso(progresiva, Valor) :- peso_progresiva(Valor).
 peso(variedad, Valor) :- peso_variedad(Valor).
-
-orden_pesos([debil, banda, progresiva, variedad]).
