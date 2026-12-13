@@ -55,7 +55,7 @@ problemas_candidatos(Catalogo, Intentos, Resueltos, Pares, Estados, Nivel, Candi
         Todos),
     sort(Todos, TodosSinDups),
     ordenar_por_cercania(TodosSinDups, Nivel, Ordenados),
-    seleccionar_por_tema_y_total(Catalogo, Ordenados, Pares, Estados, Nivel, Candidatos).
+    seleccionar_por_tema_y_total(Ordenados, Pares, Estados, Nivel, Candidatos).
 
 % Identificadores de problemas que aparecen en el historial.
 intentos_ids(Intentos, Ids) :-
@@ -85,7 +85,7 @@ valor_cercania(_-Candidato, Candidato).
 % continua: otro candidato puede rellenar el cupo de sus demas temas. Asi el
 % resultado final nunca supera el tope por etiqueta ni deja huecos evitables.
 % Los argumentos de contexto ya se aplicaron al construir Ordenados.
-seleccionar_por_tema_y_total(_Catalogo, Ordenados, _Pares, _Estados, _Nivel, Seleccionados) :-
+seleccionar_por_tema_y_total(Ordenados, _Pares, _Estados, _Nivel, Seleccionados) :-
     tope_por_tema_param(TopeTema),
     tope_total_candidatos_param(TopeTotal),
     once((

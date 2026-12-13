@@ -144,11 +144,6 @@ problema_verificacion(Catalogo, Intentos, Resueltos, Estados, Pares, Tema, Nivel
 % F3-03: anclaje de eventos al calendario
 % ---------------------------------------------------------------------------
 
-% eventos_de_plan(+N, +Fechas, +Disponibles, +CtxEventos, -Eventos)
-%   Wrapper de 5 argumentos que delega en eventos_de_plan_avisos/7.
-eventos_de_plan(N, Fechas, Disponibles, CtxEventos, Eventos) :-
-    eventos_de_plan_avisos(N, Fechas, Disponibles, CtxEventos, Eventos, _Avisos, _Meta).
-
 % eventos_de_plan_avisos(+N, +Fechas, +Disponibles, +CtxEventos,
 %                        -Eventos, -Avisos, -EventosMeta)
 %   1. Ancla simulacros (k * cada_sim <= N, periodo disjunto [(k-1)*cada+1 .. min(k*cada, N)]).
@@ -167,8 +162,8 @@ eventos_de_plan_avisos(N, _Fechas, Disponibles, CtxEventos, Eventos, Avisos, Eve
     CtxEventos = ctx_eventos(Catalogo, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
     anclas_simulacro(N, AnclasSim),
     anclar_simulacros(AnclasSim, Disponibles, Catalogo, Intentos, Resueltos,
-                      Estados, Pares, Nivel, [], [],
-                      EventosSim, Ocupados1, Excluidos1, AvisosSim, MetaSim),
+                      Estados, Pares, Nivel, [], EventosSim, Ocupados1,
+                      Excluidos1, AvisosSim, MetaSim),
     anclas_verificacion(N, AnclasVer),
     temas_a_verificar(Intentos, Catalogo, Verificaciones, TemasDom),
     anclar_verificaciones(AnclasVer, TemasDom, Disponibles, Catalogo, Intentos,
@@ -219,9 +214,9 @@ anclas_verif_k(_K, _Cada, _N, []).
 
 % --- Colocación de simulacros ---
 anclar_simulacros([], _Disp, _Cat, _Int, Res, _Est, _Pares, _Niv,
-                  _Ocup, _AcEv, [], [], Res, [], []).
+                  _Ocup, [], [], Res, [], []).
 anclar_simulacros([ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res0,
-                  Est, Pares, Nivel, Ocup0, _AcEv,
+                  Est, Pares, Nivel, Ocup0,
                   Eventos, OcupOut, ResOut, Avisos, Meta) :-
     simulacro_problemas(KProb),
     problemas_simulacro(Cat, Int, Res0, Est, Pares, Nivel, Probs),
@@ -234,7 +229,7 @@ anclar_simulacros([ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res0,
             ids_cands(Probs, NuevosIds),
             append(Res0, NuevosIds, Res1),
             anclar_simulacros(Rest, Disponibles, Cat, Int, Res1, Est, Pares, Nivel,
-                              [DiaElegido|Ocup0], [], EventosRest, OcupOut, ResOut,
+                              [DiaElegido|Ocup0], EventosRest, OcupOut, ResOut,
                               Avisos, MetaRest),
             Eventos = [evento(simulacro, DiaElegido, Carga, Probs)|EventosRest],
             append(MetaEsta, MetaRest, Meta)
@@ -242,11 +237,11 @@ anclar_simulacros([ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res0,
                    'simulacro del período que empieza el día ~w sin asignar: ningún día con tiempo suficiente',
                    [Ini]),
             anclar_simulacros(Rest, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
-                              Ocup0, [], Eventos, OcupOut, ResOut, AvisosRest, Meta),
+                              Ocup0, Eventos, OcupOut, ResOut, AvisosRest, Meta),
             Avisos = [Aviso|AvisosRest]
         )
     ;   anclar_simulacros(Rest, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
-                          Ocup0, [], Eventos, OcupOut, ResOut, Avisos, Meta)
+                          Ocup0, Eventos, OcupOut, ResOut, Avisos, Meta)
     ).
 
 % --- Colocación de verificaciones (rotando entre temas dominados) ---

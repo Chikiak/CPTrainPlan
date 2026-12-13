@@ -5,7 +5,6 @@
 % (empiezan por #) se ignoran. Una fecha de más en el archivo se ignora.
 
 :- use_module(library(lists)).
-:- use_module(library(time)).
 
 % Cabecera esperada del archivo de disponibilidad.
 cabecera_disponibilidad(["fecha", "minutos"]).
