@@ -275,55 +275,55 @@ dias_restantes_con_disp([dia_vig(DiaNum, FechaAtom, DispV, _CargaV, ItemsRaw, Di
 %   minutos reales del catalogo (nunca un 30 fijo).
 %   RepasosCompletos queda ordenado por fecha de fallo (mas reciente primero)
 %   porque salida.pl lo usa para el motivo de cada item repaso.
-build_repasos_pendientes(Cat, Intentos, PendRepasosIds, _Estados,
+build_repasos_pendientes(Par, Cat, Intentos, PendRepasosIds, _Estados,
                          RepasosCand, RepasosOrdenados, RepasosCompletos) :-
     lista_repasos(Intentos, Cat, RepasosLista),
     (   PendRepasosIds = [] ->
         RepasosCand = [],
         RepasosOrdenados = [],
         RepasosCompletos = []
-    ;   build_repasos_lista(PendRepasosIds, RepasosLista, Cat, RepasosCompletosDesordenados),
+    ;   build_repasos_lista(Par, PendRepasosIds, RepasosLista, Cat, RepasosCompletosDesordenados),
         predsort(orden_repaso_fecha, RepasosCompletosDesordenados, RepasosCompletos),
-        maplist(repaso_a_cand(Cat), RepasosCompletos, RepasosCand),
+        maplist(repaso_a_cand(Par, Cat), RepasosCompletos, RepasosCand),
         RepasosOrdenados = RepasosCand
     ).
 
-% repaso_a_cand(+Cat, +Repaso, -Candidato): el coste del repaso es su limite de
+% repaso_a_cand(+Par, +Cat, +Repaso, -Candidato): el coste del repaso es su límite de
 % tiempo real (limite_por_rating), no los minutos del fallo original.
-repaso_a_cand(_Cat, repaso(Id, _F, _M, Rating, _Min, Temas),
+repaso_a_cand(Par, _Cat, repaso(Id, _F, _M, Rating, _Min, Temas),
               candidato(Id, Rating, Coste, Temas, Grupo)) :-
-    limite_por_rating(Rating, Coste),
+    limite_por_rating(Par, Rating, Coste),
     (   Temas = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ).
 
-build_repasos_lista([], _, _, []).
-build_repasos_lista([Id|Ids], RepasosLista, Cat, [Rep|RestR]) :-
+build_repasos_lista(_Par, [], _, _, []).
+build_repasos_lista(Par, [Id|Ids], RepasosLista, Cat, [Rep|RestR]) :-
     (   member(repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas), RepasosLista) ->
         Rep = repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)
     ;   problema_o_error(Cat, Id, P),
         problema_rating(P, Rating),
         problema_tags(P, Tags),
-        % Minutos reales: el limite de la tabla limite_tiempo para ese rating.
-        rating_o_error(parametros, Rating, Minutos),
+        % Minutos reales: el límite de la tabla límite_tiempo para ese rating.
+        rating_o_error(Par, Rating, Minutos),
         Rep = repaso(Id, '1900-01-01', 'replan pendiente sin historial', Rating, Minutos, Tags)
     ),
-    build_repasos_lista(Ids, RepasosLista, Cat, RestR).
+    build_repasos_lista(Par, Ids, RepasosLista, Cat, RestR).
 
 % build_nuevos_pendientes(+Cat, +PendNuevosIds, -Candidatos)
 %   candidato(Id, Rating, Minutos, Temas, Grupo) con rating, temas y minutos
 %   reales sacados del catalogo (Minutos = limite_por_rating(Rating)).
-build_nuevos_pendientes(_Cat, [], []).
-build_nuevos_pendientes(Cat, [Id|Ids], [Cand|Rest]) :-
+build_nuevos_pendientes(_Par, _Cat, [], []).
+build_nuevos_pendientes(Par, Cat, [Id|Ids], [Cand|Rest]) :-
     problema_o_error(Cat, Id, P),
     problema_rating(P, Rating),
     problema_tags(P, Tags),
-    rating_o_error(parametros, Rating, Minutos),
+    rating_o_error(Par, Rating, Minutos),
     (   Tags = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ),
     Cand = candidato(Id, Rating, Minutos, Tags, Grupo),
-    build_nuevos_pendientes(Cat, Ids, Rest).
+    build_nuevos_pendientes(Par, Cat, Ids, Rest).
 
 % ===========================================================================
 % Paso A/B/C: orquestacion de la ventana restante
@@ -336,16 +336,16 @@ build_nuevos_pendientes(Cat, [Id|Ids], [Cand|Rest]) :-
 %   Paso B: repasos primero (hasta el cupo diario) y luego nuevos, sobre los
 %   eventos ya anclados. Paso C: rellenar el hueco sobrante con candidatos
 %   nuevos del catalogo sin desplazar nada de lo ya colocado.
-replan_ventana(NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
+replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
                Estados, Pares, Nivel,
                PendRepasosIds, PendNuevosIds, Eventos,
                PlanRestFinal, RepasosCompletos, AvisosEv, AvisosPend) :-
     items_de_eventos(Eventos, ProbsEventos),
-    build_repasos_pendientes(Cat, Intentos, PendRepasosIds, Estados,
+    build_repasos_pendientes(Par, Cat, Intentos, PendRepasosIds, Estados,
                              RepasosCand, _RepasosOrd, RepasosCompletos),
-    build_nuevos_pendientes(Cat, PendNuevosIds, NuevosCand),
+    build_nuevos_pendientes(Par, Cat, PendNuevosIds, NuevosCand),
     excluir_ids_cand(NuevosCand, ProbsEventos, NuevosCandSinEv),
-    asignar_por_preferencia_eventos(NRest, FechasRest, DispRest,
+    asignar_por_preferencia_eventos(Par, NRest, FechasRest, DispRest,
                                     NuevosCandSinEv, RepasosCand, RepasosCompletos,
                                     Eventos, Estados, Pares, Nivel, PlanRestPhaseA),
     items_de_plan(PlanRestPhaseA, AsignadosA),
@@ -354,13 +354,13 @@ replan_ventana(NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTota
     % Paso C: candidatos nuevos del catalogo que no son problemas de evento, ni
     % hechos, ni ya asignados, ni pendientes que no cupieron (nunca desplazan
     % un pendiente: solo ocupan la capacidad que sobra).
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, CandidatosTodos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, CandidatosTodos),
     excluir_ids_cand(CandidatosTodos, ProbsEventos, CandSinEv),
     excluir_ids_cand(CandSinEv, AsignadosA, CandSinEvAsig),
     excluir_ids_cand(CandSinEvAsig, HechosTotal, CandA),
     excluir_ids_cand(CandA, RepasosSinAsignar, CandB),
     excluir_ids_cand(CandB, NuevosSinAsignar, CandidatosHueco),
-    rellenar_huecos(PlanRestPhaseA, CandidatosHueco, Estados, Pares, Nivel,
+    rellenar_huecos(Par, PlanRestPhaseA, CandidatosHueco, Estados, Pares, Nivel,
                     PlanRestFinal, _SinAsignarC),
     % Avisos de pendientes sin asignar, en orden de prioridad (AC5):
     % repaso, luego nuevo con tema debil, luego el resto de los nuevos.
@@ -394,16 +394,16 @@ items_de_items([candidato(Id, _, _, _, _)|Rest], [Id|Ids]) :-
 %   Delega en rellenar/8 (src/preferencias.pl), que recorre los dias y solo
 %   ofrece a cada uno el hueco RESTANTE (Disponible - Carga), de modo que los
 %   items ya asignados no se mueven ni se supera la disponibilidad del dia.
-rellenar_huecos(PlanIn, Candidatos, Estados, Pares, Nivel, PlanOut, SinAsignar) :-
+rellenar_huecos(Par, PlanIn, Candidatos, Estados, Pares, Nivel, PlanOut, SinAsignar) :-
     (   Candidatos = [] ->
         PlanOut = PlanIn,
         SinAsignar = []
-    ;   peso(debil, Wd),
-        peso(banda, Wb),
-        peso(progresiva, Wp),
-        peso(variedad, Wv),
-        banda_nivel_min(Min),
-        banda_nivel_max(Max),
+    ;   peso(Par, debil, Wd),
+        peso(Par, banda, Wb),
+        peso(Par, progresiva, Wp),
+        peso(Par, variedad, Wv),
+        banda_nivel_min(Par, Min),
+        banda_nivel_max(Par, Max),
         length(PlanIn, N),
         contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
         EstadosDia0 = [dia_estados(1, Estados)],
