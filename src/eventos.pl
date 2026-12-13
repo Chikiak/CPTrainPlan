@@ -5,6 +5,14 @@
 
 :- use_module(library(lists)).
 
+% Accesores de parámetros de eventos desde el dict inmutable Par.
+simulacro_cada_dias(Par, N) :- param_valor(Par, simulacro_cada_dias, N).
+simulacro_problemas(Par, K) :- param_valor(Par, simulacro_problemas, K).
+simulacro_banda_min(Par, N) :- param_valor(Par, simulacro_banda_min, N).
+simulacro_banda_max(Par, N) :- param_valor(Par, simulacro_banda_max, N).
+verificacion_cada_dias(Par, N) :- param_valor(Par, verificacion_cada_dias, N).
+verificacion_pct_x(Par, P) :- param_valor(Par, verificacion_pct_x, P).
+
 % problemas_simulacro(+Par, +Catalogo, +Intentos, +Resueltos, +Estados, +Pares, +Nivel, -Problemas)
 %   Devuelve hasta K términos candidato(Id, Rating, Minutos, Temas, con_tema)
 %   en orden determinista (cercanía a Nivel, desempate por Id alfabético).

@@ -74,7 +74,7 @@
 asignar_por_preferencia(Par, N, Fechas, Disponibles, Candidatos, Estados,
                         Pares, Nivel, PlanDias) :-
     asignar_por_preferencia_repasos(Par, N, Fechas, Disponibles, Candidatos, [],
-                                    Estados, Pares, Nivel, PlanDias).
+                                    [], Estados, Pares, Nivel, PlanDias).
 
 % asignar_por_preferencia_repasos(+N, +Fechas, +Disponibles, +Candidatos,
 %                                 +Repasos, +Estados, +Pares, +Nivel, -PlanDias)
@@ -88,8 +88,8 @@ asignar_por_preferencia_repasos(Par, N, Fechas, Disponibles, Candidatos, Repasos
     peso(Par, banda, Wb),
     peso(Par, progresiva, Wp),
     peso(Par, variedad, Wv),
-    banda_nivel_min(Par, Min),
-    banda_nivel_max(Par, Max),
+    banda_nivel_min_param(Par, Min),
+    banda_nivel_max_param(Par, Max),
     contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
     dias_vacios(N, Fechas, Disponibles, 1, Plan0),
     EstadosDia0 = [dia_estados(1, Estados)],
@@ -345,7 +345,7 @@ asignado_ya(Ids, candidato(Id, _R, _M, _T, _G)) :- member(Id, Ids).
 % enteros con redondeo a la baja. El porcentaje se lee del dict inmutable Par
 % (sin valor del cupo hardcodeado en src/).
 cupo_repasos(Par, Disponible, Cupo) :-
-    repaso_pct_max(Par, Pct),
+    param_valor(Par, repaso_pct_max, Pct),
     Cupo is Pct * Disponible // 100.
 
 % colocar_repasos_para_dia(+RepasosIn, +RepasosCompletos, +Fecha, +Hueco,
@@ -527,8 +527,8 @@ asignar_por_preferencia_eventos(Par, N, Fechas, Disponibles, Candidatos, Repasos
     peso(Par, banda, Wb),
     peso(Par, progresiva, Wp),
     peso(Par, variedad, Wv),
-    banda_nivel_min(Par, Min),
-    banda_nivel_max(Par, Max),
+    banda_nivel_min_param(Par, Min),
+    banda_nivel_max_param(Par, Max),
     contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
     dias_vacios(N, Fechas, Disponibles, 1, Plan0),
     colocar_eventos_en_plan(Eventos, Plan0, PlanConEventos),

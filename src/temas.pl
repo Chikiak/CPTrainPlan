@@ -100,7 +100,7 @@ tema_no_ignorado(Ignorados, Tema) :-
     \+ member(Tema, Ignorados).
 
 temas_ignorados_lista(Par, Ignorados) :-
-    param_valor(Par, temas_ignorados, Listas),
+    param(Par, temas_ignorados, Listas),
     maplist(primer_elemento, Listas, Ignorados).
 
 primer_elemento([T|_], T).
