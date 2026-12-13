@@ -173,9 +173,10 @@ cmd_catalogo(Opts) :-
     opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
     resolve(CatPath0, CatPath),
     resolve(ParamPath0, ParamPath),
-    % Carga la tabla de límites desde el archivo de parámetros elegido.
+    % Carga inmutable de los parámetros una vez por ejecución (sin consult ni
+    % retractall: el dict Par se pasa a los predicados que leen parámetros).
     (   exists_file(ParamPath) ->
-        consult(ParamPath)
+        cargar_parametros(ParamPath, Par)
     ;
         throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
@@ -191,7 +192,7 @@ cmd_catalogo(Opts) :-
         % 2) Consulta de rating del problema encontrado.
         (   problema_rating(P, Rating) ->
             % 3) Consulta de límite para ese rating.
-            (   limite_por_rating(Rating, Limite) ->
+            (   limite_por_rating(Par, Rating, Limite) ->
                 problema_nombre(P, Nombre),
                 problema_tags(P, Tags),
                 problema_enlace(P, Enlace),
@@ -226,7 +227,7 @@ cmd_intentos(Opts) :-
     opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
     resolve(ParamPath0, ParamPath),
     (   exists_file(ParamPath) ->
-        consult(ParamPath)
+        cargar_parametros(ParamPath, Par)
     ;
         throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
@@ -237,7 +238,7 @@ cmd_intentos(Opts) :-
     ),
     cargar_catalogo(CatPath, Cat),
     leer_historial(HistPath, Intentos),
-    veredictos_de_intentos(Intentos, Cat, Veredictos),
+    veredictos_de_intentos(Par, Intentos, Cat, Veredictos),
     maplist(imprimir_veredicto, Veredictos),
     true.
 
@@ -270,7 +271,7 @@ cmd_temas(Opts) :-
     opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
     resolve(ParamPath0, ParamPath),
     (   exists_file(ParamPath) ->
-        consult(ParamPath)
+        cargar_parametros(ParamPath, Par)
     ;
         throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
@@ -293,14 +294,14 @@ cmd_temas(Opts) :-
     ;   true
     ),
     leer_historial(HistPath, Intentos),
-    temas_del_catalogo(Cat, Temas),
-    maplist(imprimir_estado_tema(Intentos, Cat, Pares), Temas),
+    temas_del_catalogo(Par, Cat, Temas),
+    maplist(imprimir_estado_tema(Par, Intentos, Cat, Pares), Temas),
     true.
 
-imprimir_estado_tema(Intentos, Cat, Pares, Tema) :-
-    veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
+imprimir_estado_tema(Par, Intentos, Cat, Pares, Tema) :-
+    veredictos_por_tema(Par, Tema, Intentos, Cat, Veredictos),
     length(Veredictos, NumIntentos),
-    estado_tema(Veredictos, Estado),
+    estado_tema(Par, Veredictos, Estado),
     (   tema_es_trabajable(Tema, Pares, Intentos, Cat) -> Trabajable = si
     ;   Trabajable = no
     ),
@@ -344,8 +345,10 @@ cmd_candidatos(Opts) :-
     resolve(HistPath0, HistPath),
     resolve(ResPath0, ResPath),
     resolve(ParamPath0, ParamPath),
-    (   exists_file(ParamPath) -> consult(ParamPath)
-    ;   throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
+    (   exists_file(ParamPath) ->
+        cargar_parametros(ParamPath, Par)
+    ;
+        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
     cargar_catalogo(CatPath, Cat),
     leer_prerrequisitos(PrePath, Pares),
@@ -357,9 +360,9 @@ cmd_candidatos(Opts) :-
     leer_historial(HistPath, Intentos),
     leer_resueltos_opcional(ResPath, Resueltos),
     get_time(T0),
-    temas_del_catalogo(Cat, Temas),
-    maplist(estado_de_tema_candidatos(Intentos, Cat), Temas, Estados),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
+    temas_del_catalogo(Par, Cat, Temas),
+    maplist(estado_de_tema_candidatos(Par, Intentos, Cat), Temas, Estados),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     get_time(T1),
     Ms is round((T1 - T0) * 1000),
     maplist(imprimir_candidato, Candidatos),
@@ -371,8 +374,8 @@ estado_de_tema_candidatos(Intentos, Cat, Tema, estado(Tema, Estado)) :-
     veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
     estado_tema(Veredictos, Estado).
 
-estado_de_tema_con_verifs(Intentos, Cat, Verificaciones, Tema, estado(Tema, Estado)) :-
-    estado_tema_con_verificaciones(Tema, Intentos, Cat, Verificaciones, Estado).
+estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones, Tema, estado(Tema, Estado)) :-
+    estado_tema_con_verificaciones(Par, Tema, Intentos, Cat, Verificaciones, Estado).
 % Subcomando `plan`: genera un plan de N días válido con restricciones CLP(FD).
 % Opciones: --catalogo, --prerrequisitos, --historial, --resueltos,
 %           --disponibilidad, --parametros, --nivel (opcional; se deduce si se omite),
@@ -412,25 +415,17 @@ cmd_plan(Opts) :-
     resolve(ResPath0, ResPath),
     resolve(DispPath0, DispPath),
     resolve(ParamPath0, ParamPath),
-    % Recarga real de repaso_pct_max/1: retira cualquier cláusula cargada
-    % con anterioridad en la sesión (el porcentaje del config por defecto)
-    % para que --parametros <temporal> realmente sustituya el valor por
-    % defecto y no quede el valor anterior como primera cláusula.
-    retractall(repaso_pct_max(_)),
-    retractall(simulacro_cada_dias(_)),
-    retractall(simulacro_problemas(_)),
-    retractall(simulacro_banda_min(_)),
-    retractall(simulacro_banda_max(_)),
-    retractall(verificacion_cada_dias(_)),
-    retractall(verificacion_pct_x(_)),
-    retractall(verificacion_racha(_)),
+    % Carga inmutable de los parámetros una vez por ejecución. El dict Par se
+    % pasa a todos los predicados que leen parámetros; --parametros <temporal>
+    % realmente sustituye la configuración por defecto (no hay cláusulas
+    % previas que retirar ni contaminación entre ejecuciones en la sesión).
     (   exists_file(ParamPath) ->
-        consult(ParamPath)
+        cargar_parametros(ParamPath, Par)
     ;
         throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
     (   DiasStr0 = none ->
-        dias_por_defecto(Dias)
+        dias_por_defecto(Par, Dias)
     ;
         (   atom_number(DiasStr0, Dias),
             integer(Dias),
@@ -469,7 +464,7 @@ cmd_plan(Opts) :-
     obtener_disponibles(Fechas, DisponibilidadLista, Disponibles),
     veredictos_de_intentos(Intentos, Cat, _Veredictos),
     temas_del_catalogo(Cat, TodosTemas),
-    maplist(estado_de_tema_con_verifs(Intentos, Cat, Verificaciones), TodosTemas, Estados),
+    maplist(estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones), TodosTemas, Estados),
     problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     % Puente A (F2-03): los problemas ya resueltos no entran como repaso por
     % fallos antiguos (AC1.4). lista_repasos/3 no se toca.
@@ -478,20 +473,20 @@ cmd_plan(Opts) :-
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
     maplist(repaso_a_candidato(Cat), RepasosOrdenados, RepasosCand),
     CtxEventos = ctx_eventos(Cat, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
-    eventos_de_plan_avisos(Dias, Fechas, Disponibles, CtxEventos,
+    eventos_de_plan_avisos(Par, Dias, Fechas, Disponibles, CtxEventos,
                            Eventos, Avisos, EventosMeta),
-    asignar_por_preferencia_eventos(Dias, Fechas, Disponibles, Candidatos,
+    asignar_por_preferencia_eventos(Par, Dias, Fechas, Disponibles, Candidatos,
                                     RepasosCand, RepasosOrdenados, Eventos,
                                     Estados, Pares, Nivel, PlanDias),
     maplist(imprimir_aviso, Avisos),
-    maplist(imprimir_dia(Cat, Estados, EventosMeta), PlanDias),
+    maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanDias),
     % RF-8.6: lista de problemas hechos (intento Fecha >= Hoy o --resueltos),
     % calculada con los datos ya leídos (sin releer archivos).
     problemas_hechos(Intentos, Resueltos, Hoy, Hechos),
     (   SalidaStr0 = none ->
         true
     ;
-        escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
+        escribir_plan(Par, Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
                       RepasosOrdenados, EventosMeta, Avisos, Hechos, SalidaStr0)
     ),
     true.
@@ -537,17 +532,10 @@ cmd_replanificar(Opts) :-
     resolve(CatPath0, CatPath),
     resolve(PrePath0, PrePath),
     resolve(ParamPath0, ParamPath),
-    % Recarga de parametros (como cmd_plan): retira cláusulas previas.
-    retractall(repaso_pct_max(_)),
-    retractall(simulacro_cada_dias(_)),
-    retractall(simulacro_problemas(_)),
-    retractall(simulacro_banda_min(_)),
-    retractall(simulacro_banda_max(_)),
-    retractall(verificacion_cada_dias(_)),
-    retractall(verificacion_pct_x(_)),
-    retractall(verificacion_racha(_)),
+    % Carga inmutable de los parámetros una vez por ejecución (sin retractall ni
+    % consult: el dict Par se pasa a los predicados que leen parámetros).
     (   exists_file(ParamPath) ->
-        consult(ParamPath)
+        cargar_parametros(ParamPath, Par)
     ;
         throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
@@ -638,13 +626,13 @@ cmd_replanificar(Opts) :-
     length(FechasRest, NRest),
     % Estados actuales con verificaciones (como cmd_plan).
     temas_del_catalogo(Cat, TodosTemas),
-    maplist(estado_de_tema_con_verifs(Intentos, Cat, Verificaciones), TodosTemas, Estados),
+    maplist(estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones), TodosTemas, Estados),
     % Paso A: eventos regenerados para la ventana restante (D10).
     % Los problemas ya hechos (historial o resueltos) nunca entran en un evento.
     append(Resueltos, HechosTotal, ExclEv0),
     sort(ExclEv0, ExclEv),
     CtxEventos = ctx_eventos(Cat, Intentos, ExclEv, Estados, Pares, NivelReplan, Verificaciones),
-    eventos_de_plan_avisos(NRest, FechasRest, DispRest, CtxEventos,
+    eventos_de_plan_avisos(Par, NRest, FechasRest, DispRest, CtxEventos,
                            Eventos, AvisosEv, EventosMeta),
     % Un problema no puede salir a la vez dentro de un evento y como nuevo
     % pendiente: se quitan de los pendientes los ids ya elegidos en los eventos.
@@ -652,7 +640,7 @@ cmd_replanificar(Opts) :-
     excluir_ids(PendNuevosIds, ProbsEventos, PendNuevosSinEv),
     % Asigna los pendientes (repasos y nuevos) en la ventana restante,
     % respetando los eventos anclados, los cupos y la prioridad de debiles.
-    replan_ventana(NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
+    replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
                    Estados, Pares, NivelReplan,
                    PendRepasosIds, PendNuevosSinEv, Eventos,
                    PlanRestFinal, RepasosCompletos, _AvisosInt, AvisosPend),
@@ -663,7 +651,7 @@ cmd_replanificar(Opts) :-
     problemas_hechos(Intentos, Resueltos, HoyAtom, HechosRest),
     % Combinar dias pasados (exactos del plan vigente) + dias restantes (JSON).
     dias_pasados_json(DiasPasados, DiasPasadosJson),
-    dias_restantes_json(Cat, Estados, EventosMeta, RepasosCompletos, HechosRest,
+    dias_restantes_json(Par, Cat, Estados, EventosMeta, RepasosCompletos, HechosRest,
                         PlanRestAjustado, HoyAtom, DiasRestantesJson),
     append(DiasPasadosJson, DiasRestantesJson, DiasTodosJson),
     % Avisos combinados (incluye los del plan vigente original).
@@ -672,7 +660,7 @@ cmd_replanificar(Opts) :-
     append(AvisosTmp2, AvisosPend, Avisos),
     % Imprimir avisos y dias restantes por salida estandar.
     maplist(imprimir_aviso, Avisos),
-    maplist(imprimir_dia(Cat, Estados, EventosMeta), PlanRestAjustado),
+    maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanRestAjustado),
     % Salida JSON.
     (   SalidaStr0 = none ->
         true
@@ -698,15 +686,16 @@ ajustar_dias_plan([dia(D, _F, _Disp, _C, Items)|RestPlan], DiasDisp,
     carga_de_items(Items, Carga),
     ajustar_dias_plan(RestPlan, DiasDisp, RestA).
 
-% dias_restantes_json(+Cat, +Estados, +EventosMeta, +RepasosCompletos, +Hechos,
-%                      +PlanRest, +HoyAtom, -DiasJson)
-dias_restantes_json(_Cat, _Estados, _EventosMeta, _RepasosCompletos, _Hechos, [], _HoyAtom, []).
-dias_restantes_json(Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
+% dias_restantes_json(+Par, +Cat, +Estados, +EventosMeta, +RepasosCompletos,
+%                      +Hechos, +PlanRest, +HoyAtom, -DiasJson)
+dias_restantes_json(_Par, _Cat, _Estados, _EventosMeta, _RepasosCompletos,
+                    _Hechos, [], _HoyAtom, []).
+dias_restantes_json(Par, Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
                     [dia(DiaNum, Fecha, DispDia, Carga, Items)|Rest],
                     HoyAtom, [Dict|RestJ]) :-
-    dia_a_json([], Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
+    dia_a_json(Par, [], Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
                dia(DiaNum, Fecha, DispDia, Carga, Items), Dict),
-    dias_restantes_json(Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
+    dias_restantes_json(Par, Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
                         Rest, HoyAtom, RestJ).
 
 % Valida que Fecha tenga formato ISO YYYY-MM-DD con calendario completo:
@@ -722,22 +711,22 @@ obtener_disponibles([Fecha|Fechas], Disponibilidad, [Minutos|Rest]) :-
     obtener_disponibles(Fechas, Disponibilidad, Rest).
 
 % F3-03: impresión de día con motivo de evento (si el ítem es de evento).
-imprimir_dia(Cat, Estados, EventosMeta, dia(Dia, Fecha, Disponible, Carga, Items)) :-
+imprimir_dia(Par, Cat, Estados, EventosMeta, dia(Dia, Fecha, Disponible, Carga, Items)) :-
     format('Día ~w (~s): ~w/~w minutos~n', [Dia, Fecha, Carga, Disponible]),
     (   Items = [] ->
         format('  (sin problemas)~n')
     ;
-        maplist(imprimir_item(Cat, Estados, EventosMeta), Items)
+        maplist(imprimir_item(Par, Cat, Estados, EventosMeta), Items)
     ).
 
 % F3-03: motivo de evento si el ítem pertenece a un evento, si no motivo normal.
-imprimir_item(Cat, Estados, EventosMeta, candidato(Id, Rating, Minutos, _Temas, _Grupo)) :-
+imprimir_item(Par, Cat, Estados, EventosMeta, candidato(Id, Rating, Minutos, _Temas, _Grupo)) :-
     problema_o_error(Cat, Id, P),
     problema_nombre(P, Nombre),
     problema_enlace(P, Enlace),
     (   memberchk(evento_item(Id, _TipoEv, MotivoEv), EventosMeta) ->
         Motivo = MotivoEv
-    ;   motivo_de_item(Cat, Estados, Id, Motivo)
+    ;   motivo_de_item_impresion(Par, Cat, Estados, Id, Motivo)
     ),
     format('  ~s ~s ~w ~w ~s~n    ~s~n', [Id, Nombre, Rating, Minutos, Enlace, Motivo]).
 
@@ -751,10 +740,10 @@ verificar_fecha_disponible(Disponibilidad, Fecha) :-
         throw(error(dato_invalido(argumentos, fecha_no_disponible(Fecha)), _))
     ).
 
-motivo_de_item(Cat, Estados, Id, Motivo) :-
+motivo_de_item_impresion(Par, Cat, Estados, Id, Motivo) :-
     problema_o_error(Cat, Id, P),
     problema_tags(P, Tags),
-    temas_ignorados_lista(Ignorados),
+    temas_ignorados_lista(Par, Ignorados),
     % Estados y Tags son claves string (del JSON): member(estado(Tema,_),
     % Estados) casa directamente con Tema string. Los ignorados vienen como
     % atomos de los parametros, se comparan contra Tags por caracteres.
