@@ -10,6 +10,7 @@
 
 :- use_module(library(lists)).
 :- use_module(library(json)).
+:- use_module(library(error)).
 
 % Carga los módulos de F0-01 a F0-05.
 :- initialization((
@@ -54,18 +55,26 @@
 :- initialization(main, main).
 
 main :-
+    catch(main_, Error, reportar_y_salir(Error)).
+
+main_ :-
     current_prolog_flag(argv, Argv),
-    (   catch(dispatch(Argv), E,
-              (   (E = unwind(halt(_)) ; E = abort) -> throw(E)
-              ;   format(user_error, 'error: ~w~n', [E]), fail
-              ))
-    -> true
-    ;   halt(1)
-    ).
+    dispatch(Argv).
+
+reportar_y_salir(Error) :-
+    mensaje_error(Error, Msg),
+    format(user_error, 'error: ~w~n', [Msg]),
+    halt(1).
+
+mensaje_error(error(dato_invalido(Origen, Detalle), _), Msg) :- !,
+    format(atom(Msg), '~w: ~w', [Origen, Detalle]).
+mensaje_error(error(sintaxis_archivo(Ruta, Detalle), _), Msg) :- !,
+    format(atom(Msg), 'archivo mal formado en ~w: ~w', [Ruta, Detalle]).
+mensaje_error(Error, Msg) :-
+    with_output_to(string(Msg), print_message(error, Error)).
 
 dispatch([]) :-
-    format(user_error, 'error: se espera un subcomando: catalogo, intentos, temas, candidatos o plan~n', []),
-    halt(1).
+    throw(error(dato_invalido(argumentos, subcomando_faltante), _)).
 dispatch([catalogo|Opts]) :-
     !,
     cmd_catalogo(Opts).
@@ -85,8 +94,7 @@ dispatch([replanificar|Opts]) :-
     !,
     cmd_replanificar(Opts).
 dispatch([Sub|_]) :-
-    format(user_error, 'error: subcomando desconocido: ~s~n', [Sub]),
-    halt(1).
+    throw(error(dato_invalido(argumentos, subcomando_desconocido(Sub)), _)).
 
 % Raíz del proyecto: directorio que contiene src/ (padre del directorio de este archivo).
 project_root(Root) :-
@@ -100,6 +108,7 @@ dummy.
 % Resuelve Path contra la raíz del proyecto, salvo que ya sea absoluta.
 % Usa is_absolute_file_name/1 para ser portable entre Linux y Windows.
 resolve(Path, Full) :-
+    must_be(atom, Path),
     project_root(Root),
     (   is_absolute_file_name(Path) -> Full = Path
     ;   atom_concat(Root, "/", Prefix),
@@ -117,18 +126,15 @@ parse_opts([Flag, V|R], Seen, KV) :-
     atom(Flag), sub_atom(Flag, 0, 1, _, '-'),
     option_name(Flag, Name), !,
     (   member(Name, Seen) ->
-        format(user_error, 'error: opción repetida: ~s~n', [Flag]),
-        halt(1)
+        throw(error(dato_invalido(argumentos, opcion_repetida(Flag)), _))
     ;   true
     ),
     parse_opts(R, [Name|Seen], KV1),
     KV = [Name=V|KV1].
 parse_opts([Flag|_], _, _) :-
     (   atom(Flag), sub_atom(Flag, 0, 1, _, '-') ->
-        format(user_error, 'error: opción desconocida o bandera sin valor: ~s~n', [Flag]),
-        halt(1)
-    ;   format(user_error, 'error: argumento inesperado: ~s~n', [Flag]),
-        halt(1)
+        throw(error(dato_invalido(argumentos, opcion_desconocida_o_bandera_sin_valor(Flag)), _))
+    ;   throw(error(dato_invalido(argumentos, argumento_inesperado(Flag)), _))
     ).
 
 option_name('--catalogo', catalogo).
@@ -163,43 +169,36 @@ cmd_catalogo(Opts) :-
     (   exists_file(ParamPath) ->
         consult(ParamPath)
     ;
-        format(user_error, 'error: no se encuentra el archivo de parámetros: ~s~n', [ParamPath]),
-        halt(1)
+        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
     % Carga el catálogo.
     cargar_catalogo(CatPath, Cat),
     (   problemas_lista(Cat, _) -> true
-    ;   format(user_error, 'error: el catalogo no contiene result.problems: ~s~n', [CatPath]),
-        halt(1)
+    ;
+        throw(error(dato_invalido(CatPath, catalogo_sin_result_problems), _))
     ),
     (   Problema \== none ->
         % 1) Búsqueda del problema (separada de rating/límite).
-        (   find_problema(Cat, Problema, P) ->
-            % 2) Consulta de rating del problema encontrado.
-            (   problema_rating(P, Rating) ->
-                % 3) Consulta de límite para ese rating.
-                (   limite_por_rating(Rating, Limite) ->
-                    problema_nombre(P, Nombre),
-                    problema_tags(P, Tags),
-                    problema_enlace(P, Enlace),
-                    format('nombre: ~s~nrating: ~w~ntags: ~w~nenlace: ~s~nlimite: ~w~n', [Nombre, Rating, Tags, Enlace, Limite]),
-                    halt(0)
-                ;
-                    format(user_error, 'error: no existe límite para el rating ~w~n', [Rating]),
-                    halt(1)
-                )
+        problema_o_error(Cat, Problema, P),
+        % 2) Consulta de rating del problema encontrado.
+        (   problema_rating(P, Rating) ->
+            % 3) Consulta de límite para ese rating.
+            (   limite_por_rating(Rating, Limite) ->
+                problema_nombre(P, Nombre),
+                problema_tags(P, Tags),
+                problema_enlace(P, Enlace),
+                format('nombre: ~s~nrating: ~w~ntags: ~w~nenlace: ~s~nlimite: ~w~n', [Nombre, Rating, Tags, Enlace, Limite]),
+                true
             ;
-                format(user_error, 'error: problema sin rating (excluido): ~s~n', [Problema]),
-                halt(1)
+                throw(error(dato_invalido(parametros, rating_sin_tramo(Rating)), _))
             )
         ;
-            format(user_error, 'error: problema no encontrado en el catálogo: ~s~n', [Problema]),
-            halt(1)
+            throw(error(dato_invalido(catalogo, problema_sin_rating(Problema)), _))
         )
     ;
         resumen_catalogo(Cat, ConRating, SinRating, min_max(Min, Max)),
         format('problemas con rating: ~w~nexcluidos sin rating: ~w~nrating min: ~w~nrating max: ~w~n', [ConRating, SinRating, Min, Max]),
-        halt(0)
+        true
     ).
 
 % Subcomando `intentos` (F0-02). Lee un historial de intentos y, para cada
@@ -209,10 +208,10 @@ cmd_catalogo(Opts) :-
 cmd_intentos(Opts) :-
     parse_opts(Opts, KV),
     (   member(catalogo=CatPath0, KV) -> true
-    ;   format(user_error, 'error: se espera --catalogo <archivo>~n', []), halt(1)
+    ;   throw(error(dato_invalido(argumentos, falta_catalogo), _))
     ),
     (   member(historial=HistPath0, KV) -> true
-    ;   format(user_error, 'error: se espera --historial <archivo>~n', []), halt(1)
+    ;   throw(error(dato_invalido(argumentos, falta_historial), _))
     ),
     resolve(CatPath0, CatPath),
     resolve(HistPath0, HistPath),
@@ -221,20 +220,18 @@ cmd_intentos(Opts) :-
     (   exists_file(ParamPath) ->
         consult(ParamPath)
     ;
-        format(user_error, 'error: no se encuentra el archivo de parámetros: ~s~n', [ParamPath]),
-        halt(1)
+        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
     (   exists_file(HistPath) ->
         true
     ;
-        format(user_error, 'error: no se encuentra el archivo de historial: ~s~n', [HistPath]),
-        halt(1)
+        throw(error(dato_invalido(HistPath, archivo_no_encontrado), _))
     ),
     cargar_catalogo(CatPath, Cat),
     leer_historial(HistPath, Intentos),
     veredictos_de_intentos(Intentos, Cat, Veredictos),
     maplist(imprimir_veredicto, Veredictos),
-    halt(0).
+    true.
 
 imprimir_veredicto(veredicto(Fecha, Problema, Veredicto, Motivos)) :-
     (   Motivos = [] ->
@@ -251,13 +248,13 @@ imprimir_veredicto(veredicto(Fecha, Problema, Veredicto, Motivos)) :-
 cmd_temas(Opts) :-
     parse_opts(Opts, KV),
     (   member(catalogo=CatPath0, KV) -> true
-    ;   format(user_error, 'error: se espera --catalogo <archivo>~n', []), halt(1)
+    ;   throw(error(dato_invalido(argumentos, falta_catalogo), _))
     ),
     (   member(prerrequisitos=PrePath0, KV) -> true
-    ;   format(user_error, 'error: se espera --prerrequisitos <archivo>~n', []), halt(1)
+    ;   throw(error(dato_invalido(argumentos, falta_prerrequisitos), _))
     ),
     (   member(historial=HistPath0, KV) -> true
-    ;   format(user_error, 'error: se espera --historial <archivo>~n', []), halt(1)
+    ;   throw(error(dato_invalido(argumentos, falta_historial), _))
     ),
     resolve(CatPath0, CatPath),
     resolve(PrePath0, PrePath),
@@ -267,34 +264,30 @@ cmd_temas(Opts) :-
     (   exists_file(ParamPath) ->
         consult(ParamPath)
     ;
-        format(user_error, 'error: no se encuentra el archivo de parámetros: ~s~n', [ParamPath]),
-        halt(1)
+        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
     (   exists_file(PrePath) ->
         true
     ;
-        format(user_error, 'error: no se encuentra el archivo de prerrequisitos: ~s~n', [PrePath]),
-        halt(1)
+        throw(error(dato_invalido(PrePath, archivo_no_encontrado), _))
     ),
     (   exists_file(HistPath) ->
         true
     ;
-        format(user_error, 'error: no se encuentra el archivo de historial: ~s~n', [HistPath]),
-        halt(1)
+        throw(error(dato_invalido(HistPath, archivo_no_encontrado), _))
     ),
     cargar_catalogo(CatPath, Cat),
     leer_prerrequisitos(PrePath, Pares),
     ciclo_prerrequisitos(Pares, Ciclo),
     (   Ciclo \= [] ->
         atomic_list_concat(Ciclo, ' -> ', CicloStr),
-        format(user_error, 'error: ciclo en prerrequisitos (~s): ~s~n', [PrePath, CicloStr]),
-        halt(1)
+        throw(error(dato_invalido(PrePath, ciclo_en_prerrequisitos(CicloStr)), _))
     ;   true
     ),
     leer_historial(HistPath, Intentos),
     temas_del_catalogo(Cat, Temas),
     maplist(imprimir_estado_tema(Intentos, Cat, Pares), Temas),
-    halt(0).
+    true.
 
 imprimir_estado_tema(Intentos, Cat, Pares, Tema) :-
     veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
@@ -324,15 +317,14 @@ ancestro_estado_cubierto(Intentos, Cat, Ancestro) :-
 cmd_candidatos(Opts) :-
     parse_opts(Opts, KV),
     (   member(nivel=NivelAtom, KV) -> true
-    ;   format(user_error, 'error: se espera --nivel <entero>~n', []),
-        halt(1)
+    ;   throw(error(dato_invalido(argumentos, falta_nivel), _))
     ),
     (   atom_string(NivelAtom, NivelString),
         number_string(Nivel, NivelString),
         integer(Nivel),
+        must_be(integer, Nivel),
         Nivel >= 0 -> true
-    ;   format(user_error, 'error: --nivel debe ser un entero no negativo: ~s~n', [NivelAtom]),
-        halt(1)
+    ;   throw(error(dato_invalido(argumentos, nivel_no_entero_o_negativo(NivelAtom)), _))
     ),
     opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
     opt_default(prerrequisitos, KV, 'datos/prerrequisitos.csv', PrePath0),
@@ -345,16 +337,14 @@ cmd_candidatos(Opts) :-
     resolve(ResPath0, ResPath),
     resolve(ParamPath0, ParamPath),
     (   exists_file(ParamPath) -> consult(ParamPath)
-    ;   format(user_error, 'error: no se encuentra el archivo de parámetros: ~s~n', [ParamPath]),
-        halt(1)
+    ;   throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
     cargar_catalogo(CatPath, Cat),
     leer_prerrequisitos(PrePath, Pares),
     ciclo_prerrequisitos(Pares, Ciclo),
     (   Ciclo = [] -> true
     ;   atomic_list_concat(Ciclo, ' -> ', CicloStr),
-        format(user_error, 'error: ciclo en prerrequisitos (~s): ~s~n', [PrePath, CicloStr]),
-        halt(1)
+        throw(error(dato_invalido(PrePath, ciclo_en_prerrequisitos(CicloStr)), _))
     ),
     leer_historial(HistPath, Intentos),
     leer_resueltos_opcional(ResPath, Resueltos),
@@ -367,7 +357,7 @@ cmd_candidatos(Opts) :-
     maplist(imprimir_candidato, Candidatos),
     length(Candidatos, Total),
     format('total: ~w~nmilisegundos: ~w~n', [Total, Ms]),
-    halt(0).
+    true.
 
 estado_de_tema_candidatos(Intentos, Cat, Tema, estado(Tema, Estado)) :-
     veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
@@ -388,19 +378,16 @@ cmd_plan(Opts) :-
         (   atom_number(NivelStr0, Nivel),
             integer(Nivel) ->
             (   Nivel < 0 ->
-                format(user_error, 'error: --nivel debe ser un entero no negativo: ~s~n', [NivelStr0]),
-                halt(1)
+                throw(error(dato_invalido(argumentos, nivel_negativo(NivelStr0)), _))
             ;   true
             )
-        ;   format(user_error, 'error: --nivel debe ser un entero: ~s~n', [NivelStr0]),
-            halt(1)
+        ;   throw(error(dato_invalido(argumentos, nivel_no_entero(NivelStr0)), _))
         )
     ),
     (   member(hoy=Hoy, KV) ->
         validar_fecha_iso(Hoy)
     ;
-        format(user_error, 'error: --hoy es obligatorio en el subcomando plan~n', []),
-        halt(1)
+        throw(error(dato_invalido(argumentos, falta_hoy_en_plan), _))
     ),
     opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
     opt_default(prerrequisitos, KV, 'datos/prerrequisitos.csv', PrePath0),
@@ -432,8 +419,7 @@ cmd_plan(Opts) :-
     (   exists_file(ParamPath) ->
         consult(ParamPath)
     ;
-        format(user_error, 'error: no se encuentra el archivo de parametros: ~s~n', [ParamPath]),
-        halt(1)
+        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
     (   DiasStr0 = none ->
         dias_por_defecto(Dias)
@@ -441,16 +427,14 @@ cmd_plan(Opts) :-
         (   atom_number(DiasStr0, Dias),
             integer(Dias),
             Dias > 0 -> true
-        ;   format(user_error, 'error: --dias debe ser un entero positivo: ~s~n', [DiasStr0]),
-            halt(1)
+        ;   throw(error(dato_invalido(argumentos, dias_invalidos(DiasStr0)), _))
         )
     ),
     cargar_catalogo(CatPath, Cat),
     leer_prerrequisitos(PrePath, Pares),
     (   ciclo_prerrequisitos(Pares, Ciclo),
         Ciclo \== [] ->
-        format(user_error, 'error: ciclo detectado en prerrequisitos: ~w~n', [Ciclo]),
-        halt(1)
+        throw(error(dato_invalido(PrePath, ciclo_en_prerrequisitos(Ciclo)), _))
     ;   true
     ),
     leer_historial(HisPath, Intentos),
@@ -502,7 +486,7 @@ cmd_plan(Opts) :-
         escribir_plan(Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
                       RepasosOrdenados, EventosMeta, Avisos, Hechos, SalidaStr0)
     ),
-    halt(0).
+    true.
 
 % ===========================================================================
 % Subcomando `replanificar` (RF-8.1-8.5, RF-8.7) - issue F3-05.
@@ -514,15 +498,13 @@ cmd_replanificar(Opts) :-
     parse_opts(Opts, KV),
     % --plan-vigente obligatorio.
     (   member(plan_vigente=PlanVigPath0, KV) -> true
-    ;   format(user_error, 'error: --plan-vigente es obligatorio en el subcomando replanificar~n', []),
-        halt(1)
+    ;   throw(error(dato_invalido(argumentos, falta_plan_vigente), _))
     ),
     % --hoy obligatorio y validado (fecha ISO completa).
     (   member(hoy=HoyRaw, KV) ->
         validar_fecha_iso(HoyRaw),
         atom_string(HoyAtom, HoyRaw)
-    ;   format(user_error, 'error: --hoy es obligatorio en el subcomando replanificar~n', []),
-        halt(1)
+    ;   throw(error(dato_invalido(argumentos, falta_hoy_en_replan), _))
     ),
     % --dias opcional (none por defecto). Si se pasa, entero >= 1.
     opt_default(dias, KV, none, DiasStr0),
@@ -531,8 +513,7 @@ cmd_replanificar(Opts) :-
             integer(DiasLimit),
             DiasLimit >= 1
         ->  true
-        ;   format(user_error, 'error: --dias debe ser un entero >= 1: ~s~n', [DiasStr0]),
-            halt(1)
+        ;   throw(error(dato_invalido(argumentos, dias_invalidos(DiasStr0)), _))
         )
     ),
     % Rutas con valores por defecto (como cmd_plan).
@@ -560,24 +541,20 @@ cmd_replanificar(Opts) :-
     (   exists_file(ParamPath) ->
         consult(ParamPath)
     ;
-        format(user_error, 'error: no se encuentra el archivo de parametros: ~s~n', [ParamPath]),
-        halt(1)
+        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
     ),
     % Catalogo y prerrequisitos obligatorios.
     (   exists_file(CatPath) -> true
-    ;   format(user_error, 'error: no se encuentra el catalogo: ~s~n', [CatPath]),
-        halt(1)
+    ;   throw(error(dato_invalido(CatPath, archivo_no_encontrado), _))
     ),
     (   exists_file(PrePath) -> true
-    ;   format(user_error, 'error: no se encuentra el archivo de prerrequisitos: ~s~n', [PrePath]),
-        halt(1)
+    ;   throw(error(dato_invalido(PrePath, archivo_no_encontrado), _))
     ),
     cargar_catalogo(CatPath, Cat),
     leer_prerrequisitos(PrePath, Pares),
     (   ciclo_prerrequisitos(Pares, Ciclo),
         Ciclo \== [] ->
-        format(user_error, 'error: ciclo detectado en prerrequisitos: ~w~n', [Ciclo]),
-        halt(1)
+        throw(error(dato_invalido(PrePath, ciclo_en_prerrequisitos(Ciclo)), _))
     ;   true
     ),
     % Historial opcional (none -> []).
@@ -587,8 +564,7 @@ cmd_replanificar(Opts) :-
         (   exists_file(HisPath) ->
             leer_historial(HisPath, Intentos)
         ;
-            format(user_error, 'error: no se encuentra el archivo de historial: ~s~n', [HisPath]),
-            halt(1)
+            throw(error(dato_invalido(HisPath, archivo_no_encontrado), _))
         )
     ),
     % Resueltos opcional (silencioso si no existe).
@@ -610,8 +586,7 @@ cmd_replanificar(Opts) :-
         (   exists_file(DispPath) ->
             leer_disponibilidad(DispPath, DispPares)
         ;
-            format(user_error, 'error: no se encuentra el archivo de disponibilidad: ~s~n', [DispPath]),
-            halt(1)
+            throw(error(dato_invalido(DispPath, archivo_no_encontrado), _))
         )
     ),
     % Leer el plan vigente.
@@ -623,8 +598,7 @@ cmd_replanificar(Opts) :-
             integer(NivelReplan),
             NivelReplan >= 0
         ->  true
-        ;   format(user_error, 'error: --nivel debe ser un entero no negativo: ~s~n', [NivelStr0]),
-            halt(1)
+        ;   throw(error(dato_invalido(argumentos, nivel_no_entero_o_negativo(NivelStr0)), _))
         )
     ),
     % Separar dias pasados / restantes y construir pendientes.
@@ -635,8 +609,7 @@ cmd_replanificar(Opts) :-
                          PendRepasosIds, PendNuevosIds, HechosTotal, AvisosDup),
     % Si no quedan dias restantes desde Hoy -> error (RF-8.7).
     (   DiasRestantesVig = [] ->
-        format(user_error, 'error: no quedan dias restantes desde Hoy ~s en el plan vigente~n', [HoyAtom]),
-        halt(1)
+        throw(error(dato_invalido(argumentos, plan_sin_dias_restantes(HoyAtom)), _))
     ;   true
     ),
     % Aplicar --dias: recortar a los primeros min(D, length) dias restantes.
@@ -698,7 +671,7 @@ cmd_replanificar(Opts) :-
     ;
         escribir_plan_replanificado(HoyAtom, NivelReplan, DiasTodosJson, Avisos, SalidaStr0)
     ),
-    halt(0).
+    true.
 
 % --- Helpers de replanificar ---
 dia_restante_fecha(dia_restante(_, F, _, _, _), F).
@@ -732,8 +705,7 @@ dias_restantes_json(Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
 % fechas imposibles como 2026-02-31 y signos se rechazan aquí mismo.
 validar_fecha_iso(Fecha) :-
     (   fecha_iso_valida(Fecha) -> true
-    ;   format(user_error, 'error: --hoy debe tener formato ISO YYYY-MM-DD: ~s~n', [Fecha]),
-        halt(1)
+    ;   throw(error(dato_invalido(argumentos, hoy_no_es_fecha_iso(Fecha)), _))
     ).
 
 obtener_disponibles([], _, []).
@@ -752,7 +724,7 @@ imprimir_dia(Cat, Estados, EventosMeta, dia(Dia, Fecha, Disponible, Carga, Items
 
 % F3-03: motivo de evento si el ítem pertenece a un evento, si no motivo normal.
 imprimir_item(Cat, Estados, EventosMeta, candidato(Id, Rating, Minutos, _Temas, _Grupo)) :-
-    find_problema(Cat, Id, P),
+    problema_o_error(Cat, Id, P),
     problema_nombre(P, Nombre),
     problema_enlace(P, Enlace),
     (   memberchk(evento_item(Id, _TipoEv, MotivoEv), EventosMeta) ->
@@ -768,12 +740,11 @@ imprimir_aviso(Aviso) :-
 verificar_fecha_disponible(Disponibilidad, Fecha) :-
     (   member(Fecha-_ , Disponibilidad) -> true
     ;
-        format(user_error, 'error: fecha ~s no encontrada en el archivo de disponibilidad~n', [Fecha]),
-        halt(1)
+        throw(error(dato_invalido(argumentos, fecha_no_disponible(Fecha)), _))
     ).
 
 motivo_de_item(Cat, Estados, Id, Motivo) :-
-    find_problema(Cat, Id, P),
+    problema_o_error(Cat, Id, P),
     problema_tags(P, Tags),
     temas_ignorados_lista(Ignorados),
     % Estados y Tags son claves string (del JSON): member(estado(Tema,_),
