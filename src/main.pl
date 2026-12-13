@@ -16,6 +16,7 @@
 :- initialization((
     project_root(Root),
     atom_concat(Root, "/", Pre),
+    atom_concat(Pre, "src/parametros.pl", ParamSrc),
     atom_concat(Pre, "src/catalogo.pl", CatSrc),
     atom_concat(Pre, "src/limites.pl", LimSrc),
     atom_concat(Pre, "src/historial.pl", HisSrc),
@@ -33,6 +34,7 @@
     atom_concat(Pre, "src/preferencias.pl", PreferenciasSrc),
     atom_concat(Pre, "src/eventos.pl", EventosSrc),
     atom_concat(Pre, "src/replan.pl", ReplanSrc),
+    consult(ParamSrc),
     consult(CatSrc),
     consult(LimSrc),
     consult(HisSrc),
@@ -371,9 +373,9 @@ cmd_candidatos(Opts) :-
     format('total: ~w~nmilisegundos: ~w~n', [Total, Ms]),
     true.
 
-estado_de_tema_candidatos(Intentos, Cat, Tema, estado(Tema, Estado)) :-
-    veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
-    estado_tema(Veredictos, Estado).
+estado_de_tema_candidatos(Par, Intentos, Cat, Tema, estado(Tema, Estado)) :-
+    veredictos_por_tema(Par, Tema, Intentos, Cat, Veredictos),
+    estado_tema(Par, Veredictos, Estado).
 
 estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones, Tema, estado(Tema, Estado)) :-
     estado_tema_con_verificaciones(Par, Tema, Intentos, Cat, Verificaciones, Estado).
@@ -455,7 +457,7 @@ cmd_plan(Opts) :-
     % Nivel: --nivel se respeta (override compatible con F0); si no se pasa,
     % se deduce del historial (mediana de aciertos nuevos o nivel_inicial).
     (   NivelStr0 = none ->
-        nivel_del_historial(Intentos, Cat, Nivel)
+        nivel_del_historial(Par, Intentos, Cat, Nivel)
     ;
         atom_number(NivelStr0, Nivel)
     ),
