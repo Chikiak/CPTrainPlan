@@ -17,11 +17,11 @@ cargar_catalogo(Archivo, Catalogo) :-
     (   exists_file(Archivo) ->
         setup_call_cleanup(
             open(Archivo, read, In, [encoding(utf8)]),
-            json_read_dict(In, Catalogo),
+            catch(json_read_dict(In, Catalogo), error(syntax_error(Formal), _),
+                  throw(error(sintaxis_archivo(Archivo, Formal), _))),
             close(In))
     ;
-        format(user_error, 'error: no se encuentra el archivo de catálogo: ~s~n', [Archivo]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
 % Un problema es un diccionario del array "result.problems".
@@ -91,3 +91,12 @@ list_min_max([H|T], MinAcc, MaxAcc, Min, Max) :-
 find_problema(Catalogo, Id, P) :-
     problemas_lista(Catalogo, Lista),
     once((member(P, Lista), problema_id(P, Id))).
+
+% problema_o_error(+Catalogo, +Id, -Problema): devuelve el problema o lanza
+% dato_invalido(catalogo, problema_desconocido(Id)) cuando no se encuentra.
+problema_o_error(Cat, Id, P) :-
+    (   find_problema(Cat, Id, P)
+    ->  true
+    ;
+        throw(error(dato_invalido(catalogo, problema_desconocido(Id)), _))
+    ).
