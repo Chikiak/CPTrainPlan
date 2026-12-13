@@ -294,21 +294,14 @@ cmd_intentos(Opts) :-
     (   member(historial=HistPath0, KV) -> true
     ;   throw(error(dato_invalido(argumentos, falta_historial), _))
     ),
-    resolve(CatPath0, CatPath),
-    resolve(HistPath0, HistPath),
-    opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
-    resolve(ParamPath0, ParamPath),
-    (   exists_file(ParamPath) ->
-        cargar_parametros(ParamPath, Par)
-    ;
-        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
-    ),
-    (   exists_file(HistPath) ->
-        true
-    ;
-        throw(error(dato_invalido(HistPath, archivo_no_encontrado), _))
-    ),
-    cargar_catalogo(CatPath, Cat),
+    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
+    (   member(historial=_, KV1) -> KV2 = KV1 ; KV2 = [historial=HistPath0|KV1] ),
+    (   member(parametros=_, KV2) -> KV3 = KV2 ; KV3 = [parametros='config/parametros.pl'|KV2] ),
+    cargar_contexto(KV3, [catalogo, historial, parametros], Ctx),
+    get_dict(parametros, Ctx, Par),
+    get_dict(catalogo, Ctx, Cat),
+    get_dict(rutas, Ctx, Rutas),
+    get_dict(historial, Rutas, HistPath),
     leer_historial(HistPath, Intentos),
     veredictos_de_intentos(Par, Intentos, Cat, Veredictos),
     maplist(imprimir_veredicto, Veredictos),
