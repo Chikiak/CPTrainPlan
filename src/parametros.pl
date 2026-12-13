@@ -37,4 +37,4 @@ param(Par, Nombre, Valores) :- get_dict(Nombre, Par, Valores).
 
 % param_valor(+Par, +Nombre, -Valor): Valor es el unico argumento de la fila
 % Nombre (p. ej. repaso_pct_max(40) -> Valor = 40).
-param_valor(Par, Nombre, Valor) :- get_dict(Nombre, Par, [Valor]).
+param_valor(Par, Nombre, Valor) :- get_dict(Nombre, Par, [[Valor]|_]).
