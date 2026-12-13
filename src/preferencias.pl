@@ -69,11 +69,11 @@
 % Punto de entrada
 % ---------------------------------------------------------------------------
 
-% asignar_por_preferencia(+N, +Fechas, +Disponibles, +Candidatos, +Estados,
-%                         +Pares, +Nivel, -PlanDias)
-asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Pares,
-                        Nivel, PlanDias) :-
-    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, [], [],
+% asignar_por_preferencia(+Par, +N, +Fechas, +Disponibles, +Candidatos,
+%                         +Estados, +Pares, +Nivel, -PlanDias)
+asignar_por_preferencia(Par, N, Fechas, Disponibles, Candidatos, Estados,
+                        Pares, Nivel, PlanDias) :-
+    asignar_por_preferencia_repasos(Par, N, Fechas, Disponibles, Candidatos, [],
                                     Estados, Pares, Nivel, PlanDias).
 
 % asignar_por_preferencia_repasos(+N, +Fechas, +Disponibles, +Candidatos,
