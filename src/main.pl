@@ -303,22 +303,22 @@ imprimir_estado_tema(Par, Intentos, Cat, Pares, Tema) :-
     veredictos_por_tema(Par, Tema, Intentos, Cat, Veredictos),
     length(Veredictos, NumIntentos),
     estado_tema(Par, Veredictos, Estado),
-    (   tema_es_trabajable(Tema, Pares, Intentos, Cat) -> Trabajable = si
+    (   tema_es_trabajable(Par, Tema, Pares, Intentos, Cat) -> Trabajable = si
     ;   Trabajable = no
     ),
     format('tema: ~s estado: ~w intentos: ~w trabajable: ~w~n', [Tema, Estado, NumIntentos, Trabajable]).
 
 % Un tema es trabajable si todos sus ancestros (prerrequisitos directos e
 % indirectos) tienen un estado cubierto (dominado o en_progreso).
-tema_es_trabajable(Tema, Pares, Intentos, Cat) :-
+tema_es_trabajable(Par, Tema, Pares, Intentos, Cat) :-
     tema_ancestros(Tema, Pares, Ancestros),
     (   Ancestros = [] -> true
-    ;   maplist(ancestro_estado_cubierto(Intentos, Cat), Ancestros)
+    ;   maplist(ancestro_estado_cubierto(Par, Intentos, Cat), Ancestros)
     ).
 
-ancestro_estado_cubierto(Intentos, Cat, Ancestro) :-
-    veredictos_por_tema(Ancestro, Intentos, Cat, AV),
-    estado_tema(AV, AE),
+ancestro_estado_cubierto(Par, Intentos, Cat, Ancestro) :-
+    veredictos_por_tema(Par, Ancestro, Intentos, Cat, AV),
+    estado_tema(Par, AV, AE),
     tema_cubierto(AE).
 
 % Subcomando `candidatos` (F0-04). --nivel es obligatorio; el resto de rutas
@@ -464,7 +464,7 @@ cmd_plan(Opts) :-
     maplist(verificar_fecha_disponible(DisponibilidadLista), Fechas),
     obtener_disponibles(Fechas, DisponibilidadLista, Disponibles),
     veredictos_de_intentos(Par, Intentos, Cat, _Veredictos),
-    temas_del_catalogo(Cat, TodosTemas),
+    temas_del_catalogo(Par, Cat, TodosTemas),
     maplist(estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones), TodosTemas, Estados),
     problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     % Puente A (F2-03): los problemas ya resueltos no entran como repaso por
@@ -472,7 +472,7 @@ cmd_plan(Opts) :-
     excluir_resueltos(Intentos, Resueltos, IntentosFiltrados),
     lista_repasos(Par, IntentosFiltrados, Cat, Repasos0),
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
-    maplist(repaso_a_candidato(Cat), RepasosOrdenados, RepasosCand),
+    maplist(repaso_a_candidato(Par, Cat), RepasosOrdenados, RepasosCand),
     CtxEventos = ctx_eventos(Cat, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
     eventos_de_plan_avisos(Par, Dias, Fechas, Disponibles, CtxEventos,
                            Eventos, Avisos, EventosMeta),
@@ -627,7 +627,7 @@ cmd_replanificar(Opts) :-
     maplist(dia_restante_disp, DiasRestantesDisp, DispRest),
     length(FechasRest, NRest),
     % Estados actuales con verificaciones (como cmd_plan).
-    temas_del_catalogo(Cat, TodosTemas),
+    temas_del_catalogo(Par, Cat, TodosTemas),
     maplist(estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones), TodosTemas, Estados),
     % Paso A: eventos regenerados para la ventana restante (D10).
     % Los problemas ya hechos (historial o resueltos) nunca entran en un evento.

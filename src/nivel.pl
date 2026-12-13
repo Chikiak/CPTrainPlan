@@ -14,7 +14,7 @@
 % Intentos ya ordenados por fecha (antiguo primero), como devuelve
 % leer_historial/2. Catalogo para obtener el rating de cada problema.
 nivel_del_historial(Par, Intentos, Catalogo, Nivel) :-
-    aciertos_nuevos(Intentos, Catalogo, [], Aciertos),
+    aciertos_nuevos(Par, Intentos, Catalogo, [], Aciertos),
     (   length(Aciertos, N),
         N >= 5 ->
         ultimos_n(Aciertos, 10, Ultimos),
@@ -24,18 +24,18 @@ nivel_del_historial(Par, Intentos, Catalogo, Nivel) :-
         nivel_inicial(Par, Nivel)
     ).
 
-% aciertos_nuevos(+Intentos, +Catalogo, +Vistos, -Aciertos)
+% aciertos_nuevos(+Par, +Intentos, +Catalogo, +Vistos, -Aciertos)
 % Filtra intentos con veredicto acierto cuyo problema no haya aparecido
 % antes en el historial (Vistos acumula los problemas ya vistos).
-aciertos_nuevos([], _, _, []).
-aciertos_nuevos([I|Rest], Catalogo, Vistos, Aciertos) :-
-    (   veredicto_intento(I, Catalogo, acierto, _Motivos),
+aciertos_nuevos(_, [], _, []).
+aciertos_nuevos(Par, [I|Rest], Catalogo, Vistos, Aciertos) :-
+    (   veredicto_intento(Par, I, Catalogo, acierto, _Motivos),
         intento_problema(I, Id),
         \+ member(Id, Vistos) ->
         Aciertos = [I|Resto],
-        aciertos_nuevos(Rest, Catalogo, [Id|Vistos], Resto)
+        aciertos_nuevos(Par, Rest, Catalogo, [Id|Vistos], Resto)
     ;
-        aciertos_nuevos(Rest, Catalogo, Vistos, Aciertos)
+        aciertos_nuevos(Par, Rest, Catalogo, Vistos, Aciertos)
     ).
 
 % ultimos_n(+Lista, +N, -Ultimos): los N ultimos elementos (o toda la lista

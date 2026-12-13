@@ -494,9 +494,9 @@ orden_repaso_fecha(Op, repaso(Id1, F1, _, _, _, _), repaso(Id2, F2, _, _, _, _))
 % FechaFallado y Motivo se conservan en el termino repaso para la regla de
 % fecha y el motivo de salida; el candidato solo lleva los campos de
 % candidato/5 (sin romper los usos existentes).
-repaso_a_candidato(_Cat, repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
+repaso_a_candidato(Par, _Cat, repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
                    candidato(Id, Rating, Coste, Temas, Grupo)) :-
-    limite_por_rating(Rating, Coste),
+    limite_por_rating(Par, Rating, Coste),
     (   Temas = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ).
