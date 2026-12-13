@@ -458,25 +458,32 @@ cmd_plan(Opts) :-
     opt_default(historial, KV, 'datos/historial.csv', HisPath0),
     opt_default(resueltos, KV, 'datos/resueltos.txt', ResPath0),
     opt_default(disponibilidad, KV, 'datos/disponibilidad.csv', DispPath0),
-    opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
     opt_default(dias, KV, none, DiasStr0),
+    % Validar --días explícito antes de cargar_contexto (mantiene el orden
+    % de errores original: días se comprueba antes de disponibilidad).
+    (   DiasStr0 \== none ->
+        (   atom_number(DiasStr0, Dias),
+            integer(Dias),
+            Dias > 0 -> true
+        ;   throw(error(dato_invalido(argumentos, dias_invalidos(DiasStr0)), _))
+        )
+    ;   true
+    ),
+    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
+    (   member(prerrequisitos=_, KV1) -> KV2 = KV1 ; KV2 = [prerrequisitos=PrePath0|KV1] ),
+    (   member(historial=_, KV2) -> KV3 = KV2 ; KV3 = [historial=HisPath0|KV2] ),
+    (   member(disponibilidad=_, KV3) -> KV4 = KV3 ; KV4 = [disponibilidad=DispPath0|KV3] ),
+    (   member(parametros=_, KV4) -> KV5 = KV4 ; KV5 = [parametros='config/parametros.pl'|KV4] ),
+    cargar_contexto(KV5, [catalogo, prerrequisitos, historial, disponibilidad, parametros], Ctx),
+    get_dict(parametros, Ctx, Par),
+    get_dict(catalogo, Ctx, Cat),
+    get_dict(rutas, Ctx, Rutas),
+    get_dict(prerrequisitos, Rutas, PrePath),
+    get_dict(historial, Rutas, HisPath),
+    get_dict(disponibilidad, Rutas, DispPath),
+    resolve(ResPath0, ResPath),
     opt_default(salida, KV, none, SalidaStr0),
     opt_default(verificaciones, KV, none, VerifPath0),
-    resolve(CatPath0, CatPath),
-    resolve(PrePath0, PrePath),
-    resolve(HisPath0, HisPath),
-    resolve(ResPath0, ResPath),
-    resolve(DispPath0, DispPath),
-    resolve(ParamPath0, ParamPath),
-    % Carga inmutable de los parámetros una vez por ejecución. El dict Par se
-    % pasa a todos los predicados que leen parámetros; --parametros <temporal>
-    % realmente sustituye la configuración por defecto (no hay cláusulas previas
-    % que retirar ni contaminación entre ejecuciones en la sesión).
-    (   exists_file(ParamPath) ->
-        cargar_parametros(ParamPath, Par)
-    ;
-        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
-    ),
     (   DiasStr0 = none ->
         dias_por_defecto(Par, Dias)
     ;
@@ -486,7 +493,6 @@ cmd_plan(Opts) :-
         ;   throw(error(dato_invalido(argumentos, dias_invalidos(DiasStr0)), _))
         )
     ),
-    cargar_catalogo(CatPath, Cat),
     leer_prerrequisitos(PrePath, Pares),
     (   ciclo_prerrequisitos(Pares, Ciclo),
         Ciclo \== [] ->
