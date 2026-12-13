@@ -10,10 +10,10 @@
 
 :- use_module(library(lists)).
 
-% nivel_del_historial(+Intentos, +Catalogo, -Nivel)
+% nivel_del_historial(+Par, +Intentos, +Catalogo, -Nivel)
 % Intentos ya ordenados por fecha (antiguo primero), como devuelve
 % leer_historial/2. Catalogo para obtener el rating de cada problema.
-nivel_del_historial(Intentos, Catalogo, Nivel) :-
+nivel_del_historial(Par, Intentos, Catalogo, Nivel) :-
     aciertos_nuevos(Intentos, Catalogo, [], Aciertos),
     (   length(Aciertos, N),
         N >= 5 ->
@@ -21,7 +21,7 @@ nivel_del_historial(Intentos, Catalogo, Nivel) :-
         maplist(rating_de_acierto(Catalogo), Ultimos, Ratings),
         mediana(Ratings, Nivel)
     ;
-        nivel_inicial(Nivel)
+        nivel_inicial(Par, Nivel)
     ).
 
 % aciertos_nuevos(+Intentos, +Catalogo, +Vistos, -Aciertos)
