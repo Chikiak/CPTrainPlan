@@ -174,7 +174,8 @@ cmd_catalogo(Opts) :-
     resolve(CatPath0, CatPath),
     resolve(ParamPath0, ParamPath),
     % Carga inmutable de los parámetros una vez por ejecución (sin consult ni
-    % retractall: el dict Par se pasa a los predicados que leen parámetros).
+    % borrado de cláusulas previas: el dict Par se pasa a los predicados que
+    % leen parámetros).
     (   exists_file(ParamPath) ->
         cargar_parametros(ParamPath, Par)
     ;
@@ -417,8 +418,8 @@ cmd_plan(Opts) :-
     resolve(ParamPath0, ParamPath),
     % Carga inmutable de los parámetros una vez por ejecución. El dict Par se
     % pasa a todos los predicados que leen parámetros; --parametros <temporal>
-    % realmente sustituye la configuración por defecto (no hay cláusulas
-    % previas que retirar ni contaminación entre ejecuciones en la sesión).
+    % realmente sustituye la configuración por defecto (no hay cláusulas previas
+    % que retirar ni contaminación entre ejecuciones en la sesión).
     (   exists_file(ParamPath) ->
         cargar_parametros(ParamPath, Par)
     ;
@@ -462,14 +463,14 @@ cmd_plan(Opts) :-
     fechas_de_plan(Hoy, Dias, Fechas),
     maplist(verificar_fecha_disponible(DisponibilidadLista), Fechas),
     obtener_disponibles(Fechas, DisponibilidadLista, Disponibles),
-    veredictos_de_intentos(Intentos, Cat, _Veredictos),
+    veredictos_de_intentos(Par, Intentos, Cat, _Veredictos),
     temas_del_catalogo(Cat, TodosTemas),
     maplist(estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones), TodosTemas, Estados),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     % Puente A (F2-03): los problemas ya resueltos no entran como repaso por
     % fallos antiguos (AC1.4). lista_repasos/3 no se toca.
     excluir_resueltos(Intentos, Resueltos, IntentosFiltrados),
-    lista_repasos(IntentosFiltrados, Cat, Repasos0),
+    lista_repasos(Par, IntentosFiltrados, Cat, Repasos0),
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
     maplist(repaso_a_candidato(Cat), RepasosOrdenados, RepasosCand),
     CtxEventos = ctx_eventos(Cat, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
@@ -532,8 +533,9 @@ cmd_replanificar(Opts) :-
     resolve(CatPath0, CatPath),
     resolve(PrePath0, PrePath),
     resolve(ParamPath0, ParamPath),
-    % Carga inmutable de los parámetros una vez por ejecución (sin retractall ni
-    % consult: el dict Par se pasa a los predicados que leen parámetros).
+    % Carga inmutable de los parámetros una vez por ejecución (sin consult ni
+    % borrado de cláusulas previas: el dict Par se pasa a los predicados que
+    % leen parámetros).
     (   exists_file(ParamPath) ->
         cargar_parametros(ParamPath, Par)
     ;
@@ -599,7 +601,7 @@ cmd_replanificar(Opts) :-
     ),
     % Separar dias pasados / restantes y construir pendientes.
     excluir_resueltos(Intentos, Resueltos, IntentosFiltrados),
-    construir_pendientes(DiasVig, IntentosFiltrados, Resueltos, Cat,
+    construir_pendientes(Par, DiasVig, IntentosFiltrados, Resueltos, Cat,
                          HoyAtom, PlanVigHoyAtom,
                          DiasPasados, DiasRestantesVig,
                          PendRepasosIds, PendNuevosIds, HechosTotal, AvisosDup),

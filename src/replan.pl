@@ -157,7 +157,7 @@ leer_items_vig([ItRaw|Rest], [item_vig(IdAtom, TipoAtom, EstadoAtom, Nombre, Enl
 %   >= hoy del plan vigente) + resueltos + hechos declarados en el propio plan
 %   vigente (estado=hecho). Ordenado y sin duplicados. Los pendientes son los
 %   items del plan vigente que no son hechos, separados por tipo (repaso/nuevo).
-construir_pendientes(DiasVig, IntentosFiltrados, Resueltos, Cat,
+construir_pendientes(Par, DiasVig, IntentosFiltrados, Resueltos, Cat,
                      HoyAtom, PlanVigHoyAtom,
                      DiasPasados, DiasRestantesVig,
                      PendRepasosIds, PendNuevosIds, HechosTotal, AvisosDup) :-
@@ -169,7 +169,7 @@ construir_pendientes(DiasVig, IntentosFiltrados, Resueltos, Cat,
     append(T1, HechosPlanVig, T2),
     sort(T2, HechosTotal),
     % Repasos pendientes: tipo repaso del plan vigente (no hechos) + fallos activos.
-    lista_repasos(IntentosFiltrados, Cat, RepasosLista),
+    lista_repasos(Par, IntentosFiltrados, Cat, RepasosLista),
     maplist(repaso_id, RepasosLista, RepasosIds),
     excluir_ids(RepasosIds, HechosTotal, RepasosFinalIds),
     items_ids_por_tipo(DiasVig, HechosTotal, RepasoIdsVig, NuevoIdsVig),
@@ -277,7 +277,7 @@ dias_restantes_con_disp([dia_vig(DiaNum, FechaAtom, DispV, _CargaV, ItemsRaw, Di
 %   porque salida.pl lo usa para el motivo de cada item repaso.
 build_repasos_pendientes(Par, Cat, Intentos, PendRepasosIds, _Estados,
                          RepasosCand, RepasosOrdenados, RepasosCompletos) :-
-    lista_repasos(Intentos, Cat, RepasosLista),
+    lista_repasos(Par, Intentos, Cat, RepasosLista),
     (   PendRepasosIds = [] ->
         RepasosCand = [],
         RepasosOrdenados = [],
