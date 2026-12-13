@@ -7,6 +7,7 @@
 
 :- consult('../src/catalogo.pl').
 :- consult('../src/limites.pl').
+:- consult('../src/parametros.pl').
 :- consult('../config/parametros.pl').
 :- consult('../src/historial.pl').
 :- consult('../src/fallo.pl').
