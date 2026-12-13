@@ -1,4 +1,5 @@
 :- encoding(utf8).
+:- style_check(-singleton).
 % Punto de entrada del proyecto CPTrainPlan.
 % Uso: swipl src/main.pl <subcomando> <opciones>
 % Subcomandos F0: catalogo, intentos, temas y candidatos.
@@ -569,6 +570,7 @@ cmd_replanificar(Opts) :-
     ;   throw(error(dato_invalido(argumentos, falta_hoy_en_replan), _))
     ),
     % --dias opcional (none por defecto). Si se pasa, entero >= 1.
+    % --dias opcional (none por defecto). Si se pasa, entero >= 1.
     opt_default(dias, KV, none, DiasStr0),
     (   DiasStr0 = none -> DiasLimit = none
     ;   (   atom_number(DiasStr0, DiasLimit),
@@ -578,35 +580,26 @@ cmd_replanificar(Opts) :-
         ;   throw(error(dato_invalido(argumentos, dias_invalidos(DiasStr0)), _))
         )
     ),
-    % Rutas con valores por defecto (como cmd_plan).
-    opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
-    opt_default(prerrequisitos, KV, 'datos/prerrequisitos.csv', PrePath0),
-    opt_default(historial, KV, none, HisPath0),
+    opt_default(nivel, KV, none, NivelStr0),
     opt_default(resueltos, KV, none, ResPath0),
-    opt_default(disponibilidad, KV, none, DispOpt0),
-    opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
     opt_default(salida, KV, none, SalidaStr0),
     opt_default(verificaciones, KV, none, VerifPath0),
-    opt_default(nivel, KV, none, NivelStr0),
-    resolve(CatPath0, CatPath),
-    resolve(PrePath0, PrePath),
-    resolve(ParamPath0, ParamPath),
-    % Carga inmutable de los parámetros una vez por ejecución (sin consult ni
-    % borrado de cláusulas previas: el dict Par se pasa a los predicados que
-    % leen parámetros).
-    (   exists_file(ParamPath) ->
-        cargar_parametros(ParamPath, Par)
-    ;
-        throw(error(dato_invalido(ParamPath, archivo_no_encontrado), _))
-    ),
-    % Catalogo y prerrequisitos obligatorios.
-    (   exists_file(CatPath) -> true
-    ;   throw(error(dato_invalido(CatPath, archivo_no_encontrado), _))
-    ),
-    (   exists_file(PrePath) -> true
-    ;   throw(error(dato_invalido(PrePath, archivo_no_encontrado), _))
-    ),
-    cargar_catalogo(CatPath, Cat),
+    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
+    (   member(prerrequisitos=_, KV1) -> KV2 = KV1 ; KV2 = [prerrequisitos=PrePath0|KV1] ),
+    (   member(plan_vigente=_, KV2) -> KV3 = KV2 ; KV3 = [plan_vigente=PlanVigPath0|KV2] ),
+    (   member(parametros=_, KV3) -> KV4 = KV3 ; KV4 = [parametros='config/parametros.pl'|KV3] ),
+    (   member(historial=_, KV4) -> KV5 = KV4 ; KV5 = [historial=HisPath0|KV4] ),
+    (   member(disponibilidad=_, KV5) -> KV6 = KV5 ; KV6 = [disponibilidad=none|KV5] ),
+    cargar_contexto(KV6, [catalogo, prerrequisitos, plan_vigente, parametros], Ctx),
+    get_dict(parametros, Ctx, Par),
+    get_dict(catalogo, Ctx, Cat),
+    get_dict(rutas, Ctx, Rutas),
+    get_dict(prerrequisitos, Rutas, PrePath),
+    get_dict(historial, Rutas, HisPath),
+    get_dict(disponibilidad, Rutas, DispPath),
+    get_dict(verificaciones, Rutas, VerifPath),
+    get_dict(plan_vigente, Rutas, PlanVigPath),
+    resolve(ResPath0, ResPath),
     leer_prerrequisitos(PrePath, Pares),
     (   ciclo_prerrequisitos(Pares, Ciclo),
         Ciclo \== [] ->
@@ -614,10 +607,9 @@ cmd_replanificar(Opts) :-
     ;   true
     ),
     % Historial opcional (none -> []).
-    (   HisPath0 = none ->
+    (   HisPath = none ->
         Intentos = []
-    ;   resolve(HisPath0, HisPath),
-        (   exists_file(HisPath) ->
+    ;   (   exists_file(HisPath) ->
             leer_historial(HisPath, Intentos)
         ;
             throw(error(dato_invalido(HisPath, archivo_no_encontrado), _))
@@ -626,27 +618,24 @@ cmd_replanificar(Opts) :-
     % Resueltos opcional (silencioso si no existe).
     (   ResPath0 = none ->
         Resueltos = []
-    ;   resolve(ResPath0, ResPath),
-        leer_resueltos_opcional(ResPath, Resueltos)
+    ;   leer_resueltos_opcional(ResPath, Resueltos)
     ),
     % Verificaciones opcional (si se pasa ruta inexistente -> error).
-    (   VerifPath0 = none ->
+    (   VerifPath = none ->
         Verificaciones = []
-    ;   resolve(VerifPath0, VerifPath),
-        leer_verificaciones(VerifPath, Verificaciones)
+    ;   leer_verificaciones(VerifPath, Verificaciones)
     ),
     % Disponibilidad opcional para el plan vigente (none -> DispPares = []).
-    (   DispOpt0 = none ->
+    (   DispPath = none ->
         DispPares = []
-    ;   resolve(DispOpt0, DispPath),
-        (   exists_file(DispPath) ->
+    ;   (   exists_file(DispPath) ->
             leer_disponibilidad(DispPath, DispPares)
         ;
             throw(error(dato_invalido(DispPath, archivo_no_encontrado), _))
         )
     ),
     % Leer el plan vigente.
-    resolve(PlanVigPath0, PlanVigPath),
+    leer_plan_vigente(PlanVigPath, plan_vigente(PlanVigHoyAtom, NivelPlanVig, DiasVig, AvisosOrig)),
     leer_plan_vigente(PlanVigPath, plan_vigente(PlanVigHoyAtom, NivelPlanVig, DiasVig, AvisosOrig)),
     % Nivel: --nivel se respeta; si none, usa el del plan vigente.
     (   NivelStr0 = none -> NivelReplan = NivelPlanVig
