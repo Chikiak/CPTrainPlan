@@ -7,17 +7,17 @@
 
 :- use_module(library(lists)).
 
-% Parametros de seleccion.
-banda_nivel_min_param(N) :- banda_nivel_min(N).
-banda_nivel_max_param(N) :- banda_nivel_max(N).
-tope_por_tema_param(N) :- tope_por_tema(N).
-tope_total_candidatos_param(N) :- tope_total_candidatos(N).
+% Parametros de seleccion (leídos del dict inmutable Par).
+banda_nivel_min_param(Par, N) :- param_valor(Par, banda_nivel_min, N).
+banda_nivel_max_param(Par, N) :- param_valor(Par, banda_nivel_max, N).
+tope_por_tema_param(Par, N) :- param_valor(Par, tope_por_tema, N).
+tope_total_candidatos_param(Par, N) :- param_valor(Par, tope_total_candidatos, N).
 objetivo_dificultad(Nivel, Objetivo) :- Objetivo is Nivel + 150.
 
 % Temas seguidos de un problema: sus tags menos los ignorados, sin duplicados.
-temas_seguidos(P, Temas) :-
+temas_seguidos(Par, P, Temas) :-
     problema_tags(P, Tags),
-    temas_ignorados_lista(Ignorados),
+    temas_ignorados_lista(Par, Ignorados),
     include(tema_no_ignorado(Ignorados), Tags, Filtrados),
     list_to_set(Filtrados, Temas).
 
@@ -29,11 +29,11 @@ leer_resueltos_opcional(Archivo, Resueltos) :-
 
 % Devuelve candidato(Id, Rating, Minutos, Temas, Grupo), ordenado por
 % cercania a nivel+150 y con el tope por tema y el tope total aplicados.
-problemas_candidatos(Catalogo, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos) :-
+problemas_candidatos(Par, Catalogo, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos) :-
     problemas_lista(Catalogo, Lista),
     include(tiene_rating, Lista, ConRating),
-    banda_nivel_min_param(Bmin),
-    banda_nivel_max_param(Bmax),
+    banda_nivel_min_param(Par, Bmin),
+    banda_nivel_max_param(Par, Bmax),
     MinR is Nivel + Bmin,
     MaxR is Nivel + Bmax,
     intentos_ids(Intentos, IntentosIds),
@@ -45,17 +45,17 @@ problemas_candidatos(Catalogo, Intentos, Resueltos, Pares, Estados, Nivel, Candi
             Rating =< MaxR,
             \+ member(Id, IntentosIds),
             \+ member(Id, Resueltos),
-            temas_seguidos(P, Temas),
+            temas_seguidos(Par, P, Temas),
             (   Temas = [] -> Grupo = sin_tema
             ;   todos_trabajables(Temas, Pares, Estados),
                 Grupo = con_tema
             ),
-            limite_por_rating(Rating, Minutos)
+            limite_por_rating(Par, Rating, Minutos)
         ),
         Todos),
     sort(Todos, TodosSinDups),
     ordenar_por_cercania(TodosSinDups, Nivel, Ordenados),
-    seleccionar_por_tema_y_total(Ordenados, Pares, Estados, Nivel, Candidatos).
+    seleccionar_por_tema_y_total(Par, Ordenados, Pares, Estados, Nivel, Candidatos).
 
 % Identificadores de problemas que aparecen en el historial.
 intentos_ids(Intentos, Ids) :-
@@ -85,9 +85,9 @@ valor_cercania(_-Candidato, Candidato).
 % continua: otro candidato puede rellenar el cupo de sus demas temas. Asi el
 % resultado final nunca supera el tope por etiqueta ni deja huecos evitables.
 % Los argumentos de contexto ya se aplicaron al construir Ordenados.
-seleccionar_por_tema_y_total(Ordenados, _Pares, _Estados, _Nivel, Seleccionados) :-
-    tope_por_tema_param(TopeTema),
-    tope_total_candidatos_param(TopeTotal),
+seleccionar_por_tema_y_total(Par, Ordenados, _Pares, _Estados, _Nivel, Seleccionados) :-
+    tope_por_tema_param(Par, TopeTema),
+    tope_total_candidatos_param(Par, TopeTotal),
     once((
         filtrar_por_tope_tema(Ordenados, TopeTema, Filtrados),
         tomar_primeros(Filtrados, TopeTotal, Seleccionados)
