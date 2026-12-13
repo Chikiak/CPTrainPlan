@@ -4,12 +4,12 @@
 
 :- use_module(library(lists)).
 
-% veredicto_intento(+Intento, +Catalogo, -Veredicto, -Motivos)
+% veredicto_intento(+Par, +Intento, +Catalogo, -Veredicto, -Motivos)
 % Intento = intento(Problema, Fecha, Minutos, Ayuda, Resuelto, Linea)
 % Veredicto = acierto | fallo
 % Motivos = sublista, en orden, de [no_resuelto, ayuda, tiempo]
 % Determinista: once/1 no deja choicepoints tras encontrar el veredicto.
-veredicto_intento(Intento, Catalogo, Veredicto, Motivos) :-
+veredicto_intento(Par, Intento, Catalogo, Veredicto, Motivos) :-
     once((
         intento_problema(Intento, Problema),
         intento_linea(Intento, Linea),
@@ -17,7 +17,7 @@ veredicto_intento(Intento, Catalogo, Veredicto, Motivos) :-
         intento_ayuda(Intento, Ayuda),
         intento_resuelto(Intento, Resuelto),
         find_problema_rating(Catalogo, Problema, Rating, Linea),
-        limite_por_rating(Rating, Limite),
+        limite_por_rating(Par, Rating, Limite),
         motivos(Resuelto, Ayuda, Minutos, Limite, Motivos),
         (   Motivos = [] -> Veredicto = acierto
         ;   Veredicto = fallo
@@ -55,15 +55,15 @@ motivo_ayuda(no, []).
 motivo_tiempo(Minutos, Limite, [tiempo]) :- Minutos > Limite.
 motivo_tiempo(Minutos, Limite, []) :- Minutos =< Limite.
 
-% veredictos_de_intentos(+Intentos, +Catalogo, -Veredictos)
+% veredictos_de_intentos(+Par, +Intentos, +Catalogo, -Veredictos)
 % Veredictos = lista de veredicto(Fecha, Problema, Veredicto, Motivos),
 % en el mismo orden que Intentos (ya ordenados por fecha).
-veredictos_de_intentos([], _Catalogo, []).
-veredictos_de_intentos([Intento|Rest], Catalogo, [veredicto(Fecha, Problema, Veredicto, Motivos)|RestV]) :-
-    veredicto_intento(Intento, Catalogo, Veredicto, Motivos),
+veredictos_de_intentos(_Par, [], _Catalogo, []).
+veredictos_de_intentos(Par, [Intento|Rest], Catalogo, [veredicto(Fecha, Problema, Veredicto, Motivos)|RestV]) :-
+    veredicto_intento(Par, Intento, Catalogo, Veredicto, Motivos),
     intento_fecha(Intento, Fecha),
     intento_problema(Intento, Problema),
-    veredictos_de_intentos(Rest, Catalogo, RestV).
+    veredictos_de_intentos(Par, Rest, Catalogo, RestV).
 
 % Motivos como cadena separada por comas, para imprimir.
 motivos_string([], "").
