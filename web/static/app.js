@@ -1042,7 +1042,7 @@ async function runPlan() {
   }
   S.busy.plan = true;
   busyBtn($("plan-submit"), true, "Generando…");
-  $("plan-result").innerHTML = loadingHtml("Generando el plan con CLP(FD)…");
+  $("plan-result").innerHTML = loadingHtml("Generando el plan (voraz por pases)…");
   try {
     const d = await api("/api/run", {
       method: "POST",
