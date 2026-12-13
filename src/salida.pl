@@ -12,9 +12,9 @@
 %   los ítems de evento (F3-03). Avisos = lista de strings para el campo JSON.
 %   Hechos = lista de ids de problemas ya hechos (intento Fecha >= Hoy o
 %   --resueltos); cada ítem lleva estado=hecho si su id esta en Hechos.
-escribir_plan(Hoy, Nivel, _Dias, PlanDias, Candidatos, Cat, Estados,
+escribir_plan(Par, Hoy, Nivel, _Dias, PlanDias, Candidatos, Cat, Estados,
               RepasosCompletos, EventosMeta, Avisos, Hechos, Ruta) :-
-    plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
+    plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
                 RepasosCompletos, EventosMeta, Avisos, Hechos, JsonTerm),
     (   existe_directorio_padre(Ruta) ->
         setup_call_cleanup(
@@ -35,18 +35,18 @@ existe_directorio_padre(Ruta) :-
 
 % Construye el término JSON del plan completo (diccionario nativo).
 % Capa de compatibilidad F0-06/F2-03: sin eventos ni avisos.
-plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, Dict) :-
-    plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
+plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, Dict) :-
+    plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
                 [], [], [], [], Dict).
 
-plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, RepasosCompletos,
+plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, RepasosCompletos,
             Dict) :-
-    plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
+    plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
                 RepasosCompletos, [], [], [], Dict).
 
-plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, RepasosCompletos,
+plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, RepasosCompletos,
             EventosMeta, Avisos, Dict) :-
-    plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
+    plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
                 RepasosCompletos, EventosMeta, Avisos, [], Dict).
 
 % plan_a_json(+Hoy, +Nivel, +PlanDias, +Candidatos, +Cat, +Estados,
@@ -55,9 +55,9 @@ plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, RepasosCompletos,
 %   EventosMeta marca tipo/motivo de los ítems de evento (F3-03).
 %   Avisos = lista de strings para el campo JSON (aditivo).
 %   Hechos = ids de problemas ya hechos; cada ítem lleva estado=hecho/pendiente.
-plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
+plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
             RepasosCompletos, EventosMeta, Avisos, Hechos, Dict) :-
-    maplist(dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta,
+    maplist(dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta,
                        Hechos),
             PlanDias, DiasJson),
     dict_create(Dict, json, [hoy=Hoy, nivel=Nivel, dias=DiasJson, avisos=Avisos]).
@@ -88,18 +88,18 @@ problemas_hechos(Intentos, Resueltos, Hoy, Hechos) :-
 
 % Construye el término JSON de un día (diccionario nativo).
 % Capa de compatibilidad F0-06/F2-03: sin eventos.
-dia_a_json(Candidatos, Cat, Estados, Dia, Dict) :-
-    dia_a_json(Candidatos, Cat, Estados, [], [], [], Dia, Dict).
+dia_a_json(Par, Candidatos, Cat, Estados, Dia, Dict) :-
+    dia_a_json(Par, Candidatos, Cat, Estados, [], [], [], Dia, Dict).
 
-dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, Dia, Dict) :-
-    dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, [], [], Dia, Dict).
+dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, Dia, Dict) :-
+    dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, [], [], Dia, Dict).
 
-dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Dia, Dict) :-
-    dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, [], Dia, Dict).
+dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Dia, Dict) :-
+    dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, [], Dia, Dict).
 
-dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
+dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
            dia(Dia, Fecha, Disponible, Carga, Items), Dict) :-
-    maplist(item_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta,
+    maplist(item_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta,
                         Hechos),
             Items, ItemsJson),
     dict_create(Dict, json, [dia=Dia, fecha=Fecha, disponible=Disponible, carga=Carga, items=ItemsJson]).
@@ -114,7 +114,7 @@ dia_a_json(Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
 %   tipo="repaso" y motivo nombra el fallo ("repaso (fallado por <motivo>)").
 %   Si es nuevo: tipo="nuevo" y motivo de temas/estado (contrato F0-06).
 %   Campos y orden del contrato F0-06, con estado=Estado al final (aditivo, AC3).
-item_a_json(_Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
+item_a_json(Par, _Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
             candidato(Id, _Rating, Minutos, _Temas, _Grupo), Dict) :-
     problema_o_error(Cat, Id, P),
     problema_nombre(P, Nombre),
@@ -129,7 +129,7 @@ item_a_json(_Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
         atom_concat("repaso (fallado por ", MotivoR, S1),
         atom_concat(S1, ")", Motivo)
     ;   Tipo = nuevo,
-        motivo_de_item(Tags, Estados, Motivo)
+        motivo_de_item(Par, Tags, Estados, Motivo)
     ),
     (   memberchk(Id, Hechos) -> Estado = hecho
     ;   Estado = pendiente
@@ -149,8 +149,8 @@ item_a_json(Candidatos, Cat, Estados, RepasosCompletos, Item, Dict) :-
     item_a_json(Candidatos, Cat, Estados, RepasosCompletos, [], [], Item, Dict).
 
 % Construye el motivo de un ítem (formato: "Temas: tema=estado, ..." o "(sin_tema)").
-motivo_de_item(Tags, Estados, Motivo) :-
-    temas_ignorados_lista(Ignorados),
+motivo_de_item(Par, Tags, Estados, Motivo) :-
+    temas_ignorados_lista(Par, Ignorados),
     % Estados y Tags son claves string (del JSON): member(estado(Tema,_),
     % Estados) casa directamente con Tema string. Los ignorados vienen como
     % atomos de los parametros, se comparan contra Tags por caracteres.
