@@ -54,9 +54,9 @@ linea_a_par(Linea, Archivo, LineaNum, Tema-Prerrequisito) :-
     split_string(Linea, ",", "", Partes),
     (   length(Partes, 2) ->
         [TParte, PParte] = Partes,
-        Tema = TParte,
-        Prerrequisito = PParte,
-        (   TParte = "" ->
+        atom_string(Tema, TParte),
+        atom_string(Prerrequisito, PParte),
+        (   atom_length(Tema, 0) ->
             throw(error(dato_invalido(Archivo, linea_prer_mal_formada(LineaNum)), _))
         ;   true
         )

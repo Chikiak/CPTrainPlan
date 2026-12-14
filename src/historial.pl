@@ -10,7 +10,7 @@ cabecera_historial(["problema", "fecha", "minutos", "ayuda", "resuelto"]).
 % Intento leído del historial: intento(Problema, Fecha, Minutos, Ayuda, Resuelto, Linea).
 % Linea es el número de línea en el archivo (cabecera = línea 1).
 % Ayuda y Resuelto son los átomos si/no.
-% Fecha es una cadena ISO YYYY-MM-DD (string).
+% Fecha es un átomo ISO YYYY-MM-DD.
 
 % Lee el archivo de historial CSV y devuelve una lista de intento/6,
 % ordenada por fecha y, a igual fecha, por orden en el archivo.
@@ -69,11 +69,16 @@ es_cabecera(Linea) :-
 
 linea_blanca(Linea) :-
     (   Linea = "" -> true
-    ;   atom_chars(Linea, Chars),
-        maplist(espacio, Chars)
+    ;   atom_string(AL, Linea),
+        linea_blanca_atom(AL)
     ).
 
-espacio(C) :- char_type(C, space).
+linea_blanca_atom(AL) :- atom_length(AL, 0), !.
+linea_blanca_atom(AL) :-
+    sub_atom(AL, 0, 1, _, C),
+    char_type(C, space),
+    sub_atom(AL, 1, _, _, Resto),
+    linea_blanca_atom(Resto).
 
 % Parsea una línea de datos: problema,fecha,minutos,ayuda,resuelto.
 leer_intento_linea(Linea, Archivo, LineaNum, intento(Problema, Fecha, Minutos, Ayuda, Resuelto, LineaNum)) :-
@@ -115,9 +120,16 @@ validar_fecha(Fecha, Archivo, _LineaNum) :-
     throw(error(dato_invalido(Archivo, fecha_no_iso(Fecha)), _)).
 
 es_digitos(S) :-
-    string_chars(S, Chars),
-    maplist(char_type_digit, Chars).
-char_type_digit(C) :- char_type(C, digit).
+    S \= "",
+    atom_string(AS, S),
+    es_digitos_atom(AS).
+
+es_digitos_atom(AS) :- atom_length(AS, 0), !.
+es_digitos_atom(AS) :-
+    sub_atom(AS, 0, 1, _, C),
+    char_type(C, digit),
+    sub_atom(AS, 1, _, _, Resto),
+    es_digitos_atom(Resto).
 
 % Año bisiesto según el calendario gregoriano.
 bisiesto(A) :-
@@ -194,11 +206,13 @@ leer_resueltos_stream(In, Acum, Salida) :-
 
 % Línea comentario: '#' opcionalmente precedido por espacios en blanco.
 es_comentario(Linea) :-
-    atom_chars(Linea, Chars),
-    es_comentario_chars(Chars).
+    atom_string(AL, Linea),
+    es_comentario_atom(AL).
 
-es_comentario_chars([]).
-es_comentario_chars([C|Cs]) :-
-    espacio(C), !,
-    es_comentario_chars(Cs).
-es_comentario_chars(['#'|_]).
+es_comentario_atom(AL) :-
+    sub_atom(AL, 0, 1, _, C),
+    (   C = # -> true
+    ;   char_type(C, space),
+        sub_atom(AL, 1, _, _, Resto),
+        es_comentario_atom(Resto)
+    ).
