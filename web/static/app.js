@@ -410,36 +410,6 @@ function onEnter(name) {
 
 /* ---------------- datos derivados ---------------- */
 
-function availability() {
-  const text = (S.files.disponibilidad && S.files.disponibilidad.contenido) || "";
-  const filas = [];
-  for (const linea of text.split("\n")) {
-    const t = linea.trim();
-    if (!t || t.startsWith("#")) continue;
-    const c = t.split(",").map((x) => x.trim());
-    if (c.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(c[0])) continue;
-    const min = Number(c[1]);
-    if (!Number.isFinite(min)) continue;
-    filas.push({ fecha: c[0], minutos: min });
-  }
-  filas.sort((a, b) => a.fecha.localeCompare(b.fecha));
-  return filas;
-}
-
-function parsePrerrequisitos() {
-  const map = new Map();
-  const text = (S.files.prerrequisitos && S.files.prerrequisitos.contenido) || "";
-  for (const linea of text.split("\n")) {
-    const t = linea.trim();
-    if (!t || t.startsWith("#")) continue;
-    const c = t.split(",").map((x) => x.trim());
-    if (c.length < 2 || c[0].toLowerCase() === "tema") continue;
-    if (!map.has(c[0])) map.set(c[0], []);
-    map.get(c[0]).push(c[1]);
-  }
-  return map;
-}
-
 function planStats(plan) {
   const dias = (plan && plan.dias) || [];
   const items = dias.flatMap((d) => d.items || []);
@@ -1023,10 +993,6 @@ async function runPlan() {
     $("plan-hoy").focus();
     return;
   }
-  const av = availability();
-  if (av.length && !av.some((d) => d.fecha === opts.hoy)) {
-    toast("Fecha fuera de la disponibilidad", `No hay fila para ${opts.hoy} en ${S.rutas.disponibilidad}.`, "warn");
-  }
   S.busy.plan = true;
   busyBtn($("plan-submit"), true, "Generando…");
   $("plan-result").innerHTML = loadingHtml("Generando el plan (voraz por pases)…");
@@ -1040,7 +1006,6 @@ async function runPlan() {
     if (d.salida_contenido) {
       try { plan = JSON.parse(d.salida_contenido); } catch (e) { plan = null; }
     }
-    if (!plan && d.exit_code === 0) plan = parsePlanText(d.stdout, opts);
     if (!plan) {
       $("plan-result").innerHTML = cliError(d, "No se pudo generar el plan") + rawDetails(d);
       return;
@@ -1177,7 +1142,6 @@ async function runReplan() {
     if (d.salida_contenido) {
       try { plan = JSON.parse(d.salida_contenido); } catch (e) { plan = null; }
     }
-    if (!plan && d.exit_code === 0) plan = parsePlanText(d.stdout, opts);
     if (!plan) {
       $("rep-result").innerHTML = cliError(d, "No se pudo replanificar") + rawDetails(d);
       return;
@@ -1213,27 +1177,6 @@ async function runReplan() {
 
 /* ---------- parseo de la salida de texto del plan ---------- */
 
-function parsePlanText(texto, opts) {
-  const dias = [];
-  let actual = null, item = null;
-  for (const linea of String(texto || "").split("\n")) {
-    const md = linea.match(/^D[ií]a\s+(\d+)\s*\(([^)]+)\):\s*(\d+)\/(\d+)\s*minutos\s*$/);
-    if (md) {
-      actual = { dia: Number(md[1]), fecha: md[2], carga: Number(md[3]), disponible: Number(md[4]), items: [] };
-      dias.push(actual); item = null; continue;
-    }
-    const mi = linea.match(/^ {2}(\S+)\s+(.*?)\s+(\d+)\s+(\d+)\s+(https?:\/\/\S+)\s*$/);
-    if (mi && actual) {
-      item = { problema: mi[1], nombre: mi[2], rating: Number(mi[3]), minutos: Number(mi[4]), enlace: mi[5], tags: [], tipo: "nuevo", estado: "pendiente", motivo: "" };
-      actual.items.push(item); continue;
-    }
-    const mm = linea.match(/^ {4}(.+)$/);
-    if (mm && item) item.motivo = mm[1];
-  }
-  if (!dias.length) return null;
-  return { hoy: opts.hoy, nivel: opts.nivel ? Number(opts.nivel) : null, dias, avisos: [] };
-}
-
 /* ---------------- TEMAS ---------------- */
 
 function ensureTemas(force = false) {
@@ -1258,7 +1201,7 @@ async function loadTemas(force) {
       } })
     });
     S.temasRun = d;
-    S.temas = parseTemas(d.stdout);
+    S.temas = temasDesdeJSON(d.salida_contenido);
     S.loaded.temas = d.exit_code === 0;
     if (d.exit_code !== 0) {
       if (S.screen === "temas") $("temas-body").innerHTML = cliError(d, "No se pudieron calcular los temas") + rawDetails(d);
@@ -1273,12 +1216,19 @@ async function loadTemas(force) {
   }
 }
 
-function parseTemas(stdout) {
+function temasDesdeJSON(texto) {
   const out = [];
-  for (const l of String(stdout || "").split("\n")) {
-    const m = l.match(/^tema:\s*(.+?)\s+estado:\s*(\S+)\s+intentos:\s*(\d+)\s+trabajable:\s*(\S+)/);
-    if (!m) continue;
-    out.push({ tema: m[1], estado: m[2], intentos: Number(m[3]), trabajable: m[4] });
+  let crudo = null;
+  try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
+  if (!Array.isArray(crudo)) return out;
+  for (const o of crudo) {
+    const pendientes = o.pendientes === true || o.pendientes === "true";
+    out.push({
+      tema: o.tema,
+      estado: o.estado,
+      intentos: Number(o.nivel || 0),
+      trabajable: pendientes ? "no" : "si"
+    });
   }
   return out;
 }
@@ -1307,7 +1257,6 @@ function renderTemas() {
   $("temas-filtros").innerHTML = [["todos", "Todos", total], ...orden.map((k) => [k, labels[k], counts[k] || 0])]
     .map(([k, label, n]) => `<button class="chip ${S.temasFilter === k ? "active" : ""}" data-tema-filter="${k}">${label}<span class="n">${n}</span></button>`).join("");
 
-  const pre = parsePrerrequisitos();
   const q = S.temasQ.toLowerCase();
   const ordenPeso = { debil: 0, en_progreso: 1, sin_datos: 2, dominado: 3 };
   const lista = S.temas
@@ -1322,12 +1271,10 @@ function renderTemas() {
   }
 
   $("temas-body").innerHTML = `<div class="tema-grid">${lista.map((t) => {
-    const reqs = pre.get(t.tema) || [];
     const trab = t.trabajable === "si";
     return `<div class="tema ${trab ? "" : "locked"}">
       <div class="tema-top"><span class="tema-name">${esc(t.tema)}</span>${estadoTemaBadge(t.estado)}</div>
       <div class="tema-meta"><span><b>${t.intentos}</b> intentos</span><span>${trab ? "trabajable" : "bloqueado"}</span></div>
-      ${reqs.length ? `<div class="tema-prereq">requiere ${reqs.map((r) => `<span class="tag">${esc(r)}</span>`).join(" ")}</div>` : ""}
     </div>`;
   }).join("")}</div>`;
 
@@ -1375,7 +1322,7 @@ async function loadIntentos(force) {
       } })
     });
     S.intentosRun = d;
-    S.intentos = parseIntentos(d.stdout);
+    S.intentos = intentosDesdeJSON(d.salida_contenido);
     S.loaded.intentos = d.exit_code === 0;
     if (d.exit_code !== 0) {
       if (S.screen === "intentos") $("int-body").innerHTML = cliError(d, "No se pudieron leer los intentos") + rawDetails(d);
@@ -1390,14 +1337,13 @@ async function loadIntentos(force) {
   }
 }
 
-function parseIntentos(stdout) {
+function intentosDesdeJSON(texto) {
   const out = [];
-  for (const l of String(stdout || "").split("\n")) {
-    const t = l.trim();
-    if (!t) continue;
-    const c = t.split(",").map((x) => x.trim());
-    if (c.length < 3) continue;
-    out.push({ fecha: c[0], problema: c[1], veredicto: c[2], motivos: c.slice(3).filter(Boolean) });
+  let crudo = null;
+  try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
+  if (!Array.isArray(crudo)) return out;
+  for (const o of crudo) {
+    out.push({ fecha: o.fecha, problema: o.id, veredicto: o.veredicto, motivos: [] });
   }
   return out;
 }
@@ -1468,8 +1414,7 @@ async function loadCandidatos(force) {
       } })
     });
     S.candRun = d;
-    S.candidatos = parseCandidatos(d.stdout);
-    S.candTotal = parseCandidatosTotal(d.stdout);
+    S.candidatos = candidatosDesdeJSON(d.salida_contenido);
     S.loaded.candidatos = d.exit_code === 0;
     if (d.exit_code !== 0) {
       if (S.screen === "candidatos") $("cand-body").innerHTML = cliError(d, "No se pudieron calcular candidatos") + rawDetails(d);
@@ -1484,25 +1429,20 @@ async function loadCandidatos(force) {
   }
 }
 
-function parseCandidatos(stdout) {
+function candidatosDesdeJSON(texto) {
   const out = [];
-  for (const l of String(stdout || "").split("\n")) {
-    const m = l.match(/^candidato:\s*(\S+)\s*\|\s*rating:\s*(\S+)\s*\|\s*l[íi]mite:\s*(\S+)\s*\|\s*temas:\s*(.*)$/);
-    if (m) out.push({ problema: m[1], rating: Number(m[2]), limite: m[3], temas: m[4] });
+  let crudo = null;
+  try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
+  if (!Array.isArray(crudo)) return out;
+  for (const o of crudo) {
+    out.push({ problema: o.id, rating: Number(o.rating || 0), limite: "", temas: o.tema || "" });
   }
   return out;
-}
-function parseCandidatosTotal(stdout) {
-  const t = String(stdout || "").match(/^total:\s*(\d+)/m);
-  const ms = String(stdout || "").match(/^milisegundos:\s*(\d+)/m);
-  return { total: t ? Number(t[1]) : null, ms: ms ? Number(ms[1]) : null };
 }
 
 function renderCandidatos() {
   const nivel = Number($("cand-nivel").value) || 0;
   $("cand-band").textContent = `alrededor de ${nivel} · banda 100–200`;
-  $("cand-total").innerHTML = S.candTotal && S.candTotal.total != null
-    ? `<span>${S.candTotal.total} candidatos</span><span>· ${fmtMs(S.candTotal.ms)}</span>` : "";
   $("cand-presets").querySelectorAll("button").forEach((b) => b.classList.toggle("active", Number(b.dataset.nivel) === nivel));
 
   if (!S.candidatos.length) {
@@ -1543,7 +1483,11 @@ async function loadCatalogo(force) {
       } })
     });
     S.catRun = d;
-    S.catalogo = parseKV(d.stdout);
+    S.catalogo = {};
+    for (const l of String(d.stdout || "").split("\n")) {
+      const m = l.match(/^([^:]+):\s*(.*)$/);
+      if (m) S.catalogo[m[1].trim().toLowerCase()] = m[2].trim();
+    }
     S.loaded.catalogo = d.exit_code === 0;
     if (d.exit_code !== 0) {
       if (S.screen === "catalogo") $("cat-summary").innerHTML = cliError(d, "No se pudo leer el catálogo") + rawDetails(d);
@@ -1555,15 +1499,6 @@ async function loadCatalogo(force) {
   } finally {
     S.busy.cat = false;
   }
-}
-
-function parseKV(stdout) {
-  const kv = {};
-  for (const l of String(stdout || "").split("\n")) {
-    const m = l.match(/^([^:]+):\s*(.*)$/);
-    if (m) kv[m[1].trim().toLowerCase()] = m[2].trim();
-  }
-  return kv;
 }
 
 function renderCatalogo() {
@@ -1598,7 +1533,11 @@ async function lookupProblem() {
       $("cat-detail").innerHTML = cliError(d, `No se encontró ${id}`) + rawDetails(d);
       return;
     }
-    const kv = parseKV(d.stdout);
+    const kv = {};
+    for (const l of String(d.stdout || "").split("\n")) {
+      const m = l.match(/^([^:]+):\s*(.*)$/);
+      if (m) kv[m[1].trim().toLowerCase()] = m[2].trim();
+    }
     const tags = (kv.tags || "").replace(/^\[|\]$/g, "").split(",").map((t) => t.trim()).filter(Boolean);
     const url = /^https?:\/\//.test(kv.enlace || "") ? kv.enlace : (problemUrl(id) || "");
     $("cat-detail").innerHTML = `<div class="card">
@@ -1627,22 +1566,27 @@ async function lookupProblem() {
 
 /* ---------------- PARÁMETROS ---------------- */
 
-function parseParametros() {
-  const text = (S.files.parametros && S.files.parametros.contenido) || "";
-  const rows = [];
-  for (const linea of text.split("\n")) {
-    const t = linea.split("%")[0].trim();
-    const m = t.match(/^([a-z_]+)\((.*)\)\.?\s*$/i);
-    if (!m) continue;
-    const args = m[2].split(",").map((x) => x.trim().replace(/^"|"$/g, ""));
-    rows.push({ key: m[1], args });
-  }
-  return rows;
-}
-
-function renderParametros() {
-  const rows = parseParametros();
+async function renderParametros() {
   const cont = $("params-body");
+  let rows = [];
+  try {
+    const d = await api("/api/run", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subcommand: "parametros", options: {
+        catalogo: S.rutas.catalogo, parametros: S.rutas.parametros
+      } })
+    });
+    if (d.exit_code === 0 && d.salida_contenido) {
+      try {
+        const dict = JSON.parse(d.salida_contenido);
+        for (const [key, filas] of Object.entries(dict || {})) {
+          for (const fila of (Array.isArray(filas) ? filas : [])) {
+            rows.push({ key, args: fila });
+          }
+        }
+      } catch (e) { rows = []; }
+    }
+  } catch (e) { rows = []; }
   if (!rows.length) {
     cont.innerHTML = `<div class="empty"><svg><use href="#i-sliders"/></svg><span class="title">No se pudo leer parametros.pl</span><p>Revisa la ruta en Archivos de trabajo.</p><div class="row"><button class="btn" data-open-files>Cambiar ruta</button></div></div>`;
     return;
@@ -1874,20 +1818,31 @@ async function loadDemo() {
 function renderPlanAvailability() {
   const caja = $("plan-availability");
   if (!caja) return;
-  const av = availability();
   const hoy = $("plan-hoy").value;
-  if (!av.length) {
+  const text = (S.files.disponibilidad && S.files.disponibilidad.contenido) || "";
+  const filas = [];
+  for (const linea of text.split("\n")) {
+    const t = linea.trim();
+    if (!t || t.startsWith("#")) continue;
+    const c = t.split(",").map((x) => x.trim());
+    if (c.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(c[0])) continue;
+    const min = Number(c[1]);
+    if (!Number.isFinite(min)) continue;
+    filas.push({ fecha: c[0], minutos: min });
+  }
+  filas.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  if (!filas.length) {
     caja.innerHTML = `<div class="notice"><svg><use href="#i-info"/></svg><div>Sin filas de disponibilidad legibles en <code>${esc(S.rutas.disponibilidad)}</code>.</div></div>`;
     $("plan-hoy-hint").textContent = "Debe existir en la disponibilidad.";
     return;
   }
-  const total = av.reduce((a, d) => a + d.minutos, 0);
-  const hay = av.some((d) => d.fecha === hoy);
-  const rango = `${fmtDay(av[0].fecha, false)} → ${fmtDay(av[av.length - 1].fecha, false)}`;
+  const total = filas.reduce((a, d) => a + d.minutos, 0);
+  const hay = filas.some((d) => d.fecha === hoy);
+  const rango = `${fmtDay(filas[0].fecha, false)} → ${fmtDay(filas[filas.length - 1].fecha, false)}`;
   $("plan-hoy-hint").textContent = hay ? "Fecha disponible en el CSV." : "Ojo: esta fecha no está en el CSV.";
   caja.innerHTML = `<div class="notice ${hay ? "ok" : "warn"}" style="font-size:11.5px">
     <svg><use href="#i-${hay ? "check-circle" : "alert"}"/></svg>
-    <div><b>${av.length} días con disponibilidad</b> · ${rango}<br>${num(total)} minutos declarados en total.</div>
+    <div><b>${filas.length} días con disponibilidad</b> · ${rango}<br>${num(total)} minutos declarados en total.</div>
   </div>`;
 }
 
