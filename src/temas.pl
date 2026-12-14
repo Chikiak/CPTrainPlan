@@ -106,26 +106,26 @@ temas_ignorados_lista(Par, Ignorados) :-
 primer_elemento([T|_], T).
 
 % El problema (por identificador) tiene el tema entre sus tags seguidos.
-problema_tiene_tema(Par, Catalogo, ProblemaId, Tema) :-
-    find_problema(Catalogo, ProblemaId, P),
+problema_tiene_tema(Par, Idx, ProblemaId, Tema) :-
+    find_problema_idx(Idx, ProblemaId, P),
     problema_tags(P, Tags),
     temas_ignorados_lista(Par, Ignorados),
     \+ member(Tema, Ignorados),
     member(Tema, Tags).
 
 % Veredictos (ordenados por fecha y línea) de los intentos de un tema.
-veredictos_por_tema(Par, Tema, Intentos, Catalogo, Veredictos) :-
-    include(intento_de_tema(Par, Tema, Catalogo), Intentos, Filtrados),
-    maplist(veredicto_de_intento(Par, Catalogo), Filtrados, Veredictos).
+veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos) :-
+    include(intento_de_tema(Par, Tema, Idx), Intentos, Filtrados),
+    maplist(veredicto_de_intento(Par, Idx), Filtrados, Veredictos).
 
-intento_de_tema(Par, Tema, Catalogo, Intento) :-
+intento_de_tema(Par, Tema, Idx, Intento) :-
     intento_problema(Intento, ProblemaId),
-    problema_tiene_tema(Par, Catalogo, ProblemaId, Tema).
+    problema_tiene_tema(Par, Idx, ProblemaId, Tema).
 
 % Veredictos de un intento (delega en fallo.pl).
 % Argumentos (Par, Catalogo, Intento, Veredicto) para usarse directamente con maplist/3.
-veredicto_de_intento(Par, Catalogo, Intento, Veredicto) :-
-    veredicto_intento(Par, Intento, Catalogo, Veredicto, _Motivos).
+veredicto_de_intento(Par, Idx, Intento, Veredicto) :-
+    veredicto_intento(Par, Intento, Idx, Veredicto, _Motivos).
 
 % ---------------------------------------------------------------------------
 % Estados de tema por día, con los problemas asignados del plan (F1-04).
@@ -280,16 +280,16 @@ aplicar_aciertos_temas([T|Ts], Estados0, Estados2) :-
 %   Si la última verificación de Tema tiene Resultado = fallo en fecha Fv,
 %   el estado queda forzado a debil hasta acumular verificacion_racha(R)
 %   aciertos seguidos en Intentos de Tema con fecha estrictamente > Fv.
-estado_tema_con_verificaciones(Par, Tema, Intentos, Catalogo, Verificaciones, Estado) :-
+estado_tema_con_verificaciones(Par, Tema, Intentos, Idx, Verificaciones, Estado) :-
     (   ultima_verificacion_de_tema(Tema, Verificaciones, verificacion(Fv, Tema, _Prob, fallo)) ->
-        veredictos_tema_posteriores(Par, Tema, Intentos, Catalogo, Fv, PostVeredictos),
+        veredictos_tema_posteriores(Par, Tema, Intentos, Idx, Fv, PostVeredictos),
         param_valor(Par, verificacion_racha, Req),
         (   tiene_racha_seguida(PostVeredictos, Req) ->
-            veredictos_por_tema(Par, Tema, Intentos, Catalogo, Veredictos),
+            veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
             estado_tema(Par, Veredictos, Estado)
         ;   Estado = debil
         )
-    ;   veredictos_por_tema(Par, Tema, Intentos, Catalogo, Veredictos),
+    ;   veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
         estado_tema(Par, Veredictos, Estado)
     ),
     !.
@@ -303,14 +303,14 @@ ultima_verificacion_de_tema(Tema, Verificaciones, Ultima) :-
 es_verif_de_tema(Tema, verificacion(_F, Tema, _P, _R)).
 
 % Veredictos (en orden de Intentos) del Tema con fecha estrictamente posterior a Fv.
-veredictos_tema_posteriores(Par, Tema, Intentos, Catalogo, Fv, Veredictos) :-
-    include(intento_tema_posterior(Par, Tema, Catalogo, Fv), Intentos, Filtrados),
-    maplist(veredicto_de_intento(Par, Catalogo), Filtrados, Veredictos).
+veredictos_tema_posteriores(Par, Tema, Intentos, Idx, Fv, Veredictos) :-
+    include(intento_tema_posterior(Par, Tema, Idx, Fv), Intentos, Filtrados),
+    maplist(veredicto_de_intento(Par, Idx), Filtrados, Veredictos).
 
-intento_tema_posterior(Par, Tema, Catalogo, Fv, Intento) :-
+intento_tema_posterior(Par, Tema, Idx, Fv, Intento) :-
     intento_fecha(Intento, Fecha),
     Fecha @> Fv,
-    intento_de_tema(Par, Tema, Catalogo, Intento).
+    intento_de_tema(Par, Tema, Idx, Intento).
 
 % Cierto de forma determinista si Veredictos contiene al menos Req aciertos seguidos.
 tiene_racha_seguida(_Veredictos, Req) :- Req =< 0, !.

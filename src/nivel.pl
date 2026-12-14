@@ -13,12 +13,12 @@
 % nivel_del_historial(+Par, +Intentos, +Catalogo, -Nivel)
 % Intentos ya ordenados por fecha (antiguo primero), como devuelve
 % leer_historial/2. Catalogo para obtener el rating de cada problema.
-nivel_del_historial(Par, Intentos, Catalogo, Nivel) :-
-    aciertos_nuevos(Par, Intentos, Catalogo, [], Aciertos),
+nivel_del_historial(Par, Intentos, Idx, Nivel) :-
+    aciertos_nuevos(Par, Intentos, Idx, [], Aciertos),
     (   length(Aciertos, N),
         N >= 5 ->
         ultimos_n(Aciertos, 10, Ultimos),
-        maplist(rating_de_acierto(Catalogo), Ultimos, Ratings),
+        maplist(rating_de_acierto(Idx), Ultimos, Ratings),
         mediana(Ratings, Nivel)
     ;
         nivel_inicial(Par, Nivel)
@@ -34,14 +34,14 @@ dias_por_defecto(Par, Dias) :- param_valor(Par, dias_por_defecto, Dias).
 % Filtra intentos con veredicto acierto cuyo problema no haya aparecido
 % antes en el historial (Vistos acumula los problemas ya vistos).
 aciertos_nuevos(_, [], _, _, []).
-aciertos_nuevos(Par, [I|Rest], Catalogo, Vistos, Aciertos) :-
-    (   veredicto_intento(Par, I, Catalogo, acierto, _Motivos),
+aciertos_nuevos(Par, [I|Rest], Idx, Vistos, Aciertos) :-
+    (   veredicto_intento(Par, I, Idx, acierto, _Motivos),
         intento_problema(I, Id),
         \+ member(Id, Vistos) ->
         Aciertos = [I|Resto],
-        aciertos_nuevos(Par, Rest, Catalogo, [Id|Vistos], Resto)
+        aciertos_nuevos(Par, Rest, Idx, [Id|Vistos], Resto)
     ;
-        aciertos_nuevos(Par, Rest, Catalogo, Vistos, Aciertos)
+        aciertos_nuevos(Par, Rest, Idx, Vistos, Aciertos)
     ).
 
 % ultimos_n(+Lista, +N, -Ultimos): los N ultimos elementos (o toda la lista
@@ -61,10 +61,12 @@ drop_n(N, [_|Rest], Resultado) :-
 
 % rating_de_acierto(+Catalogo, +Intento, -Rating): rating del problema del
 % intento, leido del catalogo.
-rating_de_acierto(Catalogo, Intento, Rating) :-
+rating_de_acierto(Idx, Intento, Rating) :-
     intento_problema(Intento, Id),
-    problema_o_error(Catalogo, Id, P),
-    problema_rating(P, Rating).
+    (   find_proproblema_idx(Idx, Id, P) ->
+        problema_rating(P, Rating)
+    ;   throw(error(dato_invalido(catalogo, problema_desconocido(Id)), _))
+    ).
 
 % mediana(+Ratings, -Mediana)
 % Ordena y toma el elemento del medio (N impar) o el promedio entero de los
