@@ -44,7 +44,10 @@ problema_rating(P, Rating) :-
     get_dict(rating, P, Rating).
 
 problema_tags(P, Tags) :-
-    get_dict(tags, P, Tags).
+    get_dict(tags, P, Tags0),
+    maplist(atomizar_tag, Tags0, Tags).
+
+atomizar_tag(Tag, Atom) :- atom_string(Atom, Tag).
 
 problema_nombre(P, Nombre) :-
     get_dict(name, P, Nombre).

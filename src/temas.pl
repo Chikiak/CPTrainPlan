@@ -101,7 +101,10 @@ tema_no_ignorado(Ignorados, Tema) :-
 
 temas_ignorados_lista(Par, Ignorados) :-
     param(Par, temas_ignorados, Listas),
-    maplist(primer_elemento, Listas, Ignorados).
+    maplist(primer_elemento, Listas, Ignorados0),
+    maplist(atomizar_ignorado, Ignorados0, Ignorados).
+
+atomizar_ignorado(String, Atom) :- atom_string(Atom, String).
 
 primer_elemento([T|_], T).
 
