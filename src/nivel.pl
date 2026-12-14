@@ -16,8 +16,10 @@
 nivel_del_historial(Par, Intentos, Idx, Nivel) :-
     aciertos_nuevos(Par, Intentos, Idx, [], Aciertos),
     (   length(Aciertos, N),
-        N >= 5 ->
-        ultimos_n(Aciertos, 10, Ultimos),
+        param_valor(Par, nivel_min_aciertos, Min),
+        N >= Min ->
+        param_valor(Par, nivel_ventana, Ventana),
+        ultimos_n(Aciertos, Ventana, Ultimos),
         maplist(rating_de_acierto(Idx), Ultimos, Ratings),
         mediana(Ratings, Nivel)
     ;
