@@ -562,7 +562,7 @@ cmd_plan(Opts) :-
     (   NivelStr0 = none ->
         nivel_del_historial(Par, Intentos, Idx, Nivel)
     ;
-        atom_number(NivelStr0, Nivel)
+        true
     ),
     leer_disponibilidad(DispPath, DisponibilidadLista),
     fechas_de_plan(Hoy, Dias, Fechas),
