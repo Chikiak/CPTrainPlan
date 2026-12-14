@@ -3,6 +3,7 @@
 % resueltos previos (texto, un identificador por línea, # comentario).
 
 :- use_module(library(lists)).
+:- use_module('../src/lector_tabla').
 
 % Cabecera esperada del historial CSV.
 cabecera_historial(["problema", "fecha", "minutos", "ayuda", "resuelto"]).
@@ -18,54 +19,27 @@ cabecera_historial(["problema", "fecha", "minutos", "ayuda", "resuelto"]).
 % y termina con código 1.
 leer_historial(Archivo, Intentos) :-
     (   exists_file(Archivo) ->
-        setup_call_cleanup(
-            open(Archivo, read, In, [encoding(utf8)]),
-            (   leer_lineas(In, Archivo, 0, [], false, Linas),
-                reverse(Linas, EnOrden),            % orden de archivo
-                keysort(EnOrden, Ordenados),        % estable: a igual fecha conserva el archivo
-                maplist(snd, Ordenados, Intentos)
-            ),
-            close(In))
+        leer_tabla(Archivo, [problema,fecha,minutos,ayuda,resuelto], fila_a_intento, Intentos0),
+        maplist(par_fecha_intento, Intentos0, Pares),
+        keysort(Pares, Ordenados),        % estable: a igual fecha conserva el archivo
+        maplist(snd, Ordenados, Intentos)
     ;
         throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
-% Lee una línea, valida que sea la cabecera esperada y sigue con las siguientes.
-% Cada línea se lee una sola vez (la comprobación de fin de fichero no consume).
-% Cabecera aceptada en la primera línea significativa (tras comentarios y
-% líneas en blanco iniciales). HeaderSeen marca si ya se vio la cabecera.
-leer_lineas(In, Archivo, N, Acum, HeaderSeen, Salida) :-
-    read_line_to_string(In, Linea),
-    (   Linea = end_of_file ->
-        (   HeaderSeen = false ->
-            throw(error(dato_invalido(Archivo, cabecera_historial_faltante), _))
-        ;   Salida = Acum
-        )
-    ;   N1 is N + 1,
-        (   HeaderSeen = false ->
-            (   linea_blanca(Linea) ->
-                leer_lineas(In, Archivo, N1, Acum, false, Salida)
-            ;   es_comentario(Linea) ->
-                leer_lineas(In, Archivo, N1, Acum, false, Salida)
-            ;   es_cabecera(Linea) ->
-                leer_lineas(In, Archivo, N1, Acum, true, Salida)
-            ;
-                throw(error(dato_invalido(Archivo, cabecera_historial_invalida(Linea)), _))
-            )
-        ;   HeaderSeen = true ->
-            (   linea_blanca(Linea) ->
-                leer_lineas(In, Archivo, N1, Acum, true, Salida)
-            ;   leer_intento_linea(Linea, Archivo, N1, Intento),
-                intento_fecha(Intento, Fecha),
-                leer_lineas(In, Archivo, N1, [Fecha-Intento|Acum], true, Salida)
-            )
-        )
-    ).
+par_fecha_intento(Intento, Fecha-Intento) :-
+    intento_fecha(Intento, Fecha).
 
-% La primera linea no vacia debe ser la cabecera valida.
-es_cabecera(Linea) :-
-    split_string(Linea, ",", "", Partes),
-    cabecera_historial(Partes).
+
+
+% Convierte una fila del historial CSV en intento/6.
+% Con el lector CSV el numero de linea fisica no se registra (campo Linea libre).
+fila_a_intento([P,F,M,A,R], intento(P,F,Minutos,Ayuda,Resuelto,_)) :-
+    atom_string(Fecha, F),
+    validar_fecha(Fecha, _, _),
+    validar_minutos(Minutos, M, _, _),
+    validar_si_no(Ayuda, A, _, _),
+    validar_si_no(Resuelto, R, _, _).
 
 linea_blanca(Linea) :-
     (   Linea = "" -> true
@@ -80,20 +54,7 @@ linea_blanca_atom(AL) :-
     sub_atom(AL, 1, _, _, Resto),
     linea_blanca_atom(Resto).
 
-% Parsea una línea de datos: problema,fecha,minutos,ayuda,resuelto.
-leer_intento_linea(Linea, Archivo, LineaNum, intento(Problema, Fecha, Minutos, Ayuda, Resuelto, LineaNum)) :-
-    split_string(Linea, ",", "", Partes),
-    (   length(Partes, 5) ->
-        [PParte, FParte, MParte, AParte, RParte] = Partes,
-        atom_string(Problema, PParte),
-        atom_string(Fecha, FParte),
-        validar_fecha(Fecha, Archivo, LineaNum),
-        validar_minutos(Minutos, MParte, Archivo, LineaNum),
-        validar_si_no(Ayuda, AParte, Archivo, LineaNum),
-        validar_si_no(Resuelto, RParte, Archivo, LineaNum)
-    ;
-        throw(error(dato_invalido(Archivo, linea_historial_mal_formada(LineaNum)), _))
-    ).
+
 
 % Comprobación pura de fecha ISO YYYY-MM-DD: forma (4+2+2 dígitos, sin
 % signos) y calendario completo (mes 1..12, día válido para el mes y el año).
