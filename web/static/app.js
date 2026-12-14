@@ -1143,10 +1143,6 @@ async function runReplan() {
       return;
     }
     plan.avisos = plan.avisos || [];
-    for (const l of (d.stderr || "").split("\n")) {
-      const t = l.trim();
-      if (/^aviso:/i.test(t)) plan.avisos.push(t.replace(/^aviso:\s*/i, ""));
-    }
     const preserved = plan.dias.filter((x) => x.fecha < hoy).length;
     S.repRun = { plan, cli: d, hoy, archivo: d.salida_ruta || null };
     const stats = planStats(plan);
