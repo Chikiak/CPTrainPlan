@@ -214,10 +214,14 @@ recorrer_items_dup([item_vig(Id, _Tipo, Estado, _Nom, _Enl, _Mot, _Tags, _Rat, _
     recorrer_items_dup(Rest, IdsVistos1, HechosIn1, AvisosIn1,
                        IdsVistosOut, HechosOut, AvisosOut).
 
-excluir_ids([], _, []).
-excluir_ids([Id|Ids], Excluir, Resultado) :-
-    (   memberchk(Id, Excluir) -> excluir_ids(Ids, Excluir, Resultado)
-    ;   excluir_ids(Ids, Excluir, Resto), Resultado = [Id|Resto]
+excluir_ids(Ids, Excluir, Resultado) :-
+    sort(Excluir, ExcluirS),
+    excluir_ids_s(Ids, ExcluirS, Resultado).
+
+excluir_ids_s([], _, []).
+excluir_ids_s([Id|Ids], ExcluirS, Resultado) :-
+    (   ord_memberchk(Id, ExcluirS) -> excluir_ids_s(Ids, ExcluirS, Resultado)
+    ;   excluir_ids_s(Ids, ExcluirS, Resto), Resultado = [Id|Resto]
     ).
 
 % items_ids_por_tipo(+DiasVig, +HechosTotal, -RepasoIds, -NuevoIds)
@@ -367,11 +371,15 @@ replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, Hecho
     build_avisos_pend(Cat, Estados, RepasosSinAsignar, NuevosSinAsignar, AvisosPend),
     AvisosEv = [].
 
-excluir_ids_cand([], _, []).
-excluir_ids_cand([C|Rest], Excluir, Out) :-
+excluir_ids_cand(Cands, Excluir, Out) :-
+    sort(Excluir, ExcluirS),
+    excluir_ids_cand_s(Cands, ExcluirS, Out).
+
+excluir_ids_cand_s([], _, []).
+excluir_ids_cand_s([C|Rest], ExcluirS, Out) :-
     (   C = candidato(Id, _, _, _, _),
-        memberchk(Id, Excluir) -> excluir_ids_cand(Rest, Excluir, Out)
-    ;   excluir_ids_cand(Rest, Excluir, Resto), Out = [C|Resto]
+        ord_memberchk(Id, ExcluirS) -> excluir_ids_cand_s(Rest, ExcluirS, Out)
+    ;   excluir_ids_cand_s(Rest, ExcluirS, Resto), Out = [C|Resto]
     ).
 
 items_de_plan([], []).
