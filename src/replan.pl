@@ -288,17 +288,8 @@ build_repasos_pendientes(Par, Cat, Intentos, PendRepasosIds, _Estados,
         RepasosCompletos = []
     ;   build_repasos_lista(Par, PendRepasosIds, RepasosLista, Cat, RepasosCompletosDesordenados),
         predsort(orden_repaso_fecha, RepasosCompletosDesordenados, RepasosCompletos),
-        maplist(repaso_a_cand(Par, Cat), RepasosCompletos, RepasosCand),
+        maplist(repaso_a_candidato(Par), RepasosCompletos, RepasosCand),
         RepasosOrdenados = RepasosCand
-    ).
-
-% repaso_a_cand(+Par, +Cat, +Repaso, -Candidato): el coste del repaso es su límite de
-% tiempo real (limite_por_rating), no los minutos del fallo original.
-repaso_a_cand(Par, _Cat, repaso(Id, _F, _M, Rating, _Min, Temas),
-              candidato(Id, Rating, Coste, Temas, Grupo)) :-
-    limite_por_rating(Par, Rating, Coste),
-    (   Temas = [] -> Grupo = sin_tema
-    ;   Grupo = con_tema
     ).
 
 build_repasos_lista(_Par, [], _, _, []).
@@ -399,9 +390,10 @@ items_de_items([candidato(Id, _, _, _, _)|Rest], [Id|Ids]) :-
 % rellenar_huecos(+PlanIn, +Candidatos, +Estados, +Pares, +Nivel,
 %                 -PlanOut, -SinAsignar)
 %   PlanIn ya lleva eventos + repasos + pendientes colocados, con su carga.
-%   Delega en rellenar/8 (src/preferencias.pl), que recorre los dias y solo
-%   ofrece a cada uno el hueco RESTANTE (Disponible - Carga), de modo que los
-%   items ya asignados no se mueven ni se supera la disponibilidad del dia.
+%   Delega en rellenar_repasos con politica(sin_repasos)
+%   (src/preferencias.pl), que recorre los dias y solo ofrece a cada uno el
+%   hueco RESTANTE (Disponible - Carga), de modo que los items ya asignados no
+%   se mueven ni se supera la disponibilidad del dia.
 rellenar_huecos(Par, PlanIn, Candidatos, Estados, Pares, Nivel, PlanOut, SinAsignar) :-
     (   Candidatos = [] ->
         PlanOut = PlanIn,
@@ -415,8 +407,8 @@ rellenar_huecos(Par, PlanIn, Candidatos, Estados, Pares, Nivel, PlanOut, SinAsig
         length(PlanIn, N),
         contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
         EstadosDia0 = [dia_estados(1, Estados)],
-        rellenar(PlanIn, Candidatos, Ctx, [], EstadosDia0,
-                 PlanOut, SinAsignar, _EstadosDiaFinal)
+        rellenar_repasos(politica(sin_repasos), Par, PlanIn, Candidatos, [], [], Ctx, [], EstadosDia0,
+                         PlanOut, SinAsignar, _EstadosDiaFinal)
     ).
 
 % ---------------------------------------------------------------------------
