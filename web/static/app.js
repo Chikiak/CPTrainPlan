@@ -1880,7 +1880,7 @@ function saveDrawer() {
 
 function initForms() {
   $("plan-hoy").value = todayISO();
-  $("plan-dias").value = "14";
+  $("plan-dias").value = S.defaults.dias_por_defecto;
   $("rep-hoy").value = todayISO();
   $("plan-save").onchange = () => $("plan-save-row").classList.toggle("hidden", !$("plan-save").checked);
   $("rep-save").onchange = () => $("rep-salida").closest(".form-row").classList.toggle("hidden", !$("rep-save").checked);
