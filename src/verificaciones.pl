@@ -58,7 +58,7 @@ leer_verif_linea(Linea, Archivo, LineaNum, verificacion(Fecha, Tema, Problema, R
         [FParte, TParte, PParte, RParte] = Partes,
         atom_string(Fecha, FParte),
         validar_fecha(Fecha, Archivo, LineaNum),
-        (   TParte \== "" -> Tema = TParte
+        (   TParte \== "" -> atom_string(Tema, TParte)
         ;   throw(error(dato_invalido(Archivo, tema_vacio_en_verif(LineaNum)), _))
         ),
         (   PParte \== "" -> atom_string(Problema, PParte)
