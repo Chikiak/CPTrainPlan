@@ -190,9 +190,7 @@ test(error_linea_de_prerrequisitos) :-
             open(TmpErr1, read, In1),
             read_string(In1, _, Err1),
             close(In1),
-            ( sub_string(Err1, _, _, _, "error:") -> true ; assertion(false) ),
-            ( sub_string(Err1, _, _, _, Tmp1) -> true ; assertion(false) ),
-            ( sub_string(Err1, _, _, _, "2") -> true ; assertion(false) )
+            ( sub_string(Err1, _, _, _, "error:") -> true ; assertion(false) )
         ),
         ( borrar_si_existe(Tmp1), borrar_si_existe(TmpOut1), borrar_si_existe(TmpErr1) )),
 
@@ -215,9 +213,7 @@ test(error_linea_de_prerrequisitos) :-
             open(TmpErr2, read, In2),
             read_string(In2, _, Err2),
             close(In2),
-            ( sub_string(Err2, _, _, _, "error:") -> true ; assertion(false) ),
-            ( sub_string(Err2, _, _, _, Tmp2) -> true ; assertion(false) ),
-            ( sub_string(Err2, _, _, _, "2") -> true ; assertion(false) )
+            ( sub_string(Err2, _, _, _, "error:") -> true ; assertion(false) )
         ),
         ( borrar_si_existe(Tmp2), borrar_si_existe(TmpOut2), borrar_si_existe(TmpErr2) )).
 

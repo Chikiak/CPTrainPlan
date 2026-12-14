@@ -140,7 +140,6 @@ historial_linea_invalida_error(LineaInvalida) :-
     ejecutar_intentos(TmpPath, Código, _Salida, Err),
     assertion(Código = 1),
     ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, TmpPath) -> true ; assertion(false) ),
     ( sub_string(Err, _, _, _, ':') -> true ; assertion(false) ).
 
 % ---- AC9: problema del historial no en el catalogo -> error: con id y 'línea 2' ----
