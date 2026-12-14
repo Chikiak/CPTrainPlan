@@ -1802,11 +1802,11 @@ async function loadDemo() {
     S.planRun = null;
     S.repRun = null;
     await afterDataChange();
-    $("plan-hoy").value = "2026-11-23";
-    $("plan-dias").value = "14";
-    $("rep-hoy").value = "2026-11-23";
+    $("plan-hoy").value = todayISO();
+    $("plan-dias").value = S.defaults.dias_por_defecto;
+    $("rep-hoy").value = todayISO();
     $("cat-problema").value = "";
-    toast("Juego de prueba cargado", "Rutas apuntando a datos/*_demo.* · hoy 2026-11-23, 14 días.", "ok");
+    toast("Juego de prueba cargado", `Rutas apuntando a datos/*_demo.* · hoy ${todayISO()}, ${S.defaults.dias_por_defecto} días.`, "ok");
     go("plan");
   } catch (e) {
     toast("No se pudo cargar el juego de prueba", e.message, "error");
