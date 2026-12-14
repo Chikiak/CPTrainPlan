@@ -41,7 +41,7 @@ setup_salida(_Hoy, Nivel, _Dias, PlanDias, Estados, Cat, Par) :-
 % ---- AC1: JSON válido con campos del contrato ----
 test(salida_tiene_los_campos_del_contrato) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
-    plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
+    plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias, candidatos:_, cat:Cat, estados:Estados, par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(hoy, Dict, '2026-11-23'),
     get_dict(nivel, Dict, 1200),
     get_dict(dias, Dict, DiasList),
@@ -69,7 +69,7 @@ test(salida_tiene_los_campos_del_contrato) :-
 % ---- AC2: dias consecutivos y vacíos ----
 test(dias_consecutivos_y_vacios) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
-    plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
+    plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias, candidatos:_, cat:Cat, estados:Estados, par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(dias, Dict, DiasList),
     length(DiasList, 14),
     % El dia 3 es el tercer elemento de la lista: nth1/3 es determinista
@@ -85,7 +85,7 @@ test(dias_consecutivos_y_vacios) :-
 % ---- AC3: carga coincide con items ----
 test(carga_coincide_con_items) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
-    plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
+    plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias, candidatos:_, cat:Cat, estados:Estados, par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(dias, Dict, DiasList),
     maplist(dia_carga_ok, DiasList).
 dia_carga_ok(DiaDict) :-
@@ -101,7 +101,7 @@ sumar_items([Item|Rest], Total) :-
 % ---- AC4: motivo con temas y estados ----
 test(motivo_con_temas_y_estados) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
-    plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
+    plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias, candidatos:_, cat:Cat, estados:Estados, par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(dias, Dict, DiasList),
     % Verificar que al menos un ítem tiene motivo con formato Temas:
     maplist(verificar_items_motivo, DiasList).
@@ -119,7 +119,7 @@ verificar_item_motivo(ItemDict) :-
 % ---- AC5: items nuevos con coste del límite ----
 test(items_nuevos_con_coste_del_limite) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
-    plan_a_json(Par, '2026-11-23', 1200, PlanDias, _, Cat, Estados, Dict),
+    plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias, candidatos:_, cat:Cat, estados:Estados, par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(dias, Dict, DiasList),
     maplist(verificar_items_tipo_limite, DiasList).
 
@@ -137,8 +137,8 @@ verificar_item_tipo_limite(ItemDict) :-
 test(salida_identica_en_dos_ejecuciones) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias1, Estados1, Cat1, Par1),
     setup_salida('2026-11-23', 1200, 14, PlanDias2, Estados2, Cat2, Par2),
-    plan_a_json(Par1, '2026-11-23', 1200, PlanDias1, _, Cat1, Estados1, Dict1),
-    plan_a_json(Par2, '2026-11-23', 1200, PlanDias2, _, Cat2, Estados2, Dict2),
+    plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias1, candidatos:_, cat:Cat1, estados:Estados1, par:Par1, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict1),
+    plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias2, candidatos:_, cat:Cat2, estados:Estados2, par:Par2, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict2),
     Dict1 = Dict2.
 
 % Texto igual aceptando string o atomo (el borde puede devolver cualquiera).
