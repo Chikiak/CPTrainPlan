@@ -22,7 +22,7 @@ test(fallado_entra_en_lista) :-
     ],
     lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = [repaso('1850A', '2026-11-20', no_resuelto, 800, 20,
-                              ["implementation","math"])]).
+                              [implementation,math])]).
 
 % ---- AC1: fallo_con_motivo_ayuda ----
 % Un fallo por ayuda (resuelto dentro del limite y con ayuda) entra en la
@@ -35,7 +35,7 @@ test(fallo_con_motivo_ayuda) :-
     ],
     lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = [repaso('1850A', '2026-11-20', ayuda, 800, 15,
-                              ["implementation","math"])]).
+                              [implementation,math])]).
 
 % ---- AC2: superado_sale_de_lista ----
 % Un fallo seguido de un acierto posterior (resuelto a tiempo y sin ayuda) saca
@@ -63,7 +63,7 @@ test(recaida_acierto_despues_fallo_entra) :-
     ],
     lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = [repaso('1850A', '2026-11-22', no_resuelto, 800, 25,
-                              ["implementation","math"])]).
+                              [implementation,math])]).
 
 % ---- AC3: lista_sin_duplicados_determinista ----
 % Sin duplicados (un repaso por problema, con los datos del ULTIMO fallo),
@@ -81,8 +81,8 @@ test(lista_sin_duplicados_determinista) :-
     % reciente), con la FechaFallado, Motivo y Minutos del ultimo fallo.
     lista_repasos(Par, Intentos, Cat, Lista1),
     assertion(Lista1 = [
-        repaso('1850B1', '2026-11-21', tiempo, 1000, 25, ["implementation","math"]),
-        repaso('1850A',  '2026-11-23', tiempo, 800,  30, ["implementation","math"])
+        repaso('1850B1', '2026-11-21', tiempo, 1000, 25, [implementation,math]),
+        repaso('1850A',  '2026-11-23', tiempo, 800,  30, [implementation,math])
     ]),
     findall(repaso('1850A',_,_,_,_,_), member(repaso('1850A',_,_,_,_,_), Lista1),
             SoloA),
@@ -103,7 +103,7 @@ test(misma_fecha_minutos_del_ultimo_intento) :-
     ],
     lista_repasos(Par, Intentos, Cat, Lista),
     assertion(Lista = [repaso('1850A', '2026-11-20', tiempo, 800, 25,
-                              ["implementation","math"])]).
+                              [implementation,math])]).
 
 % ---- AC4: resuelto_previamente_no_entra ----
 % Los problemas del archivo --resueltos no entran por fallos antiguos. La
@@ -126,7 +126,7 @@ test(resuelto_previamente_no_entra) :-
     lista_repasos(Par, Filtrados, Cat, Lista),
     % solo 1850C entra
     assertion(Lista = [repaso('1850C', '2026-11-22', no_resuelto, 1400, 30,
-                              ["dp","greedy"])]),
+                              [dp,greedy])]),
     % los resueltos no aparecen
     \+ member(repaso('1850A',_,_,_,_,_), Lista),
     \+ member(repaso('1850B2',_,_,_,_,_), Lista),

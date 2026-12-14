@@ -52,12 +52,12 @@ test(intento_cuenta_para_todos_sus_temas) :-
     problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     leer_historial('tests/fixtures/historial_casos.csv', Intentos),
-    veredictos_por_tema(Par, "math", Intentos, Idx, Vmath),
+    veredictos_por_tema(Par, math, Intentos, Idx, Vmath),
     length(Vmath, 6),
     % dp y greedy cuentan para 1850C que no esta en el historial => sin datos.
-    veredictos_por_tema(Par, "dp", Intentos, Idx, Vdp),
+    veredictos_por_tema(Par, dp, Intentos, Idx, Vdp),
     length(Vdp, 0),
-    veredictos_por_tema(Par, "greedy", Intentos, Idx, Vgreedy),
+    veredictos_por_tema(Par, greedy, Intentos, Idx, Vgreedy),
     length(Vgreedy, 0).
 
 % ---- AC2: tags de temas_ignorados no tienen estado ----
@@ -67,10 +67,10 @@ test(temas_ignorados_no_tienen_estado) :-
     cargar_parametros('config/parametros.pl', Par),
     % implementation es ignorado: 1850A, 1850B1, 1850B2, 1850H tienen este tag.
     leer_historial('tests/fixtures/historial_casos.csv', Intentos),
-    veredictos_por_tema(Par, "implementation", Intentos, Idx, Vimpl),
+    veredictos_por_tema(Par, implementation, Intentos, Idx, Vimpl),
     length(Vimpl, 0),
     % interactive, communication, *special no aparecen en el catálogo mini.
-    veredictos_por_tema(Par, "interactive", Intentos, Idx, Vint),
+    veredictos_por_tema(Par, interactive, Intentos, Idx, Vint),
     length(Vint, 0).
 
 % ---- AC3: ancestros incluyen indirectos (A requiere B, B requiere C) ----
@@ -165,7 +165,7 @@ test(prerrequisitos_ignora_comentarios) :-
             close(Out)
         ),
         (   leer_prerrequisitos(Tmp, Pares),
-            assertion(member("a"-"b", Pares)),
+            assertion(member(a-b, Pares)),
             assertion(length(Pares, 1))
         ),
         borrar_si_existe(Tmp)).
@@ -227,8 +227,8 @@ test(borrador_de_prerrequisitos_es_valido) :-
     assertion(length(Pares, 22)),
     ciclo_prerrequisitos(Pares, Ciclo),
     assertion(Ciclo = []),
-    assertion(member("binary search"-"sortings", Pares)),
-    assertion(member("string suffix structures"-"strings", Pares)).
+    assertion(member('binary search'-'sortings', Pares)),
+    assertion(member('string suffix structures'-'strings', Pares)).
 
 % ---- AC9: umbral editable en otro archivo cambia el estado sin tocar src/ ----
 test(umbral_editable_sin_tocar_codigo) :-

@@ -121,7 +121,7 @@ test(excluye_problemas_con_tema_bloqueado) :-
 
 admitir_con_ancestros_cubiertos(HistorialFile) :-
     setup_candidatos_desde(Par, HistorialFile, none, 1200, Candidatos),
-    assertion(member(candidato('1009A', 1300, _, ["a"], con_tema), Candidatos)).
+    assertion(member(candidato('1009A', 1300, _, [a], con_tema), Candidatos)).
 
 % ---- AC4: problema cuyos tags son todos ignorados es candidato (sin_tema) ----
 test(problema_sin_tema_seguido_es_candidato) :-
@@ -132,9 +132,9 @@ test(problema_sin_tema_seguido_es_candidato) :-
 % ---- AC5: tope por tema, cercania y desempate alfabetico exacto ----
 test(tope_por_tema_y_orden) :-
     setup_candidatos(Par, 1200, Cand),
-    ids_de_tema(Cand, "graphs", GraphIds),
+    ids_de_tema(Cand, graphs, GraphIds),
     assertion(GraphIds == ['1004B', '1004A', '1010B', '1010H', '1011D']),
-    ids_de_tema(Cand, "math", MathIds),
+    ids_de_tema(Cand, math, MathIds),
     assertion(length(MathIds, 5)).
 
 % Si cinco multi-tag se descartan por el cupo de "a", el recorrido debe

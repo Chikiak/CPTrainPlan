@@ -53,7 +53,7 @@ test(simulacro_tamanyo_configurable) :-
     % catálogo con 4 problemas rating 1200 tag ["math"] y comprueba que
     % devuelve exactamente 2 (simulacro_problemas(2)).
     format(atom(Goal),
-           "consult('~w'),consult('src/parametros.pl'),consult('src/catalogo.pl'),consult('src/limites.pl'),consult('src/historial.pl'),consult('src/fallo.pl'),consult('src/prerrequisitos.pl'),consult('src/temas.pl'),consult('src/candidatos.pl'),consult('src/eventos.pl'),cargar_parametros('~w',Par),Cat=catalogo{result:resultado{problems:[problem{contestId:9004,index:'A',name:'P1',rating:1200,tags:[\"math\"]},problem{contestId:9004,index:'B',name:'P2',rating:1200,tags:[\"math\"]},problem{contestId:9004,index:'C',name:'P3',rating:1200,tags:[\"math\"]},problem{contestId:9004,index:'D',name:'P4',rating:1200,tags:[\"math\"]}]}},problemas_simulacro(Par,Cat,[],[],[estado(\"math\",en_progreso)],[],1200,Probs),length(Probs,2),halt",
+           "consult('~w'),consult('src/parametros.pl'),consult('src/catalogo.pl'),consult('src/limites.pl'),consult('src/historial.pl'),consult('src/fallo.pl'),consult('src/prerrequisitos.pl'),consult('src/temas.pl'),consult('src/candidatos.pl'),consult('src/eventos.pl'),cargar_parametros('~w',Par),Cat=catalogo{result:resultado{problems:[problem{contestId:9004,index:'A',name:'P1',rating:1200,tags:[math]},problem{contestId:9004,index:'B',name:'P2',rating:1200,tags:[math]},problem{contestId:9004,index:'C',name:'P3',rating:1200,tags:[math]},problem{contestId:9004,index:'D',name:'P4',rating:1200,tags:[math]}]}},problemas_simulacro(Par,Cat,[],[],[estado(math,en_progreso)],[],1200,Probs),length(Probs,2),halt",
            [TmpParam, TmpParam]),
     swipl_goal(Goal, Code, _Stdout, Stderr),
     assertion(Code =:= 0),
@@ -68,13 +68,13 @@ test(simulacro_tamanyo_configurable) :-
 test(simulacro_banda_nivel) :-
     cargar_parametros('config/parametros.pl', Par),
     catalogo_sintetico([
-        problema{contestId: 9001, index: 'A', name: 'P1', rating: 1050, tags: ["math"]},  % fuera por abajo
-        problema{contestId: 9001, index: 'B', name: 'P2', rating: 1100, tags: ["math"]},  % borde inferior
-        problema{contestId: 9001, index: 'C', name: 'P3', rating: 1200, tags: ["math"]},  % centro
-        problema{contestId: 9001, index: 'D', name: 'P4', rating: 1300, tags: ["math"]},  % borde superior
-        problema{contestId: 9001, index: 'E', name: 'P5', rating: 1350, tags: ["math"]}   % fuera por arriba
+        problema{contestId: 9001, index: 'A', name: 'P1', rating: 1050, tags: [math]},  % fuera por abajo
+        problema{contestId: 9001, index: 'B', name: 'P2', rating: 1100, tags: [math]},  % borde inferior
+        problema{contestId: 9001, index: 'C', name: 'P3', rating: 1200, tags: [math]},  % centro
+        problema{contestId: 9001, index: 'D', name: 'P4', rating: 1300, tags: [math]},  % borde superior
+        problema{contestId: 9001, index: 'E', name: 'P5', rating: 1350, tags: [math]}   % fuera por arriba
     ], Cat),
-    problemas_simulacro(Par, Cat, [], [], [estado("math", en_progreso)], [], 1200, Probs),
+    problemas_simulacro(Par, Cat, [], [], [estado(math, en_progreso)], [], 1200, Probs),
     length(Probs, 3),
     ids_de(Probs, Ids),
     assertion(Ids = ['9001C', '9001B', '9001D']).
@@ -84,20 +84,20 @@ test(simulacro_banda_nivel) :-
 % ---------------------------------------------------------------------------
 test(simulacro_solo_temas_trabajados) :-
     cargar_parametros('config/parametros.pl', Par),
-    Estados = [estado("math", dominado),
-               estado("dp", en_progreso),
-               estado("greedy", debil),
-               estado("trees", sin_datos),
-               estado("graphs", en_progreso)],
-    Pares = ["graphs"-"trees"],
+    Estados = [estado(math, dominado),
+               estado(dp, en_progreso),
+               estado(greedy, debil),
+               estado(trees, sin_datos),
+               estado(graphs, en_progreso)],
+    Pares = [graphs-trees],
     catalogo_sintetico([
-        problema{contestId: 9002, index: 'A', name: 'P1', rating: 1200, tags: ["math"]},           % entra (dominado)
-        problema{contestId: 9002, index: 'B', name: 'P2', rating: 1200, tags: ["dp"]},              % entra (en_progreso)
-        problema{contestId: 9002, index: 'C', name: 'P3', rating: 1200, tags: ["greedy"]},          % NO (debil)
-        problema{contestId: 9002, index: 'D', name: 'P4', rating: 1200, tags: ["trees"]},           % NO (sin_datos)
-        problema{contestId: 9002, index: 'E', name: 'P5', rating: 1200, tags: ["implementation"]},  % NO (ignorado -> sin_tema)
-        problema{contestId: 9002, index: 'F', name: 'P6', rating: 1200, tags: ["graphs"]},          % NO (trees sin cubrir)
-        problema{contestId: 9002, index: 'G', name: 'P7', rating: 1200, tags: ["math", "greedy"]}   % entra (al menos uno trabajado)
+        problema{contestId: 9002, index: 'A', name: 'P1', rating: 1200, tags: [math]},           % entra (dominado)
+        problema{contestId: 9002, index: 'B', name: 'P2', rating: 1200, tags: [dp]},              % entra (en_progreso)
+        problema{contestId: 9002, index: 'C', name: 'P3', rating: 1200, tags: [greedy]},          % NO (debil)
+        problema{contestId: 9002, index: 'D', name: 'P4', rating: 1200, tags: [trees]},           % NO (sin_datos)
+        problema{contestId: 9002, index: 'E', name: 'P5', rating: 1200, tags: [implementation]},  % NO (ignorado -> sin_tema)
+        problema{contestId: 9002, index: 'F', name: 'P6', rating: 1200, tags: [graphs]},          % NO (trees sin cubrir)
+        problema{contestId: 9002, index: 'G', name: 'P7', rating: 1200, tags: [math, greedy]}   % entra (al menos uno trabajado)
     ], Cat),
     problemas_simulacro(Par, Cat, [], [], Estados, Pares, 1200, Probs),
     ids_de(Probs, Ids),
@@ -109,14 +109,14 @@ test(simulacro_solo_temas_trabajados) :-
 test(simulacro_sin_resueltos_ni_historial) :-
     cargar_parametros('config/parametros.pl', Par),
     catalogo_sintetico([
-        problema{contestId: 9003, index: 'A', name: 'P1', rating: 1200, tags: ["math"]},
-        problema{contestId: 9003, index: 'B', name: 'P2', rating: 1200, tags: ["math"]},
-        problema{contestId: 9003, index: 'C', name: 'P3', rating: 1200, tags: ["math"]},
-        problema{contestId: 9003, index: 'D', name: 'P4', rating: 1200, tags: ["math"]}
+        problema{contestId: 9003, index: 'A', name: 'P1', rating: 1200, tags: [math]},
+        problema{contestId: 9003, index: 'B', name: 'P2', rating: 1200, tags: [math]},
+        problema{contestId: 9003, index: 'C', name: 'P3', rating: 1200, tags: [math]},
+        problema{contestId: 9003, index: 'D', name: 'P4', rating: 1200, tags: [math]}
     ], Cat),
     Intentos = [intento('9003A', '2026-11-20', 10, no, si, 1)],
     Resueltos = ['9003B'],
-    problemas_simulacro(Par, Cat, Intentos, Resueltos, [estado("math", en_progreso)], [], 1200, Probs),
+    problemas_simulacro(Par, Cat, Intentos, Resueltos, [estado(math, en_progreso)], [], 1200, Probs),
     ids_de(Probs, Ids),
     assertion(Ids = ['9003C', '9003D']).
 
@@ -126,12 +126,12 @@ test(simulacro_sin_resueltos_ni_historial) :-
 test(simulacro_determinista) :-
     cargar_parametros('config/parametros.pl', Par),
     catalogo_sintetico([
-        problema{contestId: 9005, index: 'A', name: 'P1', rating: 1200, tags: ["math"]},
-        problema{contestId: 9005, index: 'B', name: 'P2', rating: 1200, tags: ["math"]},
-        problema{contestId: 9005, index: 'C', name: 'P3', rating: 1200, tags: ["math"]},
-        problema{contestId: 9005, index: 'D', name: 'P4', rating: 1200, tags: ["math"]}
+        problema{contestId: 9005, index: 'A', name: 'P1', rating: 1200, tags: [math]},
+        problema{contestId: 9005, index: 'B', name: 'P2', rating: 1200, tags: [math]},
+        problema{contestId: 9005, index: 'C', name: 'P3', rating: 1200, tags: [math]},
+        problema{contestId: 9005, index: 'D', name: 'P4', rating: 1200, tags: [math]}
     ], Cat),
-    Estados = [estado("math", en_progreso)],
+    Estados = [estado(math, en_progreso)],
     problemas_simulacro(Par, Cat, [], [], Estados, [], 1200, Probs1),
     problemas_simulacro(Par, Cat, [], [], Estados, [], 1200, Probs2),
     assertion(Probs1 == Probs2),
