@@ -185,6 +185,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._leer_ruta()
             if ruta == "/api/fixtures":
                 return self._listar_fixtures()
+            if ruta == "/api/meta":
+                return self._json({"archivos_datos": ARCHIVOS_DATOS,
+                                   "destinos_demo": sorted(DESTINOS_DEMO),
+                                   "defaults": {"dias_por_defecto": 14,
+                                                "banda_nivel_min": 100,
+                                                "banda_nivel_max": 200}})
             return self._error(404, "ruta desconocida: %s" % ruta)
         except Exception as e:  # la GUI muestra el error, no se cae
             return self._error(500, "%s: %s" % (type(e).__name__, e))
