@@ -9,6 +9,7 @@
 
 const S = {
   defaults: null,
+  meta: null,
   cli: { ok: false, version: null, ruta: null },
   rutas: {},
   files: {},            // clave -> { existe, contenido }
@@ -40,53 +41,7 @@ const S = {
   showPlans: false
 };
 
-const FILE_DEFS = [
-  { key: "catalogo", label: "Catálogo", desc: "JSON de Codeforces", req: true, kind: "json" },
-  { key: "prerrequisitos", label: "Prerrequisitos", desc: "tema,prerrequisito", req: true, kind: "csv" },
-  { key: "historial", label: "Historial", desc: "problema,fecha,minutos,ayuda,resuelto", req: true, kind: "csv" },
-  { key: "disponibilidad", label: "Disponibilidad", desc: "fecha,minutos", req: true, kind: "csv" },
-  { key: "verificaciones", label: "Verificaciones", desc: "fecha,tema,problema,resultado", req: false, kind: "csv" },
-  { key: "resueltos", label: "Resueltos", desc: "un id por línea", req: false, kind: "txt" },
-  { key: "parametros", label: "Parámetros", desc: "config/parametros.pl", req: true, kind: "pl" }
-];
-
-const DATA_NAMES = {
-  prerrequisitos: "prerrequisitos.csv",
-  historial: "historial.csv",
-  disponibilidad: "disponibilidad.csv",
-  verificaciones: "verificaciones.csv",
-  resueltos: "resueltos.txt",
-  parametros: "parametros.pl"
-};
-
 const EDITOR_FILES = ["prerrequisitos", "historial", "disponibilidad", "verificaciones", "resueltos", "parametros"];
-
-const PARAM_DESC = {
-  ventana_estado: "Intentos recientes que se miran para el estado de un tema",
-  debil_min_intentos: "Intentos mínimos para considerar un tema débil",
-  debil_pct_fallos: "Porcentaje de fallos para marcar el tema como débil",
-  dominado_min_intentos: "Intentos mínimos para considerar un tema dominado",
-  dominado_max_fallos: "Fallos máximos en la ventana para dominar",
-  temas_ignorados: "Etiquetas que no generan estado de tema",
-  banda_nivel_min: "Margen inferior de rating alrededor del nivel",
-  banda_nivel_max: "Margen superior de rating alrededor del nivel",
-  tope_por_tema: "Máximo de candidatos por tema",
-  tope_total_candidatos: "Máximo de candidatos por consulta",
-  dias_por_defecto: "Días del plan cuando no se indica --dias",
-  nivel_inicial: "Nivel de partida si el historial es corto",
-  peso_debil: "Peso de los temas débiles al elegir",
-  peso_banda: "Peso de la cercanía al nivel",
-  peso_progresiva: "Peso de la dificultad progresiva",
-  peso_variedad: "Peso de la variedad de temas",
-  repaso_pct_max: "Cupo máximo de repaso por día (% de la disponibilidad)",
-  simulacro_cada_dias: "Cada cuántos días se ancla un simulacro",
-  simulacro_problemas: "Problemas por bloque de simulacro",
-  simulacro_banda_min: "Rating mínimo alrededor del nivel en simulacros",
-  simulacro_banda_max: "Rating máximo alrededor del nivel en simulacros",
-  verificacion_cada_dias: "Cada cuántos días se ancla una verificación",
-  verificacion_pct_x: "Duración de la verificación (% del límite)",
-  verificacion_racha: "Aciertos seguidos para recuperar un tema tras un fallo"
-};
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -130,6 +85,36 @@ function fmtBytes(n) {
   if (n < 1024) return n + " B";
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
   return (n / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+/* Definiciones de archivo a partir de /api/meta (S.meta.archivos_datos).
+ * Los metadatos de etiqueta/tipo/requerido son de presentación; los nombres
+ * canónicos vienen del servidor. */
+function fileDefs() {
+  const archivos = S.meta?.archivos_datos || {};
+  const ui = {
+    prerrequisitos: { label: "Prerrequisitos", kind: "csv", req: true },
+    historial: { label: "Historial", kind: "csv", req: true },
+    disponibilidad: { label: "Disponibilidad", kind: "csv", req: true },
+    verificaciones: { label: "Verificaciones", kind: "csv", req: false },
+    resueltos: { label: "Resueltos", kind: "txt", req: false },
+    parametros: { label: "Parámetros", kind: "pl", req: true },
+    catalogo: { label: "Catálogo", kind: "json", req: true, nombre: "datos/catalogo.json" }
+  };
+  const out = [];
+  for (const [key, nombre] of Object.entries(archivos)) {
+    out.push({
+      key,
+      label: (ui[key] || {}).label || key,
+      kind: (ui[key] || {}).kind || "",
+      req: !!(ui[key] || {}).req,
+      nombre
+    });
+  }
+  if (!archivos.catalogo) {
+    out.push({ key: "catalogo", label: "Catálogo", kind: "json", req: true, nombre: ui.catalogo.nombre });
+  }
+  return out;
 }
 
 function fmtMs(ms) {
@@ -289,6 +274,8 @@ async function boot() {
     S.defaults = d;
     S.cli = d.cli || { ok: false };
     S.rutas = Object.assign({}, d.rutas, readRutas());
+    const m = await api("/api/meta");
+    S.meta = m || {};
   } catch (e) {
     $("cli-dot").className = "dot bad";
     $("cli-title").textContent = "Sin servidor";
@@ -625,10 +612,10 @@ function overviewTodayCard(plan, stats) {
 }
 
 function readinessCompact() {
-  const faltan = FILE_DEFS.filter((f) => f.req && !(S.files[f.key] && S.files[f.key].existe));
+  const faltan = fileDefs().filter((f) => f.req && !(S.files[f.key] && S.files[f.key].existe));
   if (!faltan.length) {
     return `<div class="notice ok" style="font-size:11.5px"><svg><use href="#i-check-circle"/></svg>
-      <div>Las ${FILE_DEFS.filter((f) => f.req).length} entradas requeridas están listas. <button class="link-btn" data-open-files>Revisar rutas</button></div>
+      <div>Las ${fileDefs().filter((f) => f.req).length} entradas requeridas están listas. <button class="link-btn" data-open-files>Revisar rutas</button></div>
     </div>`;
   }
   return `<div class="notice warn" style="font-size:11.5px"><svg><use href="#i-alert"/></svg>
@@ -648,8 +635,8 @@ function readinessHtml(withCard = true) {
       <div class="file-state"><span class="dot ${ok ? "ok" : "bad"}"></span>${ok ? (st.bytes ? fmtBytes(st.bytes) : "listo") : "falta"}</div>
     </div>`;
   };
-  const requeridos = FILE_DEFS.filter((f) => f.req);
-  const opcionales = FILE_DEFS.filter((f) => !f.req);
+  const requeridos = fileDefs().filter((f) => f.req);
+  const opcionales = fileDefs().filter((f) => !f.req);
   const filas = requeridos.map(fila).join("") +
     `<div class="optional-line">Opcionales: ${opcionales.map((f) => {
       const ok = S.files[f.key] && S.files[f.key].existe;
@@ -825,7 +812,7 @@ function syncOpcionales() {
 function renderPlanFiles() {
   const caja = $("plan-files");
   if (!caja) return;
-  caja.innerHTML = FILE_DEFS.filter((f) => f.req).map((f) => {
+  caja.innerHTML = fileDefs().filter((f) => f.req).map((f) => {
     const st = S.files[f.key] || {};
     return `<div class="file-row" style="grid-template-columns:10px minmax(0,1fr) auto;padding:5px 0;border-top:0">
       <span class="dot ${st.existe ? "ok" : "bad"}" style="margin-top:4px"></span>
@@ -1668,7 +1655,7 @@ function renderParametros() {
 
   const filaSimple = (r) => {
     const val = r.args.map((a) => a === "inf" ? "∞" : a).join(", ");
-    return `<tr><td>${esc(r.key)}</td><td class="desc">${esc(PARAM_DESC[r.key] || "")}</td><td class="val">${esc(val)}</td></tr>`;
+    return `<tr><td>${esc(r.key)}</td><td class="desc"></td><td class="val">${esc(val)}</td></tr>`;
   };
 
   cont.innerHTML = `<div class="grid">
@@ -1715,7 +1702,7 @@ function updateEditorReadOnly() {
 function renderEditorTabs() {
   const tabs = $("editor-tabs");
   tabs.innerHTML = EDITOR_FILES.map((k) => {
-    const f = FILE_DEFS.find((x) => x.key === k);
+    const f = fileDefs().find((x) => x.key === k);
     return `<button type="button" data-editor="${k}" class="${S.editorFile === k ? "active" : ""}">${esc(f.label)}</button>`;
   }).join("");
   tabs.querySelectorAll("[data-editor]").forEach((b) => b.onclick = () => {
@@ -1732,7 +1719,7 @@ function loadEditorContent() {
   const st = S.files[key] || {};
   const contenido = st.contenido || "";
   $("editor").value = contenido;
-  $("editor-sub").textContent = key === "parametros" ? S.rutas.parametros : S.rutas[key] || DATA_NAMES[key];
+  $("editor-sub").textContent = key === "parametros" ? S.rutas.parametros : S.rutas[key] || (S.meta?.archivos_datos?.[key] || "");
   $("editor").readOnly = key === "parametros";
   $("editor-note").textContent = st.existe ? "" : "el archivo no existe todavía";
   S.editorDirty = false;
@@ -1756,7 +1743,7 @@ async function saveEditor() {
   try {
     const d = await api("/api/data", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre: DATA_NAMES[key], ruta: S.rutas[key], contenido })
+      body: JSON.stringify({ nombre: S.meta?.archivos_datos?.[key] || key, ruta: S.rutas[key], contenido })
     });
     S.files[key] = { existe: true, contenido, bytes: d.bytes || contenido.length };
     S.editorDirty = false;
@@ -1780,7 +1767,7 @@ function renderDatosFiles() {
   if (!caja) return;
   const etiqueta = $("cat-path-label");
   if (etiqueta) etiqueta.textContent = S.rutas.catalogo || "datos/catalogo.json";
-  const filas = FILE_DEFS.map((f) => {
+  const filas = fileDefs().map((f) => {
     const st = S.files[f.key] || {};
     const ok = !!st.existe;
     return `<div class="file-row">
@@ -1800,7 +1787,14 @@ async function renderFixtures() {
     S.fixtures = d.fixtures || [];
   } catch (e) { S.fixtures = []; }
   caja.innerHTML = S.fixtures.map((f) => {
-    const destino = fixtureDestino(f.nombre);
+    const n = f.nombre;
+    let destino = null;
+    if (n.startsWith("catalogo")) destino = "datos/catalogo_demo.json";
+    else if (n.includes("prerrequisitos")) destino = "datos/prerrequisitos_demo.csv";
+    else if (n.includes("historial")) destino = "datos/historial_demo.csv";
+    else if (n.includes("disponibilidad")) destino = "datos/disponibilidad_demo.csv";
+    else if (n.includes("verificaciones")) destino = "datos/verificaciones.csv";
+    else if (n.startsWith("resueltos")) destino = "datos/resueltos_demo.txt";
     return `<div class="row" style="gap:8px">
       <span class="mono small" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(f.nombre)}</span>
       <span class="small faint">${fmtBytes(f.bytes)}</span>
@@ -1808,16 +1802,6 @@ async function renderFixtures() {
     </div>`;
   }).join("");
   caja.querySelectorAll("[data-fixture]").forEach((b) => b.onclick = () => usarFixture(b.dataset.fixture, b.dataset.destino, b));
-}
-
-function fixtureDestino(nombre) {
-  if (nombre.startsWith("catalogo")) return "datos/catalogo_demo.json";
-  if (nombre.includes("prerrequisitos")) return "datos/prerrequisitos_demo.csv";
-  if (nombre.includes("historial")) return "datos/historial_demo.csv";
-  if (nombre.includes("disponibilidad")) return "datos/disponibilidad_demo.csv";
-  if (nombre.includes("verificaciones")) return "datos/verificaciones.csv";
-  if (nombre.startsWith("resueltos")) return "datos/resueltos_demo.txt";
-  return null;
 }
 
 async function usarFixture(nombre, destino, btn) {
@@ -1910,7 +1894,7 @@ function renderPlanAvailability() {
 function renderDrawer() {
   const caja = $("drawer-files");
   if (!caja) return;
-  caja.innerHTML = FILE_DEFS.map((f) => `
+  caja.innerHTML = fileDefs().map((f) => `
     <div class="field">
       <label for="ruta-${f.key}">${esc(f.label)}${f.req ? "" : ' <span class="opt">opcional</span>'}</label>
       <input class="input mono" id="ruta-${f.key}" data-ruta-key="${f.key}" value="${esc(S.rutas[f.key] || "")}" spellcheck="false">
@@ -1923,7 +1907,7 @@ function saveDrawer() {
   $$("#drawer-files [data-ruta-key]").forEach((inp) => {
     nuevos[inp.dataset.rutaKey] = inp.value.trim();
   });
-  const faltan = FILE_DEFS.filter((f) => f.req && !nuevos[f.key]);
+  const faltan = fileDefs().filter((f) => f.req && !nuevos[f.key]);
   if (faltan.length) {
     toast("Faltan rutas", faltan.map((f) => f.label).join(", "), "warn");
     return;
