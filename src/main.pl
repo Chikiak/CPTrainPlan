@@ -421,7 +421,7 @@ cmd_candidatos(Opts) :-
         KV3 = [historial=HistPath|KV2]
     ),
     (   member(parametros=_, KV3) -> KV4 = KV3
-    ;   atom_concat(Prefix, ParamPath0, ParamPath),
+    ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
         KV4 = [parametros=ParamPath|KV3]
     ),
     cargar_contexto(KV4, [catalogo, prerrequisitos, historial, parametros], Ctx),
