@@ -77,9 +77,12 @@ dia_a_json(Ctx, dia(Dia, Fecha, Disponible, Carga, Items), Dict) :-
 % Construye el término JSON de un ítem (diccionario nativo).
 % Ctx = salida_ctx{cat, estados, par, repasos_completos, eventos_meta, hechos}.
 item_a_json(Ctx, candidato(Id, _Rating, Minutos, _Temas, _Grupo), Dict) :-
-    Ctx = salida_ctx{cat:Cat, estados:Estados, par:Par,
-                     repasos_completos:RepasosCompletos,
-                     eventos_meta:EventosMeta, hechos:Hechos},
+    get_dict(cat, Ctx, Cat),
+    get_dict(estados, Ctx, Estados),
+    get_dict(par, Ctx, Par),
+    get_dict(repasos_completos, Ctx, RepasosCompletos),
+    get_dict(eventos_meta, Ctx, EventosMeta),
+    get_dict(hechos, Ctx, Hechos),
     problema_o_error(Cat, Id, P),
     problema_nombre(P, Nombre),
     problema_enlace(P, Enlace),
@@ -155,3 +158,22 @@ escribir_json_dict(Dict, Ruta) :-
     ;
         throw(error(dato_invalido(Ruta, carpeta_de_salida_no_encontrada), _))
     ).
+
+% --- JSON de un tema (--json del subcomando temas) ---
+% Obj = json{tema, estado, nivel, pendientes}.
+tema_a_json(Par, Intentos, Idx, Pares, Tema, Obj) :-
+    veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
+    length(Veredictos, N),
+    estado_tema(Par, Veredictos, Estado),
+    (   tema_es_trabajable(Par, Tema, Pares, Intentos, Idx) -> Trabajable = si
+    ;   Trabajable = no
+    ),
+    (   Trabajable = si -> Pendientes = true
+    ;   Pendientes = false
+    ),
+    dict_create(Obj, json, [tema=Tema, estado=Estado, nivel=N, pendientes=Pendientes]).
+
+% --- JSON de un intento (--json del subcomando intentos) ---
+% Obj = json{id, tema, veredicto, fecha}.
+intento_a_json(veredicto(Fecha, Problema, Veredicto, _Motivos), Obj) :-
+    dict_create(Obj, json, [id=Problema, tema="", veredicto=Veredicto, fecha=Fecha]).

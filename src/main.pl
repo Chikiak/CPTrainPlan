@@ -61,9 +61,11 @@
 % que antes; el comportamiento observable de la CLI no cambia.
 :- initialization((   current_prolog_flag(argv, Argv),
                     Argv = [_|_]
-                ->  main
+                ->  (   main -> halt(0)
+                    ;   halt(1)
+                    )
                 ;   true
-                ), main).
+            )).
 
 main :-
     catch(main_, Error, reportar_y_salir(Error)).
@@ -100,6 +102,9 @@ dispatch([temas|Opts]) :-
 dispatch([candidatos|Opts]) :-
     !,
     cmd_candidatos(Opts).
+dispatch([parametros|Opts]) :-
+    !,
+    cmd_parametros(Opts).
 dispatch([plan|Opts]) :-
     !,
     cmd_plan(Opts).
@@ -230,6 +235,7 @@ option_name('--hoy', hoy).
 option_name('--dias', dias).
 option_name('--verificaciones', verificaciones).
 option_name('--plan-vigente', plan_vigente).
+option_name('--json', json).
 
 opt_default(Key, KV, Def, Value) :-
     (   member(Key=Value, KV) -> true
@@ -304,6 +310,7 @@ cmd_intentos(Opts) :-
     ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
         KV3 = [parametros=ParamPath|KV2]
     ),
+    opt_default(json, KV3, none, Json0),
     cargar_contexto(KV3, [catalogo, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(indice, Ctx, Idx),
@@ -311,7 +318,13 @@ cmd_intentos(Opts) :-
     get_dict(historial, Rutas, HistPath),
     leer_historial(HistPath, Intentos),
     veredictos_de_intentos(Par, Intentos, Idx, Veredictos),
-    maplist(imprimir_veredicto, Veredictos),
+    (   Json0 = none ->
+        maplist(imprimir_veredicto, Veredictos)
+    ;
+        maplist(intento_a_json, Veredictos, Objs),
+        json_write(user_output, Objs, [width(0)]),
+        format('~n')
+    ),
     true.
 
 imprimir_veredicto(veredicto(Fecha, Problema, Veredicto, Motivos)) :-
@@ -346,6 +359,7 @@ cmd_temas(Opts) :-
     ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
         KV4 = [parametros=ParamPath|KV3]
     ),
+    opt_default(json, KV4, none, Json0),
     cargar_contexto(KV4, [catalogo, prerrequisitos, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
@@ -362,7 +376,13 @@ cmd_temas(Opts) :-
     ),
     leer_historial(HistPath, Intentos),
     temas_del_catalogo(Par, Cat, Temas),
-    maplist(imprimir_estado_tema(Par, Intentos, Idx, Pares), Temas),
+    (   Json0 = none ->
+        maplist(imprimir_estado_tema(Par, Intentos, Idx, Pares), Temas)
+    ;
+        maplist(tema_a_json(Par, Intentos, Idx, Pares), Temas, Objs),
+        json_write(user_output, Objs, [width(0)]),
+        format('~n')
+    ),
     true.
 
 imprimir_estado_tema(Par, Intentos, Idx, Pares, Tema) :-
@@ -408,6 +428,7 @@ cmd_candidatos(Opts) :-
     opt_default(prerrequisitos, KV, 'datos/prerrequisitos.csv', PrePath0),
     opt_default(historial, KV, 'datos/historial.csv', HistPath0),
     opt_default(resueltos, KV, 'datos/resueltos.txt', ResPath0),
+    opt_default(json, KV, none, Json0),
     (   member(catalogo=_, KV) -> KV1 = KV
     ;   atom_concat(Prefix, CatPath0, CatPath),
         KV1 = [catalogo=CatPath|KV]
@@ -446,9 +467,15 @@ cmd_candidatos(Opts) :-
     problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     get_time(T1),
     Ms is round((T1 - T0) * 1000),
-    maplist(imprimir_candidato, Candidatos),
-    length(Candidatos, Total),
-    format('total: ~w~nmilisegundos: ~w~n', [Total, Ms]),
+    (   Json0 = none ->
+        maplist(imprimir_candidato, Candidatos),
+        length(Candidatos, Total),
+        format('total: ~w~nmilisegundos: ~w~n', [Total, Ms])
+    ;
+        maplist(candidato_a_json, Candidatos, Objs),
+        json_write(user_output, Objs, [width(0)]),
+        format('~n')
+    ),
     true.
 
 estado_de_tema_candidatos(Par, Intentos, Idx, Tema, estado(Tema, Estado)) :-
@@ -489,6 +516,7 @@ cmd_plan(Opts) :-
     opt_default(resueltos, KV, 'datos/resueltos.txt', ResPath0),
     opt_default(disponibilidad, KV, 'datos/disponibilidad.csv', DispPath0),
     opt_default(dias, KV, none, DiasStr0),
+    opt_default(json, KV, none, Json0),
     % Validar --días explícito antes de cargar_contexto (mantiene el orden
     % de errores original: días se comprueba antes de disponibilidad).
     (   DiasStr0 \== none ->
@@ -583,20 +611,28 @@ cmd_plan(Opts) :-
     asignar_por_preferencia_eventos(Par, Dias, Fechas, Disponibles, Candidatos,
                                     RepasosCand, RepasosOrdenados, Eventos,
                                     Estados, Pares, Nivel, PlanDias),
-    maplist(imprimir_aviso, Avisos),
-    maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanDias),
-    % RF-8.6: lista de problemas hechos (intento Fecha >= Hoy o --resueltos),
-    % calculada con los datos ya leídos (sin releer archivos).
-    problemas_hechos(Intentos, Resueltos, Hoy, Hechos),
-    (   SalidaStr0 = none ->
-        true
+    (   Json0 = none ->
+        maplist(imprimir_aviso, Avisos),
+        maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanDias),
+        % RF-8.6: lista de problemas hechos (intento Fecha >= Hoy o --resueltos),
+        % calculada con los datos ya leídos (sin releer archivos).
+        problemas_hechos(Intentos, Resueltos, Hoy, Hechos),
+        (   SalidaStr0 = none ->
+            true
+        ;
+            resolve(SalidaStr0, SalidaPath),
+            escribir_plan(salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias,
+                                     candidatos:Candidatos, cat:Cat, estados:Estados,
+                                     par:Par, repasos_completos:RepasosOrdenados,
+                                     eventos_meta:EventosMeta, avisos:Avisos,
+                                     hechos:Hechos}, SalidaPath)
+        )
     ;
-        resolve(SalidaStr0, SalidaPath),
-        escribir_plan(salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias,
-                                 candidatos:Candidatos, cat:Cat, estados:Estados,
-                                 par:Par, repasos_completos:RepasosOrdenados,
-                                 eventos_meta:EventosMeta, avisos:Avisos,
-                                 hechos:Hechos}, SalidaPath)
+        Ctx0 = salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias, candidatos:Candidatos, cat:Cat, estados:Estados, par:Par,
+                          repasos_completos:RepasosOrdenados, eventos_meta:EventosMeta, avisos:Avisos, hechos:Hechos},
+        plan_a_json(Ctx0, JsonTerm),
+        json_write(user_output, JsonTerm, [width(0)]),
+        format('~n')
     ),
     true.
 
@@ -889,3 +925,50 @@ imprimir_candidato(candidato(Id, Rating, Minutos, Temas, Grupo)) :-
 temas_para_salida(sin_tema, [], '(sin_tema)').
 temas_para_salida(con_tema, Temas, Texto) :-
     atomic_list_concat(Temas, ', ', Texto).
+
+% --- JSON de un candidato (--json) ---
+candidato_a_json(candidato(Id, Rating, _Minutos, Temas, Grupo), Obj) :-
+    temas_para_salida(Grupo, Temas, TemasTexto),
+    dict_create(Obj, json, [id=Id, tema=TemasTexto, rating=Rating, motivo=""]).
+
+% ===========================================================================
+% Subcomando `parametros` (S18): expone los parámetros cargados.
+% `parametros --json` emite un único documento JSON con todos los parámetros.
+% ===========================================================================
+cmd_parametros(Opts) :-
+    parse_opts(Opts, KV),
+    project_root(Root),
+    atom_concat(Root, "/", Prefix),
+    opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
+    (   member(catalogo=_, KV) -> KV1 = KV
+    ;   atom_concat(Prefix, CatPath0, CatPath),
+        KV1 = [catalogo=CatPath|KV]
+    ),
+    opt_default(parametros, KV1, 'config/parametros.pl', ParamPath0),
+    (   member(parametros=_, KV1) -> KV2 = KV1
+    ;   atom_concat(Prefix, ParamPath0, ParamPath),
+        KV2 = [parametros=ParamPath|KV1]
+    ),
+    opt_default(json, KV2, none, Json0),
+    cargar_contexto(KV2, [catalogo, parametros], Ctx),
+    get_dict(parametros, Ctx, Par),
+    (   Json0 = none ->
+        listar_parametros(Par)
+    ;
+        json_write(user_output, Par, [width(0)]),
+        format('~n')
+    ),
+    true.
+
+listar_parametros(Par) :-
+    dict_pairs(Par, _, Pares),
+    maplist(imprimir_parametro, Pares),
+    true.
+
+imprimir_parametro(Nombre-Args) :-
+    maplist(lista_a_str, Args, Strs),
+    atomic_list_concat(Strs, "; ", ArgsStr),
+    format('~w: ~s~n', [Nombre, ArgsStr]).
+
+lista_a_str(Lista, Str) :-
+    atomic_list_concat(Lista, ", ", Str).
