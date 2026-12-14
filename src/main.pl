@@ -155,7 +155,10 @@ cargar_contexto(Opciones, Requeridos, Ctx) :-
         throw(error(dato_invalido(catalogo, archivo_no_encontrado), _))
     ;   cargar_catalogo(CatPath, Cat)
     ),
-    indice_catalogo(Cat, Idx),
+    (   problemas_lista(Cat, Lista) -> true
+    ;   Lista = []
+    ),
+    indice_catalogo(Lista, Idx),
     ruta_de(Rutas, historial, Historial),
     ruta_de(Rutas, disponibilidad, Disponibilidad),
     ruta_de(Rutas, prerrequisitos, Prerrequisitos),

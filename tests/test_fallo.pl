@@ -16,64 +16,71 @@ cargar_cat(Cat) :-
 % ---- AC1: 15 min, resuelto, sin ayuda -> acierto ----
 test(intento_resuelto_a_tiempo_es_acierto) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-20', 15, no, si, 1),
-    veredicto_intento(Par, Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = acierto),
     assertion(Motivos = []).
 
 % ---- AC2: 25 min, resuelto, sin ayuda -> fallo: tiempo ----
 test(intento_resuelto_tarde_es_fallo) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-21', 25, no, si, 2),
-    veredicto_intento(Par, Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = fallo),
     assertion(Motivos = [tiempo]).
 
 % ---- AC3: 10 min, resuelto, con ayuda -> fallo: ayuda ----
 test(intento_resuelto_con_ayuda_es_fallo) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-22', 10, si, si, 3),
-    veredicto_intento(Par, Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = fallo),
     assertion(Motivos = [ayuda]).
 
 % ---- AC4: 20 min, no resuelto, sin ayuda -> fallo: no_resuelto ----
 test(intento_no_resuelto_es_fallo) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-23', 20, no, no, 4),
-    veredicto_intento(Par, Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = fallo),
     assertion(Motivos = [no_resuelto]).
 
 % ---- AC5: exactamente 20 min, resuelto, sin ayuda -> acierto ----
 test(limite_exacto_no_es_fallo) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-24', 20, no, si, 5),
-    veredicto_intento(Par, Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = acierto),
     assertion(Motivos = []).
 
 % ---- AC6: 30 min, ayuda y no resuelto -> motivos en orden no_resuelto, ayuda, tiempo ----
 test(motivos_multiples_en_orden) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-25', 30, si, no, 6),
-    veredicto_intento(Par, Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = fallo),
     assertion(Motivos = [no_resuelto, ayuda, tiempo]).
 
 % ---- AC7: fallo seguido de acierto posterior conserva ambos; el primero sigue siendo fallo ----
 test(fallo_no_se_anula_por_acierto_posterior) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     I1 = intento('1850A', '2026-11-20', 20, no, no, 1),
     I2 = intento('1850A', '2026-11-21', 15, no, si, 2),
-    veredictos_de_intentos(Par, [I1, I2], Cat, Veredictos),
+    veredictos_de_intentos(Par, [I1, I2], Idx, Veredictos),
     assertion(Veredictos = [
         veredicto('2026-11-20', '1850A', fallo, [no_resuelto]),
         veredicto('2026-11-21', '1850A', acierto, [])

@@ -49,26 +49,28 @@ check_casos([Secuencia-Esperado|Rest]) :-
 % ---- AC2: intentos de un problema con varios tags cuentan para cada tema ----
 test(intento_cuenta_para_todos_sus_temas) :-
     cargar_catalogo('tests/fixtures/catalogo_mini.json', Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     leer_historial('tests/fixtures/historial_casos.csv', Intentos),
-    veredictos_por_tema(Par, "math", Intentos, Cat, Vmath),
+    veredictos_por_tema(Par, "math", Intentos, Idx, Vmath),
     length(Vmath, 6),
     % dp y greedy cuentan para 1850C que no esta en el historial => sin datos.
-    veredictos_por_tema(Par, "dp", Intentos, Cat, Vdp),
+    veredictos_por_tema(Par, "dp", Intentos, Idx, Vdp),
     length(Vdp, 0),
-    veredictos_por_tema(Par, "greedy", Intentos, Cat, Vgreedy),
+    veredictos_por_tema(Par, "greedy", Intentos, Idx, Vgreedy),
     length(Vgreedy, 0).
 
 % ---- AC2: tags de temas_ignorados no tienen estado ----
 test(temas_ignorados_no_tienen_estado) :-
     cargar_catalogo('tests/fixtures/catalogo_mini.json', Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     cargar_parametros('config/parametros.pl', Par),
     % implementation es ignorado: 1850A, 1850B1, 1850B2, 1850H tienen este tag.
     leer_historial('tests/fixtures/historial_casos.csv', Intentos),
-    veredictos_por_tema(Par, "implementation", Intentos, Cat, Vimpl),
+    veredictos_por_tema(Par, "implementation", Intentos, Idx, Vimpl),
     length(Vimpl, 0),
     % interactive, communication, *special no aparecen en el catálogo mini.
-    veredictos_por_tema(Par, "interactive", Intentos, Cat, Vint),
+    veredictos_por_tema(Par, "interactive", Intentos, Idx, Vint),
     length(Vint, 0).
 
 % ---- AC3: ancestros incluyen indirectos (A requiere B, B requiere C) ----

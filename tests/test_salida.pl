@@ -16,14 +16,15 @@
 :- begin_tests(salida).
 
 % Helper igual al de src/main.pl: estado de cada tema seguido.
-tema_estado(Par, Intentos, Cat, Tema, estado(Tema, Estado)) :-
-    veredictos_por_tema(Par, Tema, Intentos, Cat, Veredictos),
+tema_estado(Par, Intentos, Idx, Tema, estado(Tema, Estado)) :-
+    veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
     estado_tema(Par, Veredictos, Estado).
 
 % Datos de prueba inline.
 setup_salida(_Hoy, Nivel, _Dias, PlanDias, Estados, Cat, Par) :-
     cargar_parametros('config/parametros.pl', Par),
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
@@ -33,9 +34,9 @@ setup_salida(_Hoy, Nivel, _Dias, PlanDias, Estados, Cat, Par) :-
     problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], Nivel, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
     leer_historial('tests/fixtures/historial_plan.csv', IntH),
-    veredictos_de_intentos(Par, IntH, Cat, _Ver),
+    veredictos_de_intentos(Par, IntH, Idx, _Ver),
     temas_del_catalogo(Par, Cat, TodasTemas),
-    maplist(tema_estado(Par, IntH, Cat), TodasTemas, Estados).
+    maplist(tema_estado(Par, IntH, Idx), TodasTemas, Estados).
 
 % ---- AC1: JSON válido con campos del contrato ----
 test(salida_tiene_los_campos_del_contrato) :-

@@ -244,6 +244,7 @@ test(restricciones_duras_ainda_cumplidas) :-
 restricciones_duras_fixtures_compartidos :-
     cargar_parametros('config/parametros.pl', Par),
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     leer_prerrequisitos('tests/fixtures/prerrequisitos_plan.csv', Pares),
     leer_historial('tests/fixtures/historial_plan.csv', Intentos),
     leer_disponibilidad('tests/fixtures/disponibilidad_plan.csv', DispL),
@@ -251,7 +252,7 @@ restricciones_duras_fixtures_compartidos :-
     disponibles_de(Fechas, DispL, Disponibles),
     Nivel = 1200,
     temas_del_catalogo(Par, Cat, TodosTemas),
-    maplist(estado_de_tema_fixture(Par, Intentos, Cat), TodosTemas, Estados),
+    maplist(estado_de_tema_fixture(Par, Intentos, Idx), TodosTemas, Estados),
     problemas_candidatos(Par, Cat, Intentos, [], Pares, Estados, Nivel, Candidatos),
     Candidatos \== [],
     asignar_por_preferencia(Par, 14, Fechas, Disponibles, Candidatos, Estados,
@@ -278,8 +279,8 @@ disponibles_de([Fecha|Fechas], Disponibilidad, [Minutos|Rest]) :-
     disponibles_de(Fechas, Disponibilidad, Rest).
 
 % Misma forma que estado_de_tema_candidatos/4 de src/main.pl, sin cargar main.
-estado_de_tema_fixture(Par, Intentos, Cat, Tema, estado(Tema, Estado)) :-
-    veredictos_por_tema(Par, Tema, Intentos, Cat, Veredictos),
+estado_de_tema_fixture(Par, Intentos, Idx, Tema, estado(Tema, Estado)) :-
+    veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
     estado_tema(Par, Veredictos, Estado).
 
 % ---- AC5: orden de importancia debil > banda > progresiva > variedad ----

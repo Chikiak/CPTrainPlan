@@ -63,6 +63,7 @@ test(verificacion_solo_dominados) :-
               problema{contestId: 9001, index: 'A', name: 'P1', rating: 1200, tags: ["math"]},
               problema{contestId: 9001, index: 'B', name: 'P2', rating: 1200, tags: ["math", "graphs"]}
           ], Cat),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
           Estados = [estado("math", dominado),
                      estado("dp", debil),
                      estado("greedy", en_progreso),
@@ -92,6 +93,7 @@ test(verificacion_no_resuelto_antes) :-
               problema{contestId: 9003, index: 'B', name: 'P2', rating: 1200, tags: ["math"]},
               problema{contestId: 9003, index: 'C', name: 'P3', rating: 1200, tags: ["math"]}
           ], Cat),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
           Estados = [estado("math", dominado)],
           Pares = [],
           Intentos = [intento('9003A', '2026-11-20', 10, no, si, 1)],
@@ -112,6 +114,7 @@ test(verificacion_limite_reducido) :-
       (   catalogo_sintetico([
               problema{contestId: 9004, index: 'A', name: 'P1', rating: 1400, tags: ["math"]}
           ], Cat),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
           Estados = [estado("math", dominado)],
           Pares = [],
           Intentos = [],
@@ -151,6 +154,7 @@ test(verificacion_tema_mas_antiguo) :-
               problema{contestId: 9012, index: 'D', name: 'P', rating: 1200, tags: ["greedy"]},
               problema{contestId: 9012, index: 'E', name: 'P', rating: 1200, tags: ["greedy"]}
           ], Cat),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
           Intentos = [
               intento('9010A','2026-11-11',10,no,si,1),
               intento('9010B','2026-11-12',10,no,si,2),
@@ -172,14 +176,14 @@ test(verificacion_tema_mas_antiguo) :-
               verificacion('2026-11-10', "dp", '9011A', acierto),
               verificacion('2026-11-18', "greedy", '9012A', acierto)
           ],
-          temas_a_verificar(Par, Intentos, Cat, Verificaciones, Temas),
+          temas_a_verificar(Par, Intentos, Cat, Idx, Verificaciones, Temas),
           assertion(Temas = ["dp", "math", "greedy"]),
           Verificaciones2 = [
               verificacion('2026-11-10', "dp", '9011A', acierto),
               verificacion('2026-11-10', "math", '9010A', acierto),
               verificacion('2026-11-18', "greedy", '9012A', acierto)
           ],
-          temas_a_verificar(Par, Intentos, Cat, Verificaciones2, Temas2),
+          temas_a_verificar(Par, Intentos, Cat, Idx, Verificaciones2, Temas2),
           assertion(Temas2 = ["dp", "math", "greedy"])
       )).
 
@@ -195,6 +199,7 @@ test(verificacion_superada_mantiene_dominado) :-
               problema{contestId: 9020, index: 'D', name: 'P', rating: 1200, tags: ["math"]},
               problema{contestId: 9020, index: 'E', name: 'P', rating: 1200, tags: ["math"]}
           ], Cat),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
           Intentos = [
               intento('9020A','2026-11-10',10,no,si,1),
               intento('9020B','2026-11-11',10,no,si,2),
@@ -203,7 +208,7 @@ test(verificacion_superada_mantiene_dominado) :-
               intento('9020E','2026-11-14',10,no,si,5)
           ],
           Verificaciones = [verificacion('2026-11-20', "math", '9001A', acierto)],
-          estado_tema_con_verificaciones(Par, "math", Intentos, Cat, Verificaciones, Estado),
+          estado_tema_con_verificaciones(Par, "math", Intentos, Idx, Verificaciones, Estado),
           assertion(Estado = dominado)
       )).
 
@@ -220,6 +225,7 @@ test(verificacion_fallada_deja_debil) :-
               problema{contestId: 9030, index: 'D', name: 'P', rating: 1200, tags: ["math"]},
               problema{contestId: 9030, index: 'E', name: 'P', rating: 1200, tags: ["math"]}
           ], Cat),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
           IntentosBase = [
               intento('9030A','2026-11-10',10,no,si,1),
               intento('9030B','2026-11-11',10,no,si,2),
@@ -228,10 +234,10 @@ test(verificacion_fallada_deja_debil) :-
               intento('9030E','2026-11-14',10,no,si,5)
           ],
           Verificaciones = [verificacion('2026-11-20', "math", '9001A', fallo)],
-          estado_tema_con_verificaciones(Par, "math", IntentosBase, Cat, Verificaciones, E1),
+          estado_tema_con_verificaciones(Par, "math", IntentosBase, Idx, Verificaciones, E1),
           assertion(E1 = debil),
           append(IntentosBase, [intento('9001A','2026-11-20',10,no,no,6)], IntentosCon),
-          estado_tema_con_verificaciones(Par, "math", IntentosCon, Cat, Verificaciones, E2),
+          estado_tema_con_verificaciones(Par, "math", IntentosCon, Idx, Verificaciones, E2),
           assertion(E2 = debil)
       )).
 
@@ -252,6 +258,7 @@ test(verificacion_recupera_con_dos_aciertos) :-
               problema{contestId: 9031, index: 'D', name: 'P', rating: 1200, tags: ["math"]},
               problema{contestId: 9031, index: 'E', name: 'P', rating: 1200, tags: ["math"]}
           ], Cat),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
           IntentosBase = [
               intento('9030A','2026-11-10',10,no,si,1),
               intento('9030B','2026-11-11',10,no,si,2),
@@ -262,18 +269,18 @@ test(verificacion_recupera_con_dos_aciertos) :-
           Verificaciones = [verificacion('2026-11-20', "math", '9001A', fallo)],
           % 1 acierto después del fallo => racha 1 < 2 => sigue debil.
           append(IntentosBase, [intento('9031A','2026-11-21',10,no,si,6)], Intentos1),
-          estado_tema_con_verificaciones(Par, "math", Intentos1, Cat, Verificaciones, E1),
+          estado_tema_con_verificaciones(Par, "math", Intentos1, Idx, Verificaciones, E1),
           assertion(E1 = debil),
           % acierto, fallo, acierto => racha rota => sigue debil.
           append(IntentosBase, [intento('9031A','2026-11-21',10,no,si,6),
                                 intento('9031B','2026-11-22',10,no,no,7),
                                 intento('9031C','2026-11-23',10,no,si,8)], Intentos2),
-          estado_tema_con_verificaciones(Par, "math", Intentos2, Cat, Verificaciones, E2),
+          estado_tema_con_verificaciones(Par, "math", Intentos2, Idx, Verificaciones, E2),
           assertion(E2 = debil),
           % 2 aciertos seguidos => recupera a dominado.
           append(IntentosBase, [intento('9031D','2026-11-21',10,no,si,6),
                                 intento('9031E','2026-11-22',10,no,si,7)], Intentos3),
-          estado_tema_con_verificaciones(Par, "math", Intentos3, Cat, Verificaciones, E3),
+          estado_tema_con_verificaciones(Par, "math", Intentos3, Idx, Verificaciones, E3),
           assertion(E3 = dominado)
       )).
 
@@ -289,6 +296,7 @@ test(sin_verificaciones_estado_intacto) :-
               problema{contestId: 9040, index: 'D', name: 'P', rating: 1200, tags: ["math"]},
               problema{contestId: 9040, index: 'E', name: 'P', rating: 1200, tags: ["math"]}
           ], Cat),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
           cargar_parametros('config/parametros.pl', Par),
           Secuencias = [
               [],
@@ -297,7 +305,7 @@ test(sin_verificaciones_estado_intacto) :-
               [acierto, acierto, fallo, acierto],
               [acierto, acierto, acierto, acierto, acierto]
           ],
-          maplist(secuencia_estado_intacto(Par, Cat), Secuencias)
+          maplist(secuencia_estado_intacto(Par, Idx), Secuencias)
       )),
     % CLI con --verificaciones válido => código 0, stderr vacío.
     plan_cli(['--catalogo','tests/fixtures/catalogo_plan.json',
@@ -324,13 +332,13 @@ test(sin_verificaciones_estado_intacto) :-
     assertion(Code2 =:= 1),
     (   sub_string(Stderr2, _, _, _, 'error:') -> true ; assertion(false) ).
 
-secuencia_estado_intacto(Par, Cat, Secuencia) :-
+secuencia_estado_intacto(Par, Idx, Secuencia) :-
     (   Secuencia = [] -> Intentos = []
     ;   build_intentos(Secuencia, '2026-11-10', Intentos)
     ),
-    veredictos_por_tema(Par, "math", Intentos, Cat, Veredictos),
+    veredictos_por_tema(Par, "math", Intentos, Idx, Veredictos),
     estado_tema(Par, Veredictos, Estado1),
-    estado_tema_con_verificaciones(Par, "math", Intentos, Cat, [], Estado2),
+    estado_tema_con_verificaciones(Par, "math", Intentos, Idx, [], Estado2),
     assertion(Estado1 = Estado2).
 
 % build_intentos(+Secuencia, +FechaBaseISO, -Intentos): intento por veredicto,

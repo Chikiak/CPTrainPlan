@@ -16,7 +16,7 @@ veredicto_intento(Par, Intento, Idx, Veredicto, Motivos) :-
         intento_minutos(Intento, Minutos),
         intento_ayuda(Intento, Ayuda),
         intento_resuelto(Intento, Resuelto),
-        find_proproblema_rating(Idx, Problema, Rating, Linea),
+        find_problema_rating(Idx, Problema, Rating, Linea),
         limite_por_rating(Par, Rating, Limite),
         motivos(Resuelto, Ayuda, Minutos, Limite, Motivos),
         (   Motivos = [] -> Veredicto = acierto

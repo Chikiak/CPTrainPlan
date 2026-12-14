@@ -16,16 +16,17 @@ setup_candidatos_desde(Par, HistorialFile, ResueltosFile, Nivel, Candidatos) :-
     cargar_parametros('config/parametros.pl', Par),
     leer_historial(HistorialFile, Intentos),
     cargar_catalogo('tests/fixtures/catalogo_candidatos.json', Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     leer_prerrequisitos('tests/fixtures/prerrequisitos_mini.csv', Pares),
     (   ResueltosFile = none -> Resueltos = []
     ;   leer_resueltos(ResueltosFile, Resueltos)
     ),
     temas_del_catalogo(Par, Cat, TodosTemas),
-    maplist(estado_de_tema(Par, Intentos, Cat), TodosTemas, Estados),
+    maplist(estado_de_tema(Par, Intentos, Idx), TodosTemas, Estados),
     problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos).
 
-estado_de_tema(Par, Intentos, Cat, Tema, estado(Tema, Estado)) :-
-    veredictos_por_tema(Par, Tema, Intentos, Cat, Veredictos),
+estado_de_tema(Par, Intentos, Idx, Tema, estado(Tema, Estado)) :-
+    veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
     estado_tema(Par, Veredictos, Estado).
 
 id_de(candidato(Id, _R, _M, _T, _G), Id).
@@ -205,9 +206,10 @@ test(escala_catalogo_sintetico) :-
         (   generar_catalogo_3000(Generado),
             leer_historial('tests/fixtures/historial_candidatos.csv', Intentos),
             cargar_catalogo(Generado, Cat),
+            problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
             leer_prerrequisitos('tests/fixtures/prerrequisitos_mini.csv', Pares),
             temas_del_catalogo(Par, Cat, TodosTemas),
-            maplist(estado_de_tema(Par, Intentos, Cat), TodosTemas, Estados),
+            maplist(estado_de_tema(Par, Intentos, Idx), TodosTemas, Estados),
             get_time(T0),
             problemas_candidatos(Par, Cat, Intentos, [], Pares, Estados, 1200, Cand),
             get_time(T1),

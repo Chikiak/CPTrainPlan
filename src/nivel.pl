@@ -63,7 +63,7 @@ drop_n(N, [_|Rest], Resultado) :-
 % intento, leido del catalogo.
 rating_de_acierto(Idx, Intento, Rating) :-
     intento_problema(Intento, Id),
-    (   find_proproblema_idx(Idx, Id, P) ->
+    (   find_problema_idx(Idx, Id, P) ->
         problema_rating(P, Rating)
     ;   throw(error(dato_invalido(catalogo, problema_desconocido(Id)), _))
     ).
