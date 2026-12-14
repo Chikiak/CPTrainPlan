@@ -292,11 +292,11 @@ cmd_intentos(Opts) :-
     (   member(parametros=_, KV2) -> KV3 = KV2 ; KV3 = [parametros='config/parametros.pl'|KV2] ),
     cargar_contexto(KV3, [catalogo, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
-    get_dict(catalogo, Ctx, Cat),
+    get_dict(indice, Ctx, Idx),
     get_dict(rutas, Ctx, Rutas),
     get_dict(historial, Rutas, HistPath),
     leer_historial(HistPath, Intentos),
-    veredictos_de_intentos(Par, Intentos, Cat, Veredictos),
+    veredictos_de_intentos(Par, Intentos, Idx, Veredictos),
     maplist(imprimir_veredicto, Veredictos),
     true.
 
@@ -330,6 +330,7 @@ cmd_temas(Opts) :-
     cargar_contexto(KV4, [catalogo, prerrequisitos, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
+    get_dict(indice, Ctx, Idx),
     get_dict(rutas, Ctx, Rutas),
     get_dict(prerrequisitos, Rutas, PrePath),
     get_dict(historial, Rutas, HistPath),
@@ -342,28 +343,28 @@ cmd_temas(Opts) :-
     ),
     leer_historial(HistPath, Intentos),
     temas_del_catalogo(Par, Cat, Temas),
-    maplist(imprimir_estado_tema(Par, Intentos, Cat, Pares), Temas),
+    maplist(imprimir_estado_tema(Par, Intentos, Idx, Pares), Temas),
     true.
 
-imprimir_estado_tema(Par, Intentos, Cat, Pares, Tema) :-
-    veredictos_por_tema(Par, Tema, Intentos, Cat, Veredictos),
+imprimir_estado_tema(Par, Intentos, Idx, Pares, Tema) :-
+    veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
     length(Veredictos, NumIntentos),
     estado_tema(Par, Veredictos, Estado),
-    (   tema_es_trabajable(Par, Tema, Pares, Intentos, Cat) -> Trabajable = si
+    (   tema_es_trabajable(Par, Tema, Pares, Intentos, Idx) -> Trabajable = si
     ;   Trabajable = no
     ),
     format('tema: ~s estado: ~w intentos: ~w trabajable: ~w~n', [Tema, Estado, NumIntentos, Trabajable]).
 
 % Un tema es trabajable si todos sus ancestros (prerrequisitos directos e
 % indirectos) tienen un estado cubierto (dominado o en_progreso).
-tema_es_trabajable(Par, Tema, Pares, Intentos, Cat) :-
+tema_es_trabajable(Par, Tema, Pares, Intentos, Idx) :-
     tema_ancestros(Tema, Pares, Ancestros),
     (   Ancestros = [] -> true
-    ;   maplist(ancestro_estado_cubierto(Par, Intentos, Cat), Ancestros)
+    ;   maplist(ancestro_estado_cubierto(Par, Intentos, Idx), Ancestros)
     ).
 
-ancestro_estado_cubierto(Par, Intentos, Cat, Ancestro) :-
-    veredictos_por_tema(Par, Ancestro, Intentos, Cat, AV),
+ancestro_estado_cubierto(Par, Intentos, Idx, Ancestro) :-
+    veredictos_por_tema(Par, Ancestro, Intentos, Idx, AV),
     estado_tema(Par, AV, AE),
     tema_cubierto(AE).
 
@@ -393,6 +394,7 @@ cmd_candidatos(Opts) :-
     cargar_contexto(KV4, [catalogo, prerrequisitos, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
+    get_dict(indice, Ctx, Idx),
     get_dict(rutas, Ctx, Rutas),
     get_dict(prerrequisitos, Rutas, PrePath),
     get_dict(historial, Rutas, HistPath),
@@ -407,7 +409,7 @@ cmd_candidatos(Opts) :-
     leer_resueltos_opcional(ResPath, Resueltos),
     get_time(T0),
     temas_del_catalogo(Par, Cat, Temas),
-    maplist(estado_de_tema_candidatos(Par, Intentos, Cat), Temas, Estados),
+    maplist(estado_de_tema_candidatos(Par, Intentos, Idx), Temas, Estados),
     problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     get_time(T1),
     Ms is round((T1 - T0) * 1000),
@@ -416,12 +418,12 @@ cmd_candidatos(Opts) :-
     format('total: ~w~nmilisegundos: ~w~n', [Total, Ms]),
     true.
 
-estado_de_tema_candidatos(Par, Intentos, Cat, Tema, estado(Tema, Estado)) :-
-    veredictos_por_tema(Par, Tema, Intentos, Cat, Veredictos),
+estado_de_tema_candidatos(Par, Intentos, Idx, Tema, estado(Tema, Estado)) :-
+    veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
     estado_tema(Par, Veredictos, Estado).
 
-estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones, Tema, estado(Tema, Estado)) :-
-    estado_tema_con_verificaciones(Par, Tema, Intentos, Cat, Verificaciones, Estado).
+estado_de_tema_con_verifs(Par, Intentos, Idx, Verificaciones, Tema, estado(Tema, Estado)) :-
+    estado_tema_con_verificaciones(Par, Tema, Intentos, Idx, Verificaciones, Estado).
 % Subcomando `plan`: genera un plan de N días válido con restricciones CLP(FD).
 % Opciones: --catalogo, --prerrequisitos, --historial, --resueltos,
 %           --disponibilidad, --parametros, --nivel (opcional; se deduce si se omite),
@@ -470,6 +472,7 @@ cmd_plan(Opts) :-
     cargar_contexto(KV5, [catalogo, prerrequisitos, historial, disponibilidad, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
+    get_dict(indice, Ctx, Idx),
     get_dict(rutas, Ctx, Rutas),
     get_dict(prerrequisitos, Rutas, PrePath),
     get_dict(historial, Rutas, HisPath),
@@ -506,7 +509,7 @@ cmd_plan(Opts) :-
     % Nivel: --nivel se respeta (override compatible con F0); si no se pasa,
     % se deduce del historial (mediana de aciertos nuevos o nivel_inicial).
     (   NivelStr0 = none ->
-        nivel_del_historial(Par, Intentos, Cat, Nivel)
+        nivel_del_historial(Par, Intentos, Idx, Nivel)
     ;
         atom_number(NivelStr0, Nivel)
     ),
@@ -514,9 +517,8 @@ cmd_plan(Opts) :-
     fechas_de_plan(Hoy, Dias, Fechas),
     maplist(verificar_fecha_disponible(DisponibilidadLista), Fechas),
     obtener_disponibles(Fechas, DisponibilidadLista, Disponibles),
-    veredictos_de_intentos(Par, Intentos, Cat, _Veredictos),
     temas_del_catalogo(Par, Cat, TodosTemas),
-    maplist(estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones), TodosTemas, Estados),
+    maplist(estado_de_tema_con_verifs(Par, Intentos, Idx, Verificaciones), TodosTemas, Estados),
     problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, Candidatos),
     % Puente A (F2-03): los problemas ya resueltos no entran como repaso por
     % fallos antiguos (AC1.4). lista_repasos/3 no se toca.
@@ -585,6 +587,7 @@ cmd_replanificar(Opts) :-
     cargar_contexto(KV6, [catalogo, prerrequisitos, plan_vigente, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
+    get_dict(indice, Ctx, Idx),
     get_dict(rutas, Ctx, Rutas),
     get_dict(prerrequisitos, Rutas, PrePath),
     get_dict(historial, Rutas, HisPath),
@@ -667,7 +670,7 @@ cmd_replanificar(Opts) :-
     length(FechasRest, NRest),
     % Estados actuales con verificaciones (como cmd_plan).
     temas_del_catalogo(Par, Cat, TodosTemas),
-    maplist(estado_de_tema_con_verifs(Par, Intentos, Cat, Verificaciones), TodosTemas, Estados),
+    maplist(estado_de_tema_con_verifs(Par, Intentos, Idx, Verificaciones), TodosTemas, Estados),
     % Paso A: eventos regenerados para la ventana restante (D10).
     % Los problemas ya hechos (historial o resueltos) nunca entran en un evento.
     append(Resueltos, HechosTotal, ExclEv0),
