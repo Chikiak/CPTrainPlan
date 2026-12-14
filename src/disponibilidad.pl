@@ -5,6 +5,7 @@
 % (empiezan por #) se ignoran. Una fecha de más en el archivo se ignora.
 
 :- use_module(library(lists)).
+:- use_module('../src/lector_tabla').
 
 % Cabecera esperada del archivo de disponibilidad.
 cabecera_disponibilidad(["fecha", "minutos"]).
@@ -14,59 +15,21 @@ cabecera_disponibilidad(["fecha", "minutos"]).
 % y termina con código 1.
 leer_disponibilidad(Archivo, Disponibilidad) :-
     (   exists_file(Archivo) ->
-        setup_call_cleanup(
-            open(Archivo, read, In, [encoding(utf8)]),
-            leer_lineas_disp(In, Archivo, 0, [], false, Linas),
-            close(In)),
-        reverse(Linas, EnOrden),
-        Disponibilidad = EnOrden
+        leer_tabla(Archivo, [fecha,minutos], fila_a_par_disp, Disponibilidad)
     ;
         throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
-% Lee líneas: salta comentarios y vacías, valida la cabecera (primera línea
-% no vacía ni comentario), luego lee pares fecha-minutos.
-% Cabecera aceptada en la primera línea significativa (tras comentarios y
-% líneas en blanco iniciales). HeaderSeen marca si ya se vio la cabecera.
-leer_lineas_disp(In, Archivo, N, Acum, HeaderSeen, Salida) :-
-    read_line_to_string(In, Linea),
-    (   Linea = end_of_file ->
-        (   HeaderSeen = false ->
-            throw(error(dato_invalido(Archivo, cabecera_disponibilidad_faltante), _))
-        ;   Salida = Acum
-        )
-    ;   N1 is N + 1,
-        (   linea_blanca(Linea) ->
-            leer_lineas_disp(In, Archivo, N1, Acum, HeaderSeen, Salida)
-        ;   es_comentario(Linea) ->
-            leer_lineas_disp(In, Archivo, N1, Acum, HeaderSeen, Salida)
-        ;   HeaderSeen = false ->
-            (   es_cabecera_disp(Linea) ->
-                leer_lineas_disp(In, Archivo, N1, Acum, true, Salida)
-            ;
-                throw(error(dato_invalido(Archivo, cabecera_disponibilidad_invalida(Linea)), _))
-            )
-        ;   HeaderSeen = true ->
-            linea_a_par_disp(Linea, Archivo, N1, Par),
-            leer_lineas_disp(In, Archivo, N1, [Par|Acum], true, Salida)
-        )
-    ).
 
-es_cabecera_disp(Linea) :-
-    split_string(Linea, ",", "", Partes),
-    Partes = ["fecha", "minutos"].
 
-linea_a_par_disp(Linea, Archivo, LineaNum, Fecha-Minutos) :-
-    split_string(Linea, ",", "", Partes),
-    (   length(Partes, 2) ->
-        [FParte, MParte] = Partes,
-        atom_string(FechaStr, FParte),
-        validar_fecha_disp(FechaStr, Archivo, LineaNum),
-        Fecha = FechaStr,
-        validar_minutos_disp(Minutos, MParte, Archivo, LineaNum)
-    ;
-        throw(error(dato_invalido(Archivo, linea_disp_mal_formada(LineaNum)), _))
-    ).
+
+
+% Convierte una fila de disponibilidad CSV en Fecha-Minutos.
+fila_a_par_disp([F,M], Fecha-Minutos) :-
+    atom_string(FechaStr, F),
+    validar_fecha_disp(FechaStr, _, _),
+    Fecha = FechaStr,
+    validar_minutos_disp(Minutos, M, _, _).
 
 validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
     % Reutiliza la validación completa de fecha de src/historial.pl
