@@ -30,7 +30,7 @@ STATIC = os.path.join(ROOT, "web", "static")
 
 # Subcomandos válidos de la CLI (main.pl dispatch/2). Cualquier otro se rechaza.
 SUBCOMANDOS = ("catalogo", "intentos", "temas", "candidatos", "plan",
-               "replanificar")
+               "replanificar", "parametros")
 
 # Opciones válidas por subcomando (main.pl option_name/2). La GUI solo puede
 # enviar banderas que la CLI ya entiende; nada de lógica nueva.
@@ -47,7 +47,10 @@ OPCIONES = {
                      "prerrequisitos", "historial", "resueltos",
                      "disponibilidad", "verificaciones", "parametros",
                      "nivel", "salida"),
+    "parametros": ("catalogo", "parametros"),
 }
+# Subcomandos que admiten --json: la CLI emite un único documento JSON en stdout.
+SUBCOMANDOS_JSON = ("plan", "temas", "intentos", "candidatos", "parametros")
 
 # Archivos de datos que la GUI puede leer/escribir (nunca toca src/ ni config
 # más allá de mostrar los parámetros). Rutas relativas a la raíz del proyecto.
@@ -389,6 +392,8 @@ class Handler(BaseHTTPRequestHandler):
                 salida_pedida = "datos/" + valor
                 valor = salida_pedida
             argv.extend(["--" + clave, valor])
+        if sub in SUBCOMANDOS_JSON:
+            argv.extend(["--json", "true"])
 
         t0 = time.monotonic()
         try:
@@ -414,6 +419,9 @@ class Handler(BaseHTTPRequestHandler):
                 with open(full, "r", encoding="utf-8", errors="replace") as f:
                     respuesta["salida_contenido"] = f.read()
                 respuesta["salida_ruta"] = salida_pedida
+        elif sub in SUBCOMANDOS_JSON and proc.returncode == 0:
+            # --json: la CLI emite un único documento JSON en stdout.
+            respuesta["salida_contenido"] = proc.stdout
         self.log_message("run %s exit=%s ms=%d", sub, proc.returncode, ms)
         return self._json(respuesta)
 
