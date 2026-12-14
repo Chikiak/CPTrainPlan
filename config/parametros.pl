@@ -5,7 +5,7 @@
 % Filas: rating_min, rating_max, minutos. La última fila no tiene tope superior (inf).
 
 limite_tiempo(0, 1000, 20).       % hasta 1000 -> 20
-limite_tiempo(1100, 1300, 30).    % 1100-1300 -> 30
+limite_tiempo(1001, 1300, 30).    % 1001-1300 -> 30
 limite_tiempo(1400, 1600, 45).    % 1400-1600 -> 45
 limite_tiempo(1700, 1900, 60).    % 1700-1900 -> 60
 limite_tiempo(2000, inf, 90).     % desde 2000 sin tope -> 90
@@ -63,3 +63,7 @@ simulacro_banda_max(100).
 verificacion_cada_dias(7).
 verificacion_pct_x(70).
 verificacion_racha(2).
+
+objetivo_dificultad_delta(150).
+nivel_min_aciertos(5).
+nivel_ventana(10).
