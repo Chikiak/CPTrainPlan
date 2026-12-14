@@ -591,8 +591,9 @@ cmd_plan(Opts) :-
     (   SalidaStr0 = none ->
         true
     ;
+        resolve(SalidaStr0, SalidaPath),
         escribir_plan(Par, Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
-                      RepasosOrdenados, EventosMeta, Avisos, Hechos, SalidaStr0)
+                      RepasosOrdenados, EventosMeta, Avisos, Hechos, SalidaPath)
     ),
     true.
 
@@ -770,7 +771,8 @@ cmd_replanificar(Opts) :-
     (   SalidaStr0 = none ->
         true
     ;
-        escribir_plan_replanificado(HoyAtom, NivelReplan, DiasTodosJson, Avisos, SalidaStr0)
+        resolve(SalidaStr0, SalidaPath),
+        escribir_plan_replanificado(HoyAtom, NivelReplan, DiasTodosJson, Avisos, SalidaPath)
     ),
     true.
 
