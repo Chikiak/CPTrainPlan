@@ -75,10 +75,33 @@ fecha_iso_valida(Fecha) :-
     !.
 
 % Fecha ISO: YYYY-MM-DD, exactamente 4+2+2 dígitos, sin signos ni espacios.
+% Dos errores distintos: formato_no_iso cuando el texto no cumple AAAA-MM-DD
+% y fecha_inexistente cuando cumple el formato pero fecha_calendario_valida/3
+% falla (día inexistente en el calendario). Lanza la excepción en lugar de
+% detenerse con halt(1).
 validar_fecha(Fecha, _Archivo, _LineaNum) :-
-    fecha_iso_valida(Fecha), !.
+    fecha_formato_iso(Fecha),
+    split_string(Fecha, "-", "", [A, M, D]),
+    atom_string(AAtom, A), atom_number(AAtom, Ano),
+    atom_string(MAtom, M), atom_number(MAtom, Mes),
+    atom_string(DAtom, D), atom_number(DAtom, Dia),
+    integer(Ano), integer(Mes), integer(Dia),
+    fecha_calendario_valida(Ano, Mes, Dia),
+    !.
 validar_fecha(Fecha, Archivo, _LineaNum) :-
-    throw(error(dato_invalido(Archivo, fecha_no_iso(Fecha)), _)).
+    (   fecha_formato_iso(Fecha) ->
+        throw(error(dato_invalido(Archivo, fecha_inexistente(Fecha)), _))
+    ;
+        throw(error(dato_invalido(Archivo, formato_no_iso(Fecha)), _))
+    ).
+
+% Solo la forma AAAA-MM-DD: 4+2+2 dígitos separados por '-', sin el calendario.
+fecha_formato_iso(Fecha) :-
+    split_string(Fecha, "-", "", [A, M, D]),
+    string_length(A, 4),
+    string_length(M, 2),
+    string_length(D, 2),
+    maplist(es_digitos, [A, M, D]).
 
 es_digitos(S) :-
     S \= "",
@@ -109,6 +132,26 @@ dias_mes(_A, 11, 30). dias_mes(_A, 12, 31).
 dia_valido_mes(A, M, D) :-
     dias_mes(A, M, Max),
     D =< Max.
+
+% Número de días de cada mes (1..12); febrero según bisiesto/1.
+dias_del_mes(1, _, 31).
+dias_del_mes(2, Anyo, D) :- ( bisiesto(Anyo) -> D = 29 ; D = 28 ).
+dias_del_mes(3, _, 31).
+dias_del_mes(4, _, 30).
+dias_del_mes(5, _, 31).
+dias_del_mes(6, _, 30).
+dias_del_mes(7, _, 31).
+dias_del_mes(8, _, 31).
+dias_del_mes(9, _, 30).
+dias_del_mes(10, _, 31).
+dias_del_mes(11, _, 30).
+dias_del_mes(12, _, 31).
+
+% Fecha completa válida: mes entre 1 y 12 y día entre 1 y los días del mes.
+fecha_calendario_valida(Anyo, Mes, Dia) :-
+    between(1, 12, Mes),
+    dias_del_mes(Mes, Anyo, Max),
+    between(1, Max, Dia).
 
 % Minutos: entero no negativo compuesto solo por dígitos (sin + ni - ni espacios).
 validar_minutos(Minutos, MinStr, _Archivo, _LineaNum) :-

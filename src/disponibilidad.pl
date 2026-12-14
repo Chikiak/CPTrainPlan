@@ -34,10 +34,9 @@ fila_a_par_disp([F,M], Fecha-Minutos) :-
 validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
     % Reutiliza la validación completa de fecha de src/historial.pl
     % (forma ISO + día válido según mes, incluido bisiesto).
-    validar_fecha(FechaStr, Archivo, LineaNum),
-    !.
-validar_fecha_disp(FechaStr, Archivo, _LineaNum) :-
-    throw(error(dato_invalido(Archivo, fecha_no_iso(FechaStr)), _)).
+    % La excepción (formato_no_iso o fecha_inexistente) se propaga al
+    % llamador; no queda cláusula muerta tras el corte.
+    validar_fecha(FechaStr, Archivo, LineaNum).
 
 % Minutos: entero no negativo compuesto solo por digitos (sin + ni - ni
 % espacios). Contrato igual que validar_minutos de src/historial.pl.

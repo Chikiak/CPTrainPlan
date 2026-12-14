@@ -65,7 +65,7 @@ test(disp_fecha_no_iso_mantiene_linea_fisica_real) :-
     shell(Completo, Código),
     assertion(Código = 1),
     leer_archivo(Ef, Err),
-    ( sub_string(Err, _, _, _, 'fecha_no_iso') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, 'formato_no_iso') -> true ; assertion(false) ).
 
 test(disp_sin_cabecera_se_rechaza) :-
     Líneas = ['2026-11-20,30'],
