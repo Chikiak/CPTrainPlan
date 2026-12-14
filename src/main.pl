@@ -240,11 +240,19 @@ opt_default(Key, KV, Def, Value) :-
 % imprime nombre, rating, tags, enlace y límite de ese problema.
 cmd_catalogo(Opts) :-
     parse_opts(Opts, KV),
+    project_root(Root),
+    atom_concat(Root, "/", Prefix),
     opt_default(catalogo, KV, 'datos/catalogo.json', CatPath0),
     opt_default(problema, KV, none, Problema),
     opt_default(parametros, KV, 'config/parametros.pl', ParamPath0),
-    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
-    (   member(parametros=_, KV1) -> KV2 = KV1 ; KV2 = [parametros=ParamPath0|KV1] ),
+    (   member(catalogo=_, KV) -> KV1 = KV
+    ;   atom_concat(Prefix, CatPath0, CatPath),
+        KV1 = [catalogo=CatPath|KV]
+    ),
+    (   member(parametros=_, KV1) -> KV2 = KV1
+    ;   atom_concat(Prefix, ParamPath0, ParamPath),
+        KV2 = [parametros=ParamPath|KV1]
+    ),
     cargar_contexto(KV2, [catalogo, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
@@ -289,8 +297,13 @@ cmd_intentos(Opts) :-
     ;   throw(error(dato_invalido(argumentos, falta_historial), _))
     ),
     (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
+    project_root(Root),
+    atom_concat(Root, "/", Prefix),
     (   member(historial=_, KV1) -> KV2 = KV1 ; KV2 = [historial=HistPath0|KV1] ),
-    (   member(parametros=_, KV2) -> KV3 = KV2 ; KV3 = [parametros='config/parametros.pl'|KV2] ),
+    (   member(parametros=_, KV2) -> KV3 = KV2
+    ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
+        KV3 = [parametros=ParamPath|KV2]
+    ),
     cargar_contexto(KV3, [catalogo, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(indice, Ctx, Idx),
@@ -326,8 +339,13 @@ cmd_temas(Opts) :-
     ),
     (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
     (   member(prerrequisitos=_, KV1) -> KV2 = KV1 ; KV2 = [prerrequisitos=PrePath0|KV1] ),
+    project_root(Root),
+    atom_concat(Root, "/", Prefix),
     (   member(historial=_, KV2) -> KV3 = KV2 ; KV3 = [historial=HistPath0|KV2] ),
-    (   member(parametros=_, KV3) -> KV4 = KV3 ; KV4 = [parametros='config/parametros.pl'|KV3] ),
+    (   member(parametros=_, KV3) -> KV4 = KV3
+    ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
+        KV4 = [parametros=ParamPath|KV3]
+    ),
     cargar_contexto(KV4, [catalogo, prerrequisitos, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
@@ -374,6 +392,8 @@ ancestro_estado_cubierto(Par, Intentos, Idx, Ancestro) :-
 % cargados y termina al obtener la lista seleccionada.
 cmd_candidatos(Opts) :-
     parse_opts(Opts, KV),
+    project_root(Root),
+    atom_concat(Root, "/", Prefix),
     (   member(nivel=NivelAtom, KV) -> true
     ;   throw(error(dato_invalido(argumentos, falta_nivel), _))
     ),
@@ -388,10 +408,22 @@ cmd_candidatos(Opts) :-
     opt_default(prerrequisitos, KV, 'datos/prerrequisitos.csv', PrePath0),
     opt_default(historial, KV, 'datos/historial.csv', HistPath0),
     opt_default(resueltos, KV, 'datos/resueltos.txt', ResPath0),
-    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
-    (   member(prerrequisitos=_, KV1) -> KV2 = KV1 ; KV2 = [prerrequisitos=PrePath0|KV1] ),
-    (   member(historial=_, KV2) -> KV3 = KV2 ; KV3 = [historial=HistPath0|KV2] ),
-    (   member(parametros=_, KV3) -> KV4 = KV3 ; KV4 = [parametros='config/parametros.pl'|KV3] ),
+    (   member(catalogo=_, KV) -> KV1 = KV
+    ;   atom_concat(Prefix, CatPath0, CatPath),
+        KV1 = [catalogo=CatPath|KV]
+    ),
+    (   member(prerrequisitos=_, KV1) -> KV2 = KV1
+    ;   atom_concat(Prefix, PrePath0, PrePath),
+        KV2 = [prerrequisitos=PrePath|KV1]
+    ),
+    (   member(historial=_, KV2) -> KV3 = KV2
+    ;   atom_concat(Prefix, HistPath0, HistPath),
+        KV3 = [historial=HistPath|KV2]
+    ),
+    (   member(parametros=_, KV3) -> KV4 = KV3
+    ;   atom_concat(Prefix, ParamPath0, ParamPath),
+        KV4 = [parametros=ParamPath|KV3]
+    ),
     cargar_contexto(KV4, [catalogo, prerrequisitos, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
@@ -431,6 +463,8 @@ estado_de_tema_con_verifs(Par, Intentos, Idx, Verificaciones, Tema, estado(Tema,
 %           --hoy (obligatorio), --dias (opcional, usa dias_por_defecto).
 cmd_plan(Opts) :-
     parse_opts(Opts, KV),
+    project_root(Root),
+    atom_concat(Root, "/", Prefix),
     opt_default(nivel, KV, none, NivelStr0),
     (   NivelStr0 = none ->
         true
@@ -465,11 +499,27 @@ cmd_plan(Opts) :-
         )
     ;   true
     ),
-    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
-    (   member(prerrequisitos=_, KV1) -> KV2 = KV1 ; KV2 = [prerrequisitos=PrePath0|KV1] ),
-    (   member(historial=_, KV2) -> KV3 = KV2 ; KV3 = [historial=HisPath0|KV2] ),
-    (   member(disponibilidad=_, KV3) -> KV4 = KV3 ; KV4 = [disponibilidad=DispPath0|KV3] ),
-    (   member(parametros=_, KV4) -> KV5 = KV4 ; KV5 = [parametros='config/parametros.pl'|KV4] ),
+    (   member(catalogo=_, KV) -> KV1 = KV
+    ;   atom_concat(Prefix, CatPath0, CatPath),
+        KV1 = [catalogo=CatPath|KV]
+    ),
+    (   member(prerrequisitos=_, KV1) -> KV2 = KV1
+    ;   atom_concat(Prefix, PrePath0, PrePath),
+        KV2 = [prerrequisitos=PrePath|KV1]
+    ),
+    (   member(historial=_, KV2) -> KV3 = KV2
+    ;   atom_concat(Prefix, HisPath0, HisPath),
+        KV3 = [historial=HisPath|KV2]
+    ),
+    (   member(disponibilidad=_, KV3) -> KV4 = KV3
+    ;   atom_concat(Prefix, DispPath0, DispPath),
+        KV4 = [disponibilidad=DispPath|KV3]
+    ),
+    atom_concat(Prefix, 'config/parametros.pl', ParamPath),
+    (   member(parametros=_, KV4) -> KV5 = KV4
+    ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
+        KV5 = [parametros=ParamPath|KV4]
+    ),
     cargar_contexto(KV5, [catalogo, prerrequisitos, historial, disponibilidad, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
@@ -554,6 +604,8 @@ cmd_plan(Opts) :-
 
 cmd_replanificar(Opts) :-
     parse_opts(Opts, KV),
+    project_root(Root),
+    atom_concat(Root, "/", Prefix),
     % --plan-vigente obligatorio.
     (   member(plan_vigente=PlanVigPath0, KV) -> true
     ;   throw(error(dato_invalido(argumentos, falta_plan_vigente), _))
@@ -579,10 +631,18 @@ cmd_replanificar(Opts) :-
     opt_default(resueltos, KV, none, ResPath0),
     opt_default(salida, KV, none, SalidaStr0),
     opt_default(verificaciones, KV, none, VerifPath0),
-    (   member(catalogo=_, KV) -> KV1 = KV ; KV1 = [catalogo=CatPath0|KV] ),
-    (   member(prerrequisitos=_, KV1) -> KV2 = KV1 ; KV2 = [prerrequisitos=PrePath0|KV1] ),
+    (   member(catalogo=_, KV) -> KV1 = KV
+    ;   atom_concat(Prefix, 'datos/catalogo.json', CatPath),
+        KV1 = [catalogo=CatPath|KV]
+    ),
+    (   member(prerrequisitos=_, KV1) -> KV2 = KV1
+    ;   atom_concat(Prefix, 'datos/prerrequisitos.csv', PrePath),
+        KV2 = [prerrequisitos=PrePath|KV1]
+    ),
     (   member(plan_vigente=_, KV2) -> KV3 = KV2 ; KV3 = [plan_vigente=PlanVigPath0|KV2] ),
-    (   member(parametros=_, KV3) -> KV4 = KV3 ; KV4 = [parametros='config/parametros.pl'|KV3] ),
+    (   member(parametros=_, KV3) -> KV4 = KV3
+    ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
+        KV4 = [parametros=ParamPath|KV3] ),
     (   member(historial=_, KV4) -> KV5 = KV4 ; KV5 = [historial=HisPath0|KV4] ),
     (   member(disponibilidad=_, KV5) -> KV6 = KV5 ; KV6 = [disponibilidad=none|KV5] ),
     cargar_contexto(KV6, [catalogo, prerrequisitos, plan_vigente, parametros], Ctx),
