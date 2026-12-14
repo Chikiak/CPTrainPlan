@@ -576,7 +576,7 @@ cmd_plan(Opts) :-
     excluir_resueltos(Intentos, Resueltos, IntentosFiltrados),
     lista_repasos(Par, IntentosFiltrados, Cat, Repasos0),
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
-    maplist(repaso_a_candidato(Par, Cat), RepasosOrdenados, RepasosCand),
+    maplist(repaso_a_candidato(Par), RepasosOrdenados, RepasosCand),
     CtxEventos = ctx_eventos(Cat, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
     eventos_de_plan_avisos(Par, Dias, Fechas, Disponibles, CtxEventos, Idx,
                            Eventos, Avisos, EventosMeta),
