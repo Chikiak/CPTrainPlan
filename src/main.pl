@@ -118,14 +118,13 @@ project_root(Root) :-
 
 dummy.
 
-% Resuelve Path contra la raíz del proyecto, salvo que ya sea absoluta.
-% Usa is_absolute_file_name/1 para ser portable entre Linux y Windows.
+% Resuelve Path contra el directorio de trabajo, salvo que ya sea absoluta.
+% Las rutas absolutas se devuelven tal cual.
 resolve(Path, Full) :-
-    must_be(atom, Path),
-    project_root(Root),
-    (   is_absolute_file_name(Path) -> Full = Path
-    ;   atom_concat(Root, "/", Prefix),
-        atom_concat(Prefix, Path, Full)
+    (   is_absolute_file_name(Path)
+    ->  Full = Path
+    ;   working_directory(CWD, CWD),
+        directory_file_path(CWD, Path, Full)
     ).
 
 % Nombres de rutas que forma el contexto.
@@ -134,7 +133,7 @@ nombre_ruta(verificaciones). nombre_ruta(plan_vigente). nombre_ruta(salida).
 nombre_ruta(catalogo). nombre_ruta(parametros).
 
 %% cargar_contexto(+Opciones, +Requeridos, -Ctx)
-%% Ctx = ctx{raiz:Raiz, parametros:Par, catalogo:Cat, indice:Idx,
+%% Ctx = ctx{parametros:Par, catalogo:Cat, indice:Idx,
 %%           rutas:rutas{historial:R1, disponibilidad:R2,
 %%                        prerrequisitos:R3, verificaciones:R4,
 %%                        plan_vigente:R5, salida:R6}}
@@ -142,8 +141,7 @@ nombre_ruta(catalogo). nombre_ruta(parametros).
 %% es la lista de nombres de rutas obligatorias; si falta alguna, lanza
 %% error(dato_invalido(Ruta, archivo_no_encontrado), _).
 cargar_contexto(Opciones, Requeridos, Ctx) :-
-    project_root(Raiz),
-    rutas_resueltas(Opciones, Raiz, Rutas),
+    rutas_resueltas(Opciones, Rutas),
     maplist(chequear_requerido(Rutas), Requeridos),
     ruta_de(Rutas, parametros, ParamPath),
     (   ParamPath = none ->
@@ -165,20 +163,20 @@ cargar_contexto(Opciones, Requeridos, Ctx) :-
     ruta_de(Rutas, verificaciones, Verificaciones),
     ruta_de(Rutas, plan_vigente, PlanVigente),
     ruta_de(Rutas, salida, Salida),
-    dict_create(Ctx, ctx, [raiz:Raiz, parametros:Par, catalogo:Cat, indice:Idx,
+    dict_create(Ctx, ctx, [parametros:Par, catalogo:Cat, indice:Idx,
         rutas:rutas{historial:Historial, disponibilidad:Disponibilidad,
                     prerrequisitos:Prerrequisitos, verificaciones:Verificaciones,
                     plan_vigente:PlanVigente, salida:Salida}]).
 
-rutas_resueltas([], _, []).
-rutas_resueltas(Opciones, Raiz, Rutas) :-
+rutas_resueltas([], []).
+rutas_resueltas(Opciones, Rutas) :-
     include(nombre_ruta_opcion, Opciones, SoloRutas),
-    maplist(resolver_una_ruta(Raiz), SoloRutas, Rutas).
+    maplist(resolver_una_ruta, SoloRutas, Rutas).
 
 nombre_ruta_opcion(Nombre=_) :- nombre_ruta(Nombre).
 
-resolver_una_ruta(_Raiz, Nombre=none, Nombre=none) :- true.
-resolver_una_ruta(_Raiz, Nombre=Ruta0, Nombre=Camino) :-
+resolver_una_ruta(Nombre=none, Nombre=none) :- true.
+resolver_una_ruta(Nombre=Ruta0, Nombre=Camino) :-
     Ruta0 \== none,
     resolve(Ruta0, Camino).
 
