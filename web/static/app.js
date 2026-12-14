@@ -1011,10 +1011,6 @@ async function runPlan() {
       return;
     }
     plan.avisos = plan.avisos || [];
-    for (const l of (d.stderr || "").split("\n")) {
-      const t = l.trim();
-      if (/^aviso:/i.test(t)) plan.avisos.push(t.replace(/^aviso:\s*/i, ""));
-    }
     S.planRun = { plan, archivo: d.salida_ruta || null, cli: d, options: opts };
     renderPlanResult(d);
     revealResult($("plan-result"));
