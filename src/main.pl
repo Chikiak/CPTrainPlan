@@ -527,7 +527,7 @@ cmd_plan(Opts) :-
     predsort(orden_repaso_fecha, Repasos0, RepasosOrdenados),
     maplist(repaso_a_candidato(Par, Cat), RepasosOrdenados, RepasosCand),
     CtxEventos = ctx_eventos(Cat, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
-    eventos_de_plan_avisos(Par, Dias, Fechas, Disponibles, CtxEventos,
+    eventos_de_plan_avisos(Par, Dias, Fechas, Disponibles, CtxEventos, Idx,
                            Eventos, Avisos, EventosMeta),
     asignar_por_preferencia_eventos(Par, Dias, Fechas, Disponibles, Candidatos,
                                     RepasosCand, RepasosOrdenados, Eventos,
@@ -676,7 +676,7 @@ cmd_replanificar(Opts) :-
     append(Resueltos, HechosTotal, ExclEv0),
     sort(ExclEv0, ExclEv),
     CtxEventos = ctx_eventos(Cat, Intentos, ExclEv, Estados, Pares, NivelReplan, Verificaciones),
-    eventos_de_plan_avisos(Par, NRest, FechasRest, DispRest, CtxEventos,
+    eventos_de_plan_avisos(Par, NRest, FechasRest, DispRest, CtxEventos, Idx,
                            Eventos, AvisosEv, EventosMeta),
     % Un problema no puede salir a la vez dentro de un evento y como nuevo
     % pendiente: se quitan de los pendientes los ids ya elegidos en los eventos.

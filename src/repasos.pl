@@ -31,7 +31,9 @@
 :- use_module(library(lists)).
 
 lista_repasos(Par, Intentos, Catalogo, Lista) :-
-    veredictos_de_intentos(Par, Intentos, Catalogo, Veredictos),
+    problemas_lista(Catalogo, ListaProbs),
+    indice_catalogo(ListaProbs, Idx),
+    veredictos_de_intentos(Par, Intentos, Idx, Veredictos),
     repasos_de_veredictos(Veredictos, Intentos, Catalogo, Lista).
 
 % AC4: variante que además excluye los problemas ya resueltos (--resueltos).

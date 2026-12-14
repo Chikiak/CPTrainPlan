@@ -81,25 +81,25 @@ valor_simulacro(_Clave-C, C).
 %   ordenados por antigüedad de su última verificación (ascendente: el que lleve
 %   más tiempo sin verificarse primero). Si no hay verificación previa del tema,
 %   usa la fecha de su último intento en Intentos. Empate -> orden alfabético.
-temas_a_verificar(Par, Intentos, Catalogo, Verificaciones, Temas) :-
+temas_a_verificar(Par, Intentos, Catalogo, Idx, Verificaciones, Temas) :-
     temas_del_catalogo(Par, Catalogo, TodosTemas),
-    include(tema_es_dominado_verif(Par, Intentos, Catalogo, Verificaciones),
+    include(tema_es_dominado_verif(Par, Intentos, Idx, Verificaciones),
             TodosTemas, Dominados),
-    maplist(clave_antiguedad_verif(Par, Intentos, Catalogo, Verificaciones),
+    maplist(clave_antiguedad_verif(Par, Intentos, Idx, Verificaciones),
             Dominados, Pares),
     keysort(Pares, Ordenados),
     maplist(valor_simulacro, Ordenados, Temas),
     !.
 
-tema_es_dominado_verif(Par, Intentos, Catalogo, Verificaciones, Tema) :-
-    estado_tema_con_verificaciones(Par, Tema, Intentos, Catalogo, Verificaciones, dominado).
+tema_es_dominado_verif(Par, Intentos, Idx, Verificaciones, Tema) :-
+    estado_tema_con_verificaciones(Par, Tema, Intentos, Idx, Verificaciones, dominado).
 
-clave_antiguedad_verif(Par, Intentos, Catalogo, Verificaciones, Tema,
+clave_antiguedad_verif(Par, Intentos, Idx, Verificaciones, Tema,
                        clave(FechaRef, Tema)-Tema) :-
     (   ultima_verificacion_de_tema(Tema, Verificaciones,
                                     verificacion(FechaRef, Tema, _P, _R)) ->
         true
-    ;   include(intento_de_tema(Par, Tema, Catalogo), Intentos, DeTema),
+    ;   include(intento_de_tema(Par, Tema, Idx), Intentos, DeTema),
         DeTema \== [] ->
         last(DeTema, UltimoIntento),
         intento_fecha(UltimoIntento, FechaRef)
@@ -157,14 +157,14 @@ problema_verificacion(Par, Catalogo, Intentos, Resueltos, Estados, Pares, Tema, 
 %   3. Devuelve Eventos, Avisos y EventosMeta con los motivos:
 %      - "simulacro (día D, K problemas)"
 %      - "verificación de <tema> (<PctX> % de X)"
-eventos_de_plan_avisos(Par, N, _Fechas, Disponibles, CtxEventos, Eventos, Avisos, EventosMeta) :-
+eventos_de_plan_avisos(Par, N, _Fechas, Disponibles, CtxEventos, Idx, Eventos, Avisos, EventosMeta) :-
     CtxEventos = ctx_eventos(Catalogo, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
     anclas_simulacro(Par, N, AnclasSim),
     anclar_simulacros(Par, AnclasSim, Disponibles, Catalogo, Intentos, Resueltos,
                       Estados, Pares, Nivel, [], EventosSim, Ocupados1,
                       Excluidos1, AvisosSim, MetaSim),
     anclas_verificacion(Par, N, AnclasVer),
-    temas_a_verificar(Par, Intentos, Catalogo, Verificaciones, TemasDom),
+    temas_a_verificar(Par, Intentos, Catalogo, Idx, Verificaciones, TemasDom),
     anclar_verificaciones(Par, AnclasVer, TemasDom, Disponibles, Catalogo, Intentos,
                           Excluidos1, Estados, Pares, Nivel, Ocupados1,
                           EventosVer, AvisosVer, MetaVer),
