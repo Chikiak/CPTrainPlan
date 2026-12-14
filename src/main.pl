@@ -791,10 +791,8 @@ motivo_de_item_impresion(Par, Cat, Estados, Id, Motivo) :-
     problema_o_error(Cat, Id, P),
     problema_tags(P, Tags),
     temas_ignorados_lista(Par, Ignorados),
-    % Estados y Tags son claves string (del JSON): member(estado(Tema,_),
-    % Estados) casa directamente con Tema string. Los ignorados vienen como
-    % atomos de los parametros, se comparan contra Tags por caracteres.
-    findall(T, (member(T, Tags), \+ tema_ignorado(Ignorados, T)), Temas),
+    %% Los ignorados y los tags son átomos normalizados en la carga; se comparan con =.
+    findall(T, (member(T, Tags), \+ member(T, Ignorados)), Temas),
     sort(Temas, TemasOrd),
     maplist(estado_de_tema(Estados), TemasOrd, EstadosTema),
     pares_tema_estado(EstadosTema, Pares),

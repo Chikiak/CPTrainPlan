@@ -153,8 +153,8 @@ motivo_de_item(Par, Tags, Estados, Motivo) :-
     temas_ignorados_lista(Par, Ignorados),
     % Estados y Tags son claves string (del JSON): member(estado(Tema,_),
     % Estados) casa directamente con Tema string. Los ignorados vienen como
-    % atomos de los parametros, se comparan contra Tags por caracteres.
-    findall(T, (member(T, Tags), \+ tema_ignorado(Ignorados, T)), TemasSeguidos),
+    % atomos de los parametros, se comparan con =.
+    findall(T, (member(T, Tags), \+ member(T, Ignorados)), TemasSeguidos),
     % Solo se reportan temas que tienen estado registrado; un tema sin estado
     % se omite (nunca falla, para evitar que el planificador se buclee).
     include(tema_tiene_estado(Estados), TemasSeguidos, TemasConEstado),
@@ -166,13 +166,6 @@ motivo_de_item(Par, Tags, Estados, Motivo) :-
         lista_a_string(EstadoStrs, MotivoStr),
         atom_concat('Temas: ', MotivoStr, Motivo)
     ).
-
-% Cierto si Tema (string, del JSON) figura entre los ignorados (atomos de los
-% parametros), comparados por caracteres.
-tema_ignorado(Ignorados, Tema) :-
-    member(Ignorado, Ignorados),
-    atom_chars(Ignorado, Chars),
-    string_chars(Tema, Chars).
 
 % Cierto si Tema tiene un estado registrado en Estados.
 tema_tiene_estado(Estados, Tema) :-
