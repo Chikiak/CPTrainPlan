@@ -1442,7 +1442,7 @@ function candidatosDesdeJSON(texto) {
 
 function renderCandidatos() {
   const nivel = Number($("cand-nivel").value) || 0;
-  $("cand-band").textContent = `alrededor de ${nivel} · banda 100–200`;
+  $("cand-band").textContent = `alrededor de ${nivel} · banda ${S.defaults.banda_nivel_min}–${S.defaults.banda_nivel_max}`;
   $("cand-presets").querySelectorAll("button").forEach((b) => b.classList.toggle("active", Number(b.dataset.nivel) === nivel));
 
   if (!S.candidatos.length) {
