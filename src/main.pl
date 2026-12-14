@@ -592,8 +592,11 @@ cmd_plan(Opts) :-
         true
     ;
         resolve(SalidaStr0, SalidaPath),
-        escribir_plan(Par, Hoy, Nivel, Dias, PlanDias, Candidatos, Cat, Estados,
-                      RepasosOrdenados, EventosMeta, Avisos, Hechos, SalidaPath)
+        escribir_plan(salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias,
+                                 candidatos:Candidatos, cat:Cat, estados:Estados,
+                                 par:Par, repasos_completos:RepasosOrdenados,
+                                 eventos_meta:EventosMeta, avisos:Avisos,
+                                 hechos:Hechos}, SalidaPath)
     ),
     true.
 
@@ -800,8 +803,11 @@ dias_restantes_json(_Par, _Cat, _Estados, _EventosMeta, _RepasosCompletos,
 dias_restantes_json(Par, Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
                     [dia(DiaNum, Fecha, DispDia, Carga, Items)|Rest],
                     HoyAtom, [Dict|RestJ]) :-
-    dia_a_json(Par, [], Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
-               dia(DiaNum, Fecha, DispDia, Carga, Items), Dict),
+    Ctx = salida_ctx{candidatos:[], plan_dias:[], hoy:'', nivel:0, avisos:[],
+                     cat:Cat, estados:Estados, par:Par,
+                     repasos_completos:RepasosCompletos,
+                     eventos_meta:EventosMeta, hechos:Hechos},
+    dia_a_json(Ctx, dia(DiaNum, Fecha, DispDia, Carga, Items), Dict),
     dias_restantes_json(Par, Cat, Estados, EventosMeta, RepasosCompletos, Hechos,
                         Rest, HoyAtom, RestJ).
 

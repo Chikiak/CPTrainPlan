@@ -5,17 +5,16 @@
 :- use_module(library(lists)).
 :- use_module(library(json)).
 
-% escribir_plan(+Hoy, +Nivel, +Dias, +PlanDias, +Candidatos, +Cat, +Estados,
-%               +RepasosCompletos, +EventosMeta, +Avisos, +Hechos, +Ruta)
+% escribir_plan(+Ctx, +Ruta)
+%   Ctx = salida_ctx{hoy, nivel, plan_dias, candidatos, cat, estados, par,
+%                    repasos_completos, eventos_meta, avisos, hechos}.
 %   RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
 %   EventosMeta = [evento_item(Id, Tipo, Motivo), ...] para marcar tipo/motivo de
 %   los ítems de evento (F3-03). Avisos = lista de strings para el campo JSON.
 %   Hechos = lista de ids de problemas ya hechos (intento Fecha >= Hoy o
 %   --resueltos); cada ítem lleva estado=hecho si su id esta en Hechos.
-escribir_plan(Par, Hoy, Nivel, _Dias, PlanDias, Candidatos, Cat, Estados,
-              RepasosCompletos, EventosMeta, Avisos, Hechos, Ruta) :-
-    plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
-                RepasosCompletos, EventosMeta, Avisos, Hechos, JsonTerm),
+escribir_plan(Ctx, Ruta) :-
+    plan_a_json(Ctx, JsonTerm),
     (   existe_directorio_padre(Ruta) ->
         setup_call_cleanup(
             open(Ruta, write, Out, [encoding(utf8)]),
@@ -34,32 +33,13 @@ existe_directorio_padre(Ruta) :-
     ).
 
 % Construye el término JSON del plan completo (diccionario nativo).
-% Capa de compatibilidad F0-06/F2-03: sin eventos ni avisos.
-plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, Dict) :-
-    plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
-                [], [], [], [], Dict).
-
-plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, RepasosCompletos,
-            Dict) :-
-    plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
-                RepasosCompletos, [], [], [], Dict).
-
-plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados, RepasosCompletos,
-            EventosMeta, Avisos, Dict) :-
-    plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
-                RepasosCompletos, EventosMeta, Avisos, [], Dict).
-
-% plan_a_json(+Hoy, +Nivel, +PlanDias, +Candidatos, +Cat, +Estados,
-%             +RepasosCompletos, +EventosMeta, +Avisos, +Hechos, -Dict)
-%   RepasosCompletos se usa solo para marcar tipo/motivo de los ítems repaso.
-%   EventosMeta marca tipo/motivo de los ítems de evento (F3-03).
-%   Avisos = lista de strings para el campo JSON (aditivo).
-%   Hechos = ids de problemas ya hechos; cada ítem lleva estado=hecho/pendiente.
-plan_a_json(Par, Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
-            RepasosCompletos, EventosMeta, Avisos, Hechos, Dict) :-
-    maplist(dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta,
-                       Hechos),
-            PlanDias, DiasJson),
+% Ctx = salida_ctx{hoy, nivel, plan_dias, candidatos, cat, estados, par,
+%                 repasos_completos, eventos_meta, avisos, hechos}.
+plan_a_json(Ctx, Dict) :-
+    Ctx = salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias, candidatos:_,
+                     cat:_, estados:_, par:_, repasos_completos:_,
+                     eventos_meta:_, avisos:Avisos, hechos:_},
+    maplist(dia_a_json(Ctx), PlanDias, DiasJson),
     dict_create(Dict, json, [hoy=Hoy, nivel=Nivel, dias=DiasJson, avisos=Avisos]).
 
 % ---------------------------------------------------------------------------
@@ -87,35 +67,19 @@ problemas_hechos(Intentos, Resueltos, Hoy, Hechos) :-
     !.
 
 % Construye el término JSON de un día (diccionario nativo).
-% Capa de compatibilidad F0-06/F2-03: sin eventos.
-dia_a_json(Par, Candidatos, Cat, Estados, Dia, Dict) :-
-    dia_a_json(Par, Candidatos, Cat, Estados, [], [], [], Dia, Dict).
-
-dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, Dia, Dict) :-
-    dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, [], [], Dia, Dict).
-
-dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Dia, Dict) :-
-    dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, [], Dia, Dict).
-
-dia_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
-           dia(Dia, Fecha, Disponible, Carga, Items), Dict) :-
-    maplist(item_a_json(Par, Candidatos, Cat, Estados, RepasosCompletos, EventosMeta,
-                        Hechos),
-            Items, ItemsJson),
-    dict_create(Dict, json, [dia=Dia, fecha=Fecha, disponible=Disponible, carga=Carga, items=ItemsJson]).
+% Ctx = salida_ctx{candidatos, cat, estados, par, repasos_completos,
+%                  eventos_meta, hechos}.
+dia_a_json(Ctx, dia(Dia, Fecha, Disponible, Carga, Items), Dict) :-
+    maplist(item_a_json(Ctx), Items, ItemsJson),
+    dict_create(Dict, json, [dia=Dia, fecha=Fecha, disponible=Disponible,
+                             carga=Carga, items=ItemsJson]).
 
 % Construye el término JSON de un ítem (diccionario nativo).
-%   RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
-%   EventosMeta = [evento_item(Id, Tipo, Motivo), ...] para marcar tipo/motivo de
-%   los ítems de evento (F3-03).
-%   Hechos = ids de problemas ya hechos; estado=hecho si el id del ítem esta en
-%   Hechos, pendiente en caso contrario (RF-8.6 / decision D7).
-%   Si el ítem es un evento: tipo y motivo del evento. Si es un repaso:
-%   tipo="repaso" y motivo nombra el fallo ("repaso (fallado por <motivo>)").
-%   Si es nuevo: tipo="nuevo" y motivo de temas/estado (contrato F0-06).
-%   Campos y orden del contrato F0-06, con estado=Estado al final (aditivo, AC3).
-item_a_json(Par, _Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hechos,
-            candidato(Id, _Rating, Minutos, _Temas, _Grupo), Dict) :-
+% Ctx = salida_ctx{cat, estados, par, repasos_completos, eventos_meta, hechos}.
+item_a_json(Ctx, candidato(Id, _Rating, Minutos, _Temas, _Grupo), Dict) :-
+    Ctx = salida_ctx{cat:Cat, estados:Estados, par:Par,
+                     repasos_completos:RepasosCompletos,
+                     eventos_meta:EventosMeta, hechos:Hechos},
     problema_o_error(Cat, Id, P),
     problema_nombre(P, Nombre),
     problema_enlace(P, Enlace),
@@ -138,15 +102,6 @@ item_a_json(Par, _Candidatos, Cat, Estados, RepasosCompletos, EventosMeta, Hecho
                              rating=Rating, tags=Tags, tipo=Tipo,
                              minutos=Minutos, motivo=Motivo, estado=Estado]),
     !.
-
-% Capa de compatibilidad F0-06: sin repasos ni eventos, tipo siempre "nuevo".
-item_a_json(Candidatos, Cat, Estados, Item, Dict) :-
-    !,
-    item_a_json(Candidatos, Cat, Estados, [], [], [], Item, Dict).
-
-item_a_json(Candidatos, Cat, Estados, RepasosCompletos, Item, Dict) :-
-    !,
-    item_a_json(Candidatos, Cat, Estados, RepasosCompletos, [], [], Item, Dict).
 
 % Construye el motivo de un ítem (formato: "Temas: tema=estado, ..." o "(sin_tema)").
 motivo_de_item(Par, Tags, Estados, Motivo) :-
