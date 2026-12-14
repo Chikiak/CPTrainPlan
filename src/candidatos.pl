@@ -12,7 +12,7 @@ banda_nivel_min_param(Par, N) :- param_valor(Par, banda_nivel_min, N).
 banda_nivel_max_param(Par, N) :- param_valor(Par, banda_nivel_max, N).
 tope_por_tema_param(Par, N) :- param_valor(Par, tope_por_tema, N).
 tope_total_candidatos_param(Par, N) :- param_valor(Par, tope_total_candidatos, N).
-objetivo_dificultad(Nivel, Objetivo) :- Objetivo is Nivel + 150.
+objetivo_dificultad(Par, Nivel, Objetivo) :- param_valor(Par, objetivo_dificultad_delta, Delta), Objetivo is Nivel + Delta.
 
 % Temas seguidos de un problema: sus tags menos los ignorados, sin duplicados.
 temas_seguidos(Par, P, Temas) :-
@@ -54,7 +54,7 @@ problemas_candidatos(Par, Catalogo, Intentos, Resueltos, Pares, Estados, Nivel, 
         ),
         Todos),
     sort(Todos, TodosSinDups),
-    ordenar_por_cercania(TodosSinDups, Nivel, Ordenados),
+    ordenar_por_cercania(Par, TodosSinDups, Nivel, Ordenados),
     seleccionar_por_tema_y_total(Par, Ordenados, Pares, Estados, Nivel, Candidatos).
 
 % Identificadores de problemas que aparecen en el historial.
@@ -67,8 +67,8 @@ todos_trabajables([T|Ts], Pares, Estados) :-
     todos_trabajables(Ts, Pares, Estados).
 
 % Ordena por cercania a nivel+150 y desempata por identificador alfabetico.
-ordenar_por_cercania(Candidatos, Nivel, Ordenados) :-
-    objetivo_dificultad(Nivel, Objetivo),
+ordenar_por_cercania(Par, Candidatos, Nivel, Ordenados) :-
+    objetivo_dificultad(Par, Nivel, Objetivo),
     maplist(cercania_pair(Objetivo), Candidatos, ParesClave),
     keysort(ParesClave, OrdenadosPares),
     maplist(valor_cercania, OrdenadosPares, Ordenados).

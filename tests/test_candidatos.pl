@@ -155,7 +155,7 @@ test(multietiqueta_no_deja_otro_tema_sin_cupo) :-
         candidato('Z1', 1300, 30, ["b"], con_tema)
     ],
     _Cat = catalogo{result:resultado{problems:[problema{tags:["a", "b"]}]}},
-    ordenar_por_cercania(Candidatos, 1200, Ordenados),
+    ordenar_por_cercania(Par, Candidatos, 1200, Ordenados),
     seleccionar_por_tema_y_total(Par, Ordenados, [], [], 1200, Seleccionados),
     assertion(\+ member(candidato('X1', _, _, _, _), Seleccionados)),
     assertion(member(candidato('Z1', _, _, _, _), Seleccionados)),
@@ -172,7 +172,7 @@ test(tope_total_con_catalogo_sintetico) :-
         assertion(length(Candidatos, 205)),
         maplist(candidato_a_problema, Candidatos, Problemas),
         _Cat = catalogo{result:resultado{problems:Problemas}},
-        ordenar_por_cercania(Candidatos, 1200, Ordenados),
+        ordenar_por_cercania(Par, Candidatos, 1200, Ordenados),
         length(Esperados, 200),
         append(Esperados, _, Ordenados),
         seleccionar_por_tema_y_total(Par, Ordenados, [], [], 1200, Seleccionados),
