@@ -461,7 +461,13 @@ avisos_nuevos_normales([Id|Rest], [Aviso|RestA]) :-
 % ===========================================================================
 
 
+% plan_replanificado_dict(+HoyAtom, +Nivel, +DiasTodosJson, +Avisos, -Dict)
+%   Documento JSON canonico del plan replanificado (el mismo que se escribe
+%   con --salida y el que se emite por stdout con --json).
+plan_replanificado_dict(HoyAtom, Nivel, DiasTodosJson, Avisos, Dict) :-
+    dict_create(Dict, json, [hoy=HoyAtom, nivel=Nivel, dias=DiasTodosJson, avisos=Avisos]).
+
 % escribir_plan_replanificado(+HoyAtom, +Nivel, +DiasTodosJson, +Avisos, +Ruta)
 escribir_plan_replanificado(HoyAtom, Nivel, DiasTodosJson, Avisos, Ruta) :-
-    dict_create(Dict, json, [hoy=HoyAtom, nivel=Nivel, dias=DiasTodosJson, avisos=Avisos]),
+    plan_replanificado_dict(HoyAtom, Nivel, DiasTodosJson, Avisos, Dict),
     escribir_json_dict(Dict, Ruta).

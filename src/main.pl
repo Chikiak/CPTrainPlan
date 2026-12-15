@@ -611,28 +611,27 @@ cmd_plan(Opts) :-
     asignar_por_preferencia_eventos(Par, Dias, Fechas, Disponibles, Candidatos,
                                     RepasosCand, RepasosOrdenados, Eventos,
                                     Estados, Pares, Nivel, PlanDias),
+    % RF-8.6: lista de problemas hechos (intento Fecha >= Hoy o --resueltos),
+    % calculada con los datos ya leídos (sin releer archivos).
+    problemas_hechos(Intentos, Resueltos, Hoy, Hechos),
+    Ctx0 = salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias, candidatos:Candidatos, cat:Cat, estados:Estados, par:Par,
+                      repasos_completos:RepasosOrdenados, eventos_meta:EventosMeta, avisos:Avisos, hechos:Hechos},
+    % --json: un único documento JSON canónico por stdout; sin él, la salida
+    % humana de siempre. Son ortogonales: --salida escribe el archivo en ambos
+    % casos (la GUI pide --json para leer stdout y --salida para guardar).
     (   Json0 = none ->
         maplist(imprimir_aviso, Avisos),
-        maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanDias),
-        % RF-8.6: lista de problemas hechos (intento Fecha >= Hoy o --resueltos),
-        % calculada con los datos ya leídos (sin releer archivos).
-        problemas_hechos(Intentos, Resueltos, Hoy, Hechos),
-        (   SalidaStr0 = none ->
-            true
-        ;
-            resolve(SalidaStr0, SalidaPath),
-            escribir_plan(salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias,
-                                     candidatos:Candidatos, cat:Cat, estados:Estados,
-                                     par:Par, repasos_completos:RepasosOrdenados,
-                                     eventos_meta:EventosMeta, avisos:Avisos,
-                                     hechos:Hechos}, SalidaPath)
-        )
+        maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanDias)
     ;
-        Ctx0 = salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias, candidatos:Candidatos, cat:Cat, estados:Estados, par:Par,
-                          repasos_completos:RepasosOrdenados, eventos_meta:EventosMeta, avisos:Avisos, hechos:Hechos},
         plan_a_json(Ctx0, JsonTerm),
         json_write(user_output, JsonTerm, [width(0)]),
         format('~n')
+    ),
+    (   SalidaStr0 = none ->
+        true
+    ;
+        resolve(SalidaStr0, SalidaPath),
+        escribir_plan(Ctx0, SalidaPath)
     ),
     true.
 
@@ -657,7 +656,6 @@ cmd_replanificar(Opts) :-
     ;   throw(error(dato_invalido(argumentos, falta_hoy_en_replan), _))
     ),
     % --dias opcional (none por defecto). Si se pasa, entero >= 1.
-    % --dias opcional (none por defecto). Si se pasa, entero >= 1.
     opt_default(dias, KV, none, DiasStr0),
     (   DiasStr0 = none -> DiasLimit = none
     ;   (   atom_number(DiasStr0, DiasLimit),
@@ -671,6 +669,7 @@ cmd_replanificar(Opts) :-
     opt_default(resueltos, KV, none, ResPath0),
     opt_default(salida, KV, none, SalidaStr0),
     opt_default(verificaciones, KV, none, VerifPath0),
+    opt_default(json, KV, none, Json0),
     (   member(catalogo=_, KV) -> KV1 = KV
     ;   atom_concat(Prefix, 'datos/catalogo.json', CatPath),
         KV1 = [catalogo=CatPath|KV]
@@ -731,7 +730,6 @@ cmd_replanificar(Opts) :-
         )
     ),
     % Leer el plan vigente.
-    leer_plan_vigente(PlanVigPath, plan_vigente(PlanVigHoyAtom, NivelPlanVig, DiasVig, AvisosOrig)),
     leer_plan_vigente(PlanVigPath, plan_vigente(PlanVigHoyAtom, NivelPlanVig, DiasVig, AvisosOrig)),
     % Nivel: --nivel se respeta; si none, usa el del plan vigente.
     (   NivelStr0 = none -> NivelReplan = NivelPlanVig
@@ -803,15 +801,22 @@ cmd_replanificar(Opts) :-
     append(AvisosOrig, AvisosDup, AvisosTmp1),
     append(AvisosTmp1, AvisosEv, AvisosTmp2),
     append(AvisosTmp2, AvisosPend, Avisos),
-    % Imprimir avisos y dias restantes por salida estandar.
-    maplist(imprimir_aviso, Avisos),
-    maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanRestAjustado),
-    % Salida JSON.
+    % Salida: sin --json, avisos por stderr y dias por stdout (salida humana);
+    % con --json, un único documento JSON canónico por stdout. --salida
+    % escribe el archivo en ambos casos (ortogonal a --json, como en plan).
+    plan_replanificado_dict(HoyAtom, NivelReplan, DiasTodosJson, Avisos, DictPlan),
+    (   Json0 = none ->
+        maplist(imprimir_aviso, Avisos),
+        maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanRestAjustado)
+    ;
+        json_write(user_output, DictPlan, [width(0)]),
+        format('~n')
+    ),
     (   SalidaStr0 = none ->
         true
     ;
         resolve(SalidaStr0, SalidaPath),
-        escribir_plan_replanificado(HoyAtom, NivelReplan, DiasTodosJson, Avisos, SalidaPath)
+        escribir_json_dict(DictPlan, SalidaPath)
     ),
     true.
 

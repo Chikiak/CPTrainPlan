@@ -51,7 +51,8 @@ OPCIONES = {
     "parametros": ("catalogo", "parametros"),
 }
 # Subcomandos que admiten --json: la CLI emite un único documento JSON en stdout.
-SUBCOMANDOS_JSON = ("plan", "temas", "intentos", "candidatos", "parametros")
+SUBCOMANDOS_JSON = ("plan", "replanificar", "temas", "intentos",
+                    "candidatos", "parametros")
 
 # Archivos de datos que la GUI puede leer/escribir (nunca toca src/ ni config
 # más allá de mostrar los parámetros). Rutas relativas a la raíz del proyecto.
