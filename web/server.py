@@ -239,12 +239,8 @@ class Handler(BaseHTTPRequestHandler):
     def _existe_archivo(self):
         params = self._query()
         relativa = params.get("ruta") or ""
-        try:
-            full = ruta_proyecto(relativa)
-        except ValueError:
-            return self._error(400, "ruta fuera del proyecto")
-        if not (full.startswith(ruta_proyecto("datos") + os.sep)
-                or full.startswith(ruta_proyecto("config") + os.sep)):
+        full = ruta_datos_permitida(relativa)
+        if not full:
             return self._error(400, "ruta no permitida")
         if not os.path.isfile(full):
             return self._json({"ruta": relativa, "existe": False, "bytes": 0})
