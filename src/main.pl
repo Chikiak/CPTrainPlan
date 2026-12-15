@@ -56,16 +56,20 @@
 )).
 
 % Al consultarse como biblioteca (tests/all.pl) argv esta vacio y no se
-% arranca main/0 (evitaria halt(1) durante la carga). Al invocarse como
-% script (`swipl src/main.pl ...`) argv lleva el subcomando y se ejecuta igual
-% que antes; el comportamiento observable de la CLI no cambia.
+% arranca main/0. Al invocarse como script (`swipl src/main.pl ...`) argv
+% lleva el subcomando y main/0 se ejecuta como objetivo principal.
+%
+% El segundo argumento `main` es el idiom de SWI-Prolog para el objetivo de
+% entrada: si main/0 tiene exito el proceso acaba por si solo con codigo 0, y
+% si falla o lanza, con codigo distinto de cero. Evita llamar halt/1 dentro
+% de initialization/1, que en algunas versiones de SWI-Prolog se propaga como
+% excepcion e imprime "ERROR: ... Initialization goal raised exception:" en
+% stderr incluso cuando la ejecucion es correcta.
 :- initialization((   current_prolog_flag(argv, Argv),
                     Argv = [_|_]
-                ->  (   main -> halt(0)
-                    ;   halt(1)
-                    )
+                ->  main
                 ;   true
-            )).
+            ), main).
 
 main :-
     catch(main_, Error, reportar_y_salir(Error)).
