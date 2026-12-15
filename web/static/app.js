@@ -189,7 +189,7 @@ function toast(title, body, kind = "") {
 }
 
 async function api(url, opts) {
-  const r = await fetch(url, opts);
+  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(60000) });
   const d = await r.json().catch(() => ({ error: "respuesta no JSON" }));
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
   return d;
