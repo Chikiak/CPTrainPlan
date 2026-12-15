@@ -4,28 +4,19 @@
 :- use_module(library(error)).
 
 % límite_por_rating(+Par, +Rating, -Minutos): busca la fila cuyo rango contenga
-% el rating; la última fila no tiene tope superior (inf). Si el rating cae
-% en un hueco entre filas, usa el tramo inferior más cercano (mayor
-% rating_min que no excede el rating), de modo que el predicado nunca
-% falle para un rating razonable.
-% Determinista: once/1 no deja choicepoints cuando acierta una fila.
+% el rating; la última fila no tiene tope superior (inf). Lanza dato_invalido
+% si ningún tramo cubre el rating. Determinista: once/1 no deja choicepoints.
 limite_por_rating(Par, Rating, Minutos) :-
     param(Par, limite_tiempo, Tramos),
-    once(
-        (   member([Min, Max, T], Tramos),
-            (   Max = inf -> Min =< Rating
-            ;   Min =< Rating, Rating =< Max
-            ),
-            Minutos = T
-        ;   findall(Min0-T0,
-                    (   member([Min0, _Max0, T0], Tramos),
-                        Min0 =< Rating
-                    ),
-                    Tramos0),
-            Tramos0 \== [],
-            keysort(Tramos0, Ordenados),
-            last(Ordenados, _-Minutos)
-        )
+    (   once(
+            (   member([Min, Max, T], Tramos),
+                (   Max = inf -> Min =< Rating
+                ;   Min =< Rating, Rating =< Max
+                ),
+                Minutos = T
+            ))
+    ->  true
+    ;   throw(error(dato_invalido(parametros, rating_sin_tramo(Rating)), _))
     ).
 
 % rating_o_error(+Par, +Rating, -Limite): devuelve el límite del rating o

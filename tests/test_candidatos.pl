@@ -304,10 +304,16 @@ test(catalogo_real_respeta_tope_total) :-
     ;   true
     ).
 
-% ---- Huecos de la tabla de limites usados por candidatos ----
-test(limite_por_rating_cubre_huecos) :-
+% ---- Continuidad de la tabla de limites usados por candidatos ----
+test(limite_por_rating_en_tramos_continuos) :-
     cargar_parametros('config/parametros.pl', Par),
     assertion(once(limite_por_rating(Par, 1350, 30))),
     assertion(once(limite_por_rating(Par, 1650, 45))).
+
+test(limite_por_rating_sin_tramo,
+     [throws(error(dato_invalido(parametros, rating_sin_tramo(1350)), _))]) :-
+    dict_create(Par, parametros,
+                [limite_tiempo-[[0, 1000, 20], [1400, 1600, 45]]]),
+    limite_por_rating(Par, 1350, _Minutos).
 
 :- end_tests(candidatos).
