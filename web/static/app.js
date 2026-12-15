@@ -1685,10 +1685,10 @@ async function saveEditor() {
     renderDatosFiles();
     toast("Guardado", `${S.rutas[key]} · ${fmtBytes(d.bytes)}`, "ok");
     if (key === "prerrequisitos" || key === "historial") {
-      S.loaded.temas = false; S.loaded.intentos = false;
+      invalidarCache("temas"); invalidarCache("intentos");
     }
     if (key === "historial" || key === "disponibilidad" || key === "prerrequisitos") {
-      S.loaded.candidatos = false;
+      invalidarCache("candidatos");
     }
   } catch (e) {
     toast("No se pudo guardar", e.message, "error");
@@ -2015,7 +2015,7 @@ async function saveCatalogo(contenido, btn) {
       body: JSON.stringify({ contenido, ruta: S.rutas.catalogo })
     });
     await checkCatalogo();
-    S.loaded.catalogo = false;
+    invalidarCache("catalogo");
     renderDatosFiles();
     renderOverview();
     toast("Catálogo guardado", `${S.rutas.catalogo} · listo para el plan.`, "ok");
