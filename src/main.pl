@@ -81,8 +81,11 @@ reportar_y_salir(Error) :-
 
 mensaje_error(error(dato_invalido(Origen, Linea, Detalle), _), Msg) :- !,
     format(atom(Msg), '~w:~w: ~w', [Origen, Linea, Detalle]).
+% El origen del error es el archivo (o su rol) que falta: se nombra tal cual,
+% porque el mismo termino lo lanza el catalogo, el historial, la
+% disponibilidad, los parametros o el plan vigente.
 mensaje_error(error(dato_invalido(Origen, archivo_no_encontrado), _), Msg) :- !,
-    format(atom(Msg), 'no se encuentra el archivo de parámetros: ~w', [Origen]).
+    format(atom(Msg), 'no se encuentra el archivo: ~w', [Origen]).
 mensaje_error(error(dato_invalido(Origen, Detalle), _), Msg) :- !,
     format(atom(Msg), '~w: ~w', [Origen, Detalle]).
 mensaje_error(error(sintaxis_archivo(Ruta, Detalle), _), Msg) :- !,
