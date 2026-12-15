@@ -45,6 +45,12 @@ const EDITOR_FILES = ["prerrequisitos", "historial", "disponibilidad", "verifica
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function on(id, ev, fn) {
+  const el = document.getElementById(id);
+  if (!el) { console.error(`Falta el elemento #${id}`); return; }
+  el.addEventListener(ev, fn);
+}
 const pad = (n) => String(n).padStart(2, "0");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
