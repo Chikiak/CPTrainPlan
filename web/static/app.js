@@ -1758,7 +1758,6 @@ async function afterDataChange() {
   renderDatosFiles();
   renderPlanFiles();
   renderOverview();
-  syncOpcionales();
   if (S.screen === "datos") loadEditorContent();
 }
 
