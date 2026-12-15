@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
@@ -85,6 +86,10 @@ RUTAS_POR_DEFECTO = {
 }
 
 TIMEOUT_CLI_S = 900  # el plan sobre el catálogo completo puede tardar
+
+# Lock global: la CLI ejecuta swipl sobre un solo árbol de datos y no es
+# segura para concurrencia; serializa las ejecuciones de _ejecutar_cli.
+_CLI_LOCK = threading.Lock()
 
 # Umbral: por encima de estos bytes un JSON de datos/ no se deserializa
 # entero al listar planes; se lee solo lo suficiente para detectar la
@@ -431,10 +436,11 @@ def _resumen_plan(full, tamaño):
 
         t0 = time.monotonic()
         try:
-            proc = subprocess.run(
-                argv, cwd=ROOT, capture_output=True, text=True,
-                timeout=TIMEOUT_CLI_S, encoding="utf-8", errors="replace",
-            )
+            with _CLI_LOCK:
+                proc = subprocess.run(
+                    argv, cwd=ROOT, capture_output=True, text=True,
+                    timeout=TIMEOUT_CLI_S, encoding="utf-8", errors="replace",
+                )
         except subprocess.TimeoutExpired:
             return self._error(504, "la CLI tardó más de %d s" % TIMEOUT_CLI_S)
         ms = int((time.monotonic() - t0) * 1000)
