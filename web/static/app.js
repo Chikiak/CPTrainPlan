@@ -1853,7 +1853,7 @@ function invalidarCache(alcance) {
   S.loaded[alcance] = false;
 }
 
-function saveDrawer() {
+async function saveDrawer() {
   const nuevos = {};
   $$("#drawer-files [data-ruta-key]").forEach((inp) => {
     nuevos[inp.dataset.rutaKey] = inp.value.trim();
@@ -1866,7 +1866,7 @@ function saveDrawer() {
   S.rutas = nuevos;
   saveRutas();
   closeDrawer();
-  afterDataChange();
+  await afterDataChange();
   invalidarCache();
   toast("Rutas actualizadas", "Se aplican a todas las secciones.", "ok");
   if (S.screen !== "resumen") onEnter(S.screen);
