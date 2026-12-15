@@ -304,41 +304,6 @@ class Handler(BaseHTTPRequestHandler):
                 params[unquote(k)] = unquote(v)
         return params
 
-def _tiene_clave_parcial(ruta, clave, tamano_max=64 * 1024):
-    """Lee los primeros tamano_max caracteres de ruta y dice si contiene
-    la clave JSON clave, sin deserializar el archivo."""
-    try:
-        with open(ruta, "r", encoding="utf-8", errors="replace") as f:
-            parcial = f.read(tamano_max)
-    except OSError:
-        return False
-    return '"%s"' % clave in parcial
-
-
-def _resumen_plan(full, tamaño):
-    """Devuelve el resumen de plan de full si contiene la clave "dias"
-    y {}, en caso contrario. Archivos mayores al umbral de tamaño se
-    leen solo parcialmente: sin la clave "dias" no se deserializan."""
-    if tamaño >= TAMANIO_LIMITE_PLANES and not _tiene_clave_parcial(full, "dias"):
-        return {}
-    try:
-        with open(full, "r", encoding="utf-8", errors="replace") as f:
-            datos = json.load(f)
-    except Exception:
-        return {}
-    if isinstance(datos, dict) and isinstance(datos.get("dias"), list):
-        dias = datos["dias"]
-        return {
-            "hoy": datos.get("hoy"),
-            "nivel": datos.get("nivel"),
-            "dias": len(dias),
-            "items": sum(len(d.get("items") or []) for d in dias
-                         if isinstance(d, dict)),
-            "avisos": len(datos.get("avisos") or []),
-        }
-    return {}
-
-
     def _listar_planes(self):
         """Lista los planes de datos/ sin deserializar los archivos que
         no contienen un plan.
@@ -553,6 +518,41 @@ def _resumen_plan(full, tamaño):
             escritura_atomica(destino_full, f.read())
         self.log_message("fixture %s -> %s", nombre, destino)
         return self._json({"ok": True, "fixture": nombre, "destino": destino})
+
+
+def _tiene_clave_parcial(ruta, clave, tamano_max=64 * 1024):
+    """Lee los primeros tamano_max caracteres de ruta y dice si contiene
+    la clave JSON clave, sin deserializar el archivo."""
+    try:
+        with open(ruta, "r", encoding="utf-8", errors="replace") as f:
+            parcial = f.read(tamano_max)
+    except OSError:
+        return False
+    return '"%s"' % clave in parcial
+
+
+def _resumen_plan(full, tamaño):
+    """Devuelve el resumen de plan de full si contiene la clave "dias"
+    y {}, en caso contrario. Archivos mayores al umbral de tamaño se
+    leen solo parcialmente: sin la clave "dias" no se deserializan."""
+    if tamaño >= TAMANIO_LIMITE_PLANES and not _tiene_clave_parcial(full, "dias"):
+        return {}
+    try:
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            datos = json.load(f)
+    except Exception:
+        return {}
+    if isinstance(datos, dict) and isinstance(datos.get("dias"), list):
+        dias = datos["dias"]
+        return {
+            "hoy": datos.get("hoy"),
+            "nivel": datos.get("nivel"),
+            "dias": len(dias),
+            "items": sum(len(d.get("items") or []) for d in dias
+                         if isinstance(d, dict)),
+            "avisos": len(datos.get("avisos") or []),
+        }
+    return {}
 
 
 def main():
