@@ -150,6 +150,10 @@ def escritura_atomica(ruta, contenido_bytes):
         raise
 
 
+class _TipoNoAdmitido(Exception):
+    """La petición no indica Content-Type: application/json."""
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "CPTrainPlan-GUI/1.0"
     protocol_version = "HTTP/1.1"
@@ -169,6 +173,9 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": mensaje}, code)
 
     def _cuerpo_json(self):
+        tipo = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if tipo != "application/json":
+            raise _TipoNoAdmitido("415 Unsupported Media Type: se espera Content-Type: application/json")
         longitud = int(self.headers.get("Content-Length") or 0)
         if longitud == 0:
             return {}
@@ -397,6 +404,8 @@ def _resumen_plan(full, tamaño):
             if ruta == "/api/fixture-usar":
                 return self._usar_fixture()
             return self._error(404, "ruta desconocida: %s" % ruta)
+        except _TipoNoAdmitido as e:
+            return self._error(415, str(e))
         except (json.JSONDecodeError, ValueError) as e:
             return self._error(400, "%s: %s" % (type(e).__name__, e))
         except Exception as e:
