@@ -13,7 +13,35 @@ cargar_parametros(Ruta, Par) :-
         open(Ruta, read, In, [encoding(utf8)]),
         leer_hechos(In, Hechos),
         close(In)),
-    dict_create(Par, parametros, Hechos).
+    dict_create(Par, parametros, Hechos),
+    validar_tramos_limite_tiempo(Par).
+
+% Los tramos se validan en el orden del archivo. El infinito solo es válido
+% como cota superior del último tramo, por lo que nunca interviene en sumas.
+validar_tramos_limite_tiempo(Par) :-
+    (   get_dict(limite_tiempo, Par, Tramos)
+    ->  (   tramos_contiguos_ascendentes(Tramos)
+        ->  true
+        ;   throw(error(dato_invalido('config/parametros.pl', tramos_no_contiguos), _))
+        )
+    ;   true
+    ).
+
+tramos_contiguos_ascendentes([]).
+tramos_contiguos_ascendentes([[Min, Max, _]]) :-
+    tramo_ascendente(Min, Max).
+tramos_contiguos_ascendentes([[Min, Max, _], [MinSiguiente, MaxSiguiente, TSiguiente]|Resto]) :-
+    tramo_ascendente(Min, Max),
+    integer(Max),
+    MinSiguiente =:= Max + 1,
+    tramos_contiguos_ascendentes([[MinSiguiente, MaxSiguiente, TSiguiente]|Resto]).
+
+tramo_ascendente(Min, inf) :-
+    integer(Min).
+tramo_ascendente(Min, Max) :-
+    integer(Min),
+    integer(Max),
+    Min =< Max.
 
 leer_hechos(In, Hechos) :-
     read_term(In, T, []),

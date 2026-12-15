@@ -91,6 +91,25 @@ limite_caso(Par, Rating-Esperado) :-
     once(limite_por_rating(Par, Rating, Minutos)),
     assertion(Minutos = Esperado).
 
+% S12: los tramos deben ser contiguos y ascendentes al cargar parámetros.
+test(carga_rechaza_tramos_no_contiguos,
+     [throws(error(dato_invalido('config/parametros.pl', tramos_no_contiguos), _))]) :-
+    tmp_con_contenido(ParamFile,
+        'limite_tiempo(0, 1000, 20).\nlimite_tiempo(1002, inf, 30).'),
+    cargar_parametros(ParamFile, _Par).
+
+test(carga_rechaza_tramos_descendentes,
+     [throws(error(dato_invalido('config/parametros.pl', tramos_no_contiguos), _))]) :-
+    tmp_con_contenido(ParamFile,
+        'limite_tiempo(1001, inf, 30).\nlimite_tiempo(0, 1000, 20).'),
+    cargar_parametros(ParamFile, _Par).
+
+test(carga_acepta_tramo_final_infinito) :-
+    tmp_con_contenido(ParamFile,
+        'limite_tiempo(0, 1000, 20).\nlimite_tiempo(1001, inf, 30).'),
+    cargar_parametros(ParamFile, Par),
+    assertion(once(limite_por_rating(Par, 5000, 30))).
+
 % AC6: cambiar una fila en otro archivo de parámetros cambia el límite
 % sin tocar src/. Flujo CLI real con --parametros <archivo temporal>.
 test(limite_editable_sin_tocar_codigo) :-
