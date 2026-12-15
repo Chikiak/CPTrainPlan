@@ -1753,6 +1753,7 @@ async function usarFixture(nombre, destino, btn) {
 }
 
 async function afterDataChange() {
+  invalidarCache();
   await loadData();
   await refreshPlanes();
   await loadLatestPlan();
@@ -1787,6 +1788,7 @@ async function loadDemo() {
     });
     saveRutas();
     renderDrawer();
+    invalidarCache();
     S.plan = null;
     S.planRun = null;
     S.repRun = null;
