@@ -79,6 +79,8 @@ reportar_y_salir(Error) :-
     format(user_error, 'error: ~w~n', [Msg]),
     halt(1).
 
+mensaje_error(error(dato_invalido(Origen, Linea, Detalle), _), Msg) :- !,
+    format(atom(Msg), '~w:~w: ~w', [Origen, Linea, Detalle]).
 mensaje_error(error(dato_invalido(Origen, archivo_no_encontrado), _), Msg) :- !,
     format(atom(Msg), 'no se encuentra el archivo de parámetros: ~w', [Origen]).
 mensaje_error(error(dato_invalido(Origen, Detalle), _), Msg) :- !,
