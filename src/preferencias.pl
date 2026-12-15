@@ -118,7 +118,8 @@ dias_vacios(N, [Fecha|Fechas], [Disponible|Disponibles], D,
 %   (Disponible - Carga): el empaquetado de construir_plan/5 empieza siempre
 %   con el dia vacio, asi que ofrecerle la disponibilidad completa volveria a
 %   colocar problemas que ya estan en el dia y pasaria de la carga permitida.
-pase_dias(politica(sin_repasos), [], _, _, EstadosDia, [], _, EstadosDia, false).
+pase_dias(politica(sin_repasos), [], SinAsignar, _Ctx, _Previos, EstadosDia,
+          [], SinAsignar, EstadosDia, false).
 pase_dias(politica(sin_repasos), [dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
           Previos, EstadosDiaIn,
           [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
@@ -223,9 +224,24 @@ valor_puntuacion(_Clave-Candidato, Candidato).
 %   descendente (debil > banda > progresiva > variedad), con desempate por
 %   identificador: es el orden en que el plan presenta el dia (AC1, AC5).
 ordenar_lista_dia(Items, Dia, Previos, Ctx, Ordenados) :-
-    maplist(puntuacion(Dia, Previos, Ctx), Items, ParesClave),
+    maplist(preferencia_pura(Dia, Previos, Ctx), Items, ParesClave),
     keysort(ParesClave, OrdenadosPares),
     maplist(valor_puntuacion, OrdenadosPares, Ordenados).
+
+% La lista de un dia se ordena por la puntuacion ponderada pura
+% (debil > banda > progresiva > variedad), no por la clave de oferta: la
+% distancia al objetivo del dia es un criterio de OFERTA (en que orden se
+% ofrecen los candidatos al hueco), no del orden de presentacion del dia.
+preferencia_pura(Dia, Previos, Ctx, Candidato, clave(NegScore, Id)-Candidato) :-
+    Ctx = pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, _Pares),
+    Candidato = candidato(Id, Rating, _Minutos, Temas, _Grupo),
+    objetivo_dia(Dia, N, Nivel, Min, Max, Objetivo),
+    debil_componente(Estados, Temas, Debil),
+    banda_componente(Rating, Nivel, Min, Max, Banda),
+    progresiva_componente(Rating, Min, Max, Objetivo, Progresiva),
+    variedad_componente(Previos, Temas, Variedad),
+    Score is Wd * Debil + Wb * Banda + Wp * Progresiva + Wv * Variedad,
+    NegScore is -Score.
 
 % ---------------------------------------------------------------------------
 % Componentes normalizados a [0,1]
@@ -359,6 +375,24 @@ colocar_repasos_para_dia([R|Rs], RepasosCompletos, Fecha, Hueco,
 %   Motor unificado de relleno dia a dia. politica(con_repasos) coloca los repasos
 %   primero (hasta el cupo diario) y luego los nuevos; en pases repetidos no hay repasos.
 %   Par se usa para leer repaso_pct_max (cupo diario de repasos).
+%
+% politica(sin_repasos): solo candidatos nuevos, sin repasos ni eventos.
+% Repite el pase hasta que ningun candidato quepa en ningun hueco (misma
+% semantica que el antiguo rellenar/8, usado por rellenar_huecos de replan).
+rellenar_repasos(politica(sin_repasos), Par, Plan, SinAsignar, _Repasos,
+                 _RepasosCompletos, Ctx, Previos, EstadosDia,
+                 PlanFinal, Restantes, EstadosDiaFinal) :-
+    pase_dias(politica(sin_repasos), Plan, SinAsignar, Ctx, Previos,
+              EstadosDia, Plan1, SinAsignar1, EstadosDia1, Cambio),
+    (   Cambio == true, SinAsignar1 \== [] ->
+        rellenar_repasos(politica(sin_repasos), Par, Plan1, SinAsignar1, [], [],
+                         Ctx, Previos, EstadosDia1, PlanFinal, Restantes,
+                         EstadosDiaFinal)
+    ;   PlanFinal = Plan1,
+        Restantes = SinAsignar1,
+        EstadosDiaFinal = EstadosDia1
+    ).
+
 rellenar_repasos(politica(con_repasos), Par, Plan, SinAsignar, Repasos, RepasosCompletos, Ctx, Previos,
                  EstadosDia, PlanFinal, Restantes, EstadosDiaFinal) :-
     pase_dias_repasos(politica(con_repasos), Par, Plan, SinAsignar, Repasos, RepasosCompletos, Ctx,
