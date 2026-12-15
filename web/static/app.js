@@ -450,7 +450,6 @@ function renderOverview() {
     actions.innerHTML = `<button class="btn ghost" data-demo>Juego de prueba</button>
       <button class="btn primary" data-goto="plan"><svg><use href="#i-play"/></svg>Generar plan</button>`;
     body.innerHTML = onboardingHtml();
-    bindDynamic(body);
     return;
   }
 
@@ -487,7 +486,6 @@ function renderOverview() {
       <div class="col-6">${temasCard}</div>
       <div class="col-6">${recientes}</div>
     </div>`;
-  bindDynamic(body);
 }
 
 function onboardingHtml() {
@@ -803,7 +801,6 @@ function renderPlanEmptyOrSaved() {
       <p>Elige la fecha de inicio y el número de días. El nivel se deduce del historial si lo dejas vacío.</p>
       <div class="row"><button class="btn primary" data-submit-plan>Generar plan</button><button class="btn ghost" data-goto="datos">Revisar datos</button></div>
     </div></div>`;
-  bindDynamic($("plan-result"));
 }
 
 function renderSavedPlan(plan, screenKey) {
@@ -2017,12 +2014,6 @@ async function saveCatalogo(contenido, btn) {
   } finally {
     busyBtn(btn, false);
   }
-}
-
-function bindDynamic(cont) {
-  cont.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => go(b.dataset.goto));
-  cont.querySelectorAll("[data-demo]").forEach((b) => b.onclick = loadDemo);
-  cont.querySelectorAll("[data-open-files]").forEach((b) => b.onclick = openDrawer);
 }
 
 boot();
