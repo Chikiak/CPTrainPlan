@@ -1904,28 +1904,28 @@ function bindEvents() {
 
   $("plan-form").addEventListener("submit", (e) => { e.preventDefault(); runPlan(); });
   $("rep-form").addEventListener("submit", (e) => { e.preventDefault(); runReplan(); });
-  $("plan-go").onclick = () => runPlan();
-  $("rep-go").onclick = () => runReplan();
-  $("plan-load-btn").onclick = () => {
+  on("plan-go", "click", () => runPlan());
+  on("rep-go", "click", () => runReplan());
+  on("plan-load-btn", "click", () => {
     S.showPlans = !S.showPlans;
     if (S.showPlans) renderPlanList(); else renderPlanEmptyOrSaved();
-  };
+  });
 
   $("rep-vigente").onchange = () => {
     $("rep-vigente-manual").value = $("rep-vigente").value;
     renderRepEmpty();
   };
 
-  $("temas-refresh").onclick = () => loadTemas(true);
-  $("int-refresh").onclick = () => loadIntentos(true);
-  $("cand-refresh").onclick = () => loadCandidatos(true);
-  $("cat-refresh").onclick = () => loadCatalogo(true);
+  on("temas-refresh", "click", () => loadTemas(true));
+  on("int-refresh", "click", () => loadIntentos(true));
+  on("cand-refresh", "click", () => loadCandidatos(true));
+  on("cat-refresh", "click", () => loadCatalogo(true));
 
   $("temas-q").addEventListener("input", (e) => { S.temasQ = e.target.value; renderTemas(); });
   $("temas-solo-trabajables").addEventListener("change", (e) => { S.temasSolo = e.target.checked; renderTemas(); });
   $("int-q").addEventListener("input", (e) => { S.intQ = e.target.value; renderIntentos(); });
 
-  $("cand-go").onclick = () => loadCandidatos(true);
+  on("cand-go", "click", () => loadCandidatos(true));
   $("cand-nivel").addEventListener("change", () => loadCandidatos(true));
   $("cand-presets").querySelectorAll("button").forEach((b) => b.onclick = () => {
     $("cand-nivel").value = b.dataset.nivel;
@@ -1940,15 +1940,15 @@ function bindEvents() {
     updateEditorCounters();
     updateEditorReadOnly();
   });
-  $("editor-save").onclick = saveEditor;
-  $("editor-reload").onclick = () => {
+  on("editor-save", "click", saveEditor);
+  on("editor-reload", "click", () => {
     if (S.editorDirty && !confirm("Se perderán los cambios sin guardar. ¿Recargar?")) return;
     loadEditorContent();
     toast("Archivo recargado", S.rutas[S.editorFile] || "", "ok");
-  };
+  });
 
   // Catálogo: archivo
-  $("cat-file-btn").onclick = () => $("cat-file").click();
+  on("cat-file-btn", "click", () => $("cat-file").click());
   $("cat-file").addEventListener("change", (e) => {
     const f = e.target.files[0];
     if (f) readCatalogFile(f);
@@ -1960,21 +1960,21 @@ function bindEvents() {
     const f = e.dataTransfer.files[0];
     if (f) readCatalogFile(f);
   });
-  $("cat-paste-save").onclick = () => saveCatalogo($("cat-paste").value, $("cat-paste-save"));
+  on("cat-paste-save", "click", () => saveCatalogo($("cat-paste").value, $("cat-paste-save")));
 
   // Demo
-  $("demo-load").onclick = loadDemo;
-  $("demo-load-2").onclick = loadDemo;
+  on("demo-load", "click", loadDemo);
+  on("demo-load-2", "click", loadDemo);
 
   // Drawer
-  $("drawer-close").onclick = closeDrawer;
-  $("drawer-overlay").onclick = closeDrawer;
-  $("drawer-save").onclick = saveDrawer;
-  $("drawer-reset").onclick = () => {
+  on("drawer-close", "click", closeDrawer);
+  on("drawer-overlay", "click", closeDrawer);
+  on("drawer-save", "click", saveDrawer);
+  on("drawer-reset", "click", () => {
     S.rutas = Object.assign({}, S.defaults.rutas);
     renderDrawer();
     toast("Rutas restablecidas", "Pulsa Guardar rutas para aplicarlas.", "ok");
-  };
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeDrawer();
   });
