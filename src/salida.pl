@@ -160,18 +160,17 @@ escribir_json_dict(Dict, Ruta) :-
     ).
 
 % --- JSON de un tema (--json del subcomando temas) ---
-% Obj = json{tema, estado, nivel, pendientes}.
+% Obj = json{tema, estado, nivel, trabajable}.
+% trabajable es el booleano JSON directo (true/false): el tema se puede
+% trabajar. No existe el campo ambiguo pendientes, que invitaba a invertirlo.
 tema_a_json(Par, Intentos, Idx, Pares, Tema, Obj) :-
     veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
     length(Veredictos, N),
     estado_tema(Par, Veredictos, Estado),
-    (   tema_es_trabajable(Par, Tema, Pares, Intentos, Idx) -> Trabajable = si
-    ;   Trabajable = no
+    (   tema_es_trabajable(Par, Tema, Pares, Intentos, Idx) -> Trabajable = @(true)
+    ;   Trabajable = @(false)
     ),
-    (   Trabajable = si -> Pendientes = true
-    ;   Pendientes = false
-    ),
-    dict_create(Obj, json, [tema=Tema, estado=Estado, nivel=N, pendientes=Pendientes]).
+    dict_create(Obj, json, [tema=Tema, estado=Estado, nivel=N, trabajable=Trabajable]).
 
 % --- JSON de un intento (--json del subcomando intentos) ---
 % Obj = json{id, tema, veredicto, fecha}.

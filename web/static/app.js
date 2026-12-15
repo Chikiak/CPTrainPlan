@@ -1211,12 +1211,13 @@ function temasDesdeJSON(texto) {
   try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
   if (!Array.isArray(crudo)) return out;
   for (const o of crudo) {
-    const pendientes = o.pendientes === true || o.pendientes === "true";
+    // trabajable llega como booleano JSON del núcleo (trabajable = "si").
+    const trabajable = o.trabajable === true || o.trabajable === "true";
     out.push({
       tema: o.tema,
       estado: o.estado,
       intentos: Number(o.nivel || 0),
-      trabajable: pendientes ? "no" : "si"
+      trabajable: trabajable ? "si" : "no"
     });
   }
   return out;
