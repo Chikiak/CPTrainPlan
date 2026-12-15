@@ -98,8 +98,10 @@ def ruta_proyecto(relativa):
 EXTENSIONES_DATOS = (".csv", ".txt", ".json", ".pl")
 
 
-def ruta_datos_permitida(relativa):
-    """Valida una ruta de datos: dentro de datos/ o config/ y con extensión conocida."""
+def ruta_datos_permitida(relativa, escritura=False):
+    """Valida una ruta de datos: dentro de datos/ o config/ y con extensión conocida.
+    Si escritura es True, rechaza cualquier archivo de config/ con extensión .pl:
+    esos archivos solo se leen, nunca se escriben desde la GUI."""
     if not isinstance(relativa, str) or not relativa.strip():
         return None
     try:
@@ -111,6 +113,8 @@ def ruta_datos_permitida(relativa):
     if not (full.startswith(base_datos) or full.startswith(base_config)):
         return None
     if not full.endswith(EXTENSIONES_DATOS):
+        return None
+    if escritura and full.startswith(base_config) and full.endswith(".pl"):
         return None
     return full
 
@@ -439,14 +443,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "contenido debe ser texto")
         ruta = pet.get("ruta")
         if ruta:
-            full = ruta_datos_permitida(ruta)
+            full = ruta_datos_permitida(ruta, escritura=True)
             if not full:
-                return self._error(400, "ruta no permitida: %s" % ruta)
+                return self._error(403, "escritura no permitida: %s" % ruta)
             nombre = ruta
         else:
             if nombre not in ARCHIVOS_DATOS:
                 return self._error(400, "archivo no permitido: %s" % nombre)
             full = ruta_proyecto(ARCHIVOS_DATOS[nombre])
+        # Vuelve a comprobar justo antes de escribir: config/*.pl es de solo
+        # lectura desde la interfaz, aunque llegue por nombre (ARCHIVOS_DATOS).
+        base_config = ruta_proyecto("config") + os.sep
+        if full.startswith(base_config) and full.endswith(".pl"):
+            return self._error(403, "escritura no permitida: %s" % (nombre or ruta))
         escritura_atomica(full, contenido.encode("utf-8"))
         self.log_message("data escrito %s (%d bytes)", nombre, len(contenido))
         return self._json({"ok": True, "nombre": nombre,
