@@ -1273,10 +1273,7 @@ textarea.editor:focus { outline: none; border-color: var(--accent); }
 .check.is-off { opacity: 0.45; cursor: not-allowed; }
 .check.is-off input { cursor: not-allowed; }
 
-/* estado de candidatos en pantallas estrechas */
-@media (max-width: 560px) {
-  #cand-total { flex-basis: 100%; margin-top: 2px; }
-}
+          <span class="sub" id="cand-band"></span>
 
 /* cierre del panel de rutas, siempre visible */
 .drawer-head .icon-btn { border-color: var(--line); background: var(--surface-2); color: var(--text); }

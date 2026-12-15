@@ -1216,7 +1216,7 @@ function temasDesdeJSON(texto) {
     out.push({
       tema: o.tema,
       estado: o.estado,
-      intentos: Number(o.nivel || 0),
+      intentos: Number(o.intentos || 0),
       trabajable: trabajable ? "si" : "no"
     });
   }

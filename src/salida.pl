@@ -109,9 +109,9 @@ item_a_json(Ctx, candidato(Id, _Rating, Minutos, _Temas, _Grupo), Dict) :-
 % Construye el motivo de un ítem (formato: "Temas: tema=estado, ..." o "(sin_tema)").
 motivo_de_item(Par, Tags, Estados, Motivo) :-
     temas_ignorados_lista(Par, Ignorados),
-    % Estados y Tags son claves string (del JSON): member(estado(Tema,_),
-    % Estados) casa directamente con Tema string. Los ignorados vienen como
-    % atomos de los parametros, se comparan con =.
+    % Estados y Tags son atomos (normalizados en la carga): member(estado(Tema,_),
+    % Estados) casa directamente con el Tema atomo. Los ignorados tambien
+    % vienen como atomos de los parametros.
     findall(T, (member(T, Tags), \+ member(T, Ignorados)), TemasSeguidos),
     % Solo se reportan temas que tienen estado registrado; un tema sin estado
     % se omite (nunca falla, para evitar que el planificador se buclee).
@@ -160,7 +160,9 @@ escribir_json_dict(Dict, Ruta) :-
     ).
 
 % --- JSON de un tema (--json del subcomando temas) ---
-% Obj = json{tema, estado, nivel, trabajable}.
+% Obj = json{tema, estado, intentos, trabajable}. intentos es el numero de
+% intentos del tema (antes se publicaba como nivel, que confundia con el
+% rating del usuario).
 % trabajable es el booleano JSON directo (true/false): el tema se puede
 % trabajar. No existe el campo ambiguo pendientes, que invitaba a invertirlo.
 tema_a_json(Par, Intentos, Idx, Pares, Tema, Obj) :-
@@ -170,7 +172,7 @@ tema_a_json(Par, Intentos, Idx, Pares, Tema, Obj) :-
     (   tema_es_trabajable(Par, Tema, Pares, Intentos, Idx) -> Trabajable = @(true)
     ;   Trabajable = @(false)
     ),
-    dict_create(Obj, json, [tema=Tema, estado=Estado, nivel=N, trabajable=Trabajable]).
+    dict_create(Obj, json, [tema=Tema, estado=Estado, intentos=N, trabajable=Trabajable]).
 
 % --- JSON de un intento (--json del subcomando intentos) ---
 % Obj = json{id, tema, veredicto, fecha}.

@@ -96,7 +96,10 @@ DEFAULTS_GUI = {
     "banda_nivel_max": 200,
 }
 
-TIMEOUT_CLI_S = 120  # el plan sobre el catálogo completo puede tardar
+# Techo de ejecucion de la CLI: la mayoria de subcomandos acaba en segundos
+# y el plan sobre el catalogo completo necesita holgura, pero 900 s dejaba al
+# navegador colgado; 120 s corta antes y devuelve 504.
+TIMEOUT_CLI_S = 120
 
 # Lock global: la CLI ejecuta swipl sobre un solo árbol de datos y no es
 # segura para concurrencia; serializa las ejecuciones de _ejecutar_cli.

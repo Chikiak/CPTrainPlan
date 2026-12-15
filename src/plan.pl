@@ -41,9 +41,6 @@ asignar_ceros([0|T]) :- asignar_ceros(T).
 % hueco disponible que admita su coste (desempate por día menor). Usa
 % aritmética entera pura para ser rápida, determinista y terminar siempre.
 % Repite pases hasta que no se asigne ninguno.
-% Al converger, ningún candidato sin asignado cabe en el hueco restante de
-% ningún día (AC5: aprovechamiento fino). No relaja tests ni cambia topes:
-% solo rellena huecos con candidatos que ya cumplen carga <= disponibilidad.
 % plan_mejorar(+A0, +Candidatos, +Costes, +N, +Disponibles, -A)
 % Asigna candidatos no asignados (A0[c] = 0) al día con MAYOR hueco disponible
 % que admita el coste, desempate por día menor.

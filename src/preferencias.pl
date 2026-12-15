@@ -9,14 +9,15 @@
 %% Seleccion por dia: cada candidato se coloca en el dia con el MAYOR
 %% hueco disponible que admita su coste; en caso de empate gana el dia
 %% menor. Esto evita reordenar la lista de candidatos.
-%   pases. El dia que le toca a un candidato depende de la disponibilidad de
-%   todos los dias del plan y del orden de la lista, de modo que reordenar la
-%   lista no decide que problema cae en que dia: con disponibilidad heterogenea
-%   los ratings mas bajos acaban en el dia mas ancho y la dificultad por dia
-%   deja de crecer (AC2), y los temas se reparten sin control (AC3). Ademas, la
-%   posicion del candidato en la lista no es el dia que la greedy elegira ni
-%   siquiera esta acotada por N (con N=2 y cuatro candidatos, las posiciones
-%   3 y 4 daban objetivos de 1500 y 1600, fuera de banda).
+%
+% Se selecciona por dia, y no por posicion en la lista, porque el dia que le
+% toca a un candidato depende de la disponibilidad de todos los dias del plan
+% y del orden de la lista: con disponibilidad heterogenea los ratings mas
+% bajos acaban en el dia mas ancho y la dificultad por dia deja de crecer
+% (AC2), y los temas se reparten sin control (AC3). Ademas, la posicion del
+% candidato en la lista no es el dia que la greedy elegira ni siquiera esta
+% acotada por N (con N=2 y cuatro candidatos, las posiciones 3 y 4 daban
+% objetivos de 1500 y 1600, fuera de banda).
 %   Seleccionando por dia, el objetivo creciente de cada dia (progresiva) y los
 %   temas del dia anterior (variedad) son datos reales del dia que se esta
 %   rellenando, no una estimacion por posicion.

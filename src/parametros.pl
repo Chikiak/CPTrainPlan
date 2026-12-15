@@ -14,15 +14,16 @@ cargar_parametros(Ruta, Par) :-
         leer_hechos(In, Hechos),
         close(In)),
     dict_create(Par, parametros, Hechos),
-    validar_tramos_limite_tiempo(Par).
+    validar_tramos_limite_tiempo(Ruta, Par).
 
 % Los tramos se validan en el orden del archivo. El infinito solo es válido
 % como cota superior del último tramo, por lo que nunca interviene en sumas.
-validar_tramos_limite_tiempo(Par) :-
+% El error nombra el archivo realmente cargado (Ruta), no una ruta fija.
+validar_tramos_limite_tiempo(Ruta, Par) :-
     (   get_dict(limite_tiempo, Par, Tramos)
     ->  (   tramos_contiguos_ascendentes(Tramos)
         ->  true
-        ;   throw(error(dato_invalido('config/parametros.pl', tramos_no_contiguos), _))
+        ;   throw(error(dato_invalido(Ruta, tramos_no_contiguos), _))
         )
     ;   true
     ).

@@ -454,6 +454,13 @@ cmd_candidatos(Opts) :-
     ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
         KV4 = [parametros=ParamPath|KV3]
     ),
+    % El default de --resueltos se ancla a la raiz del proyecto como los
+    % demas defaults; si el usuario lo pasa explicito se usa tal cual. Antes
+    % se resolvia contra el directorio de trabajo: desde otro directorio el
+    % archivo no se encontraba y la exclusion se perdia en silencio.
+    (   member(resueltos=_, KV4) -> ResPath = ResPath0
+    ;   atom_concat(Prefix, ResPath0, ResPath)
+    ),
     cargar_contexto(KV4, [catalogo, prerrequisitos, historial, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
@@ -461,7 +468,6 @@ cmd_candidatos(Opts) :-
     get_dict(rutas, Ctx, Rutas),
     get_dict(prerrequisitos, Rutas, PrePath),
     get_dict(historial, Rutas, HistPath),
-    resolve(ResPath0, ResPath),
     leer_prerrequisitos(PrePath, Pares),
     ciclo_prerrequisitos(Pares, Ciclo),
     (   Ciclo = [] -> true
@@ -557,6 +563,11 @@ cmd_plan(Opts) :-
     ;   atom_concat(Prefix, 'config/parametros.pl', ParamPath),
         KV5 = [parametros=ParamPath|KV4]
     ),
+    % El default de --resueltos se ancla a la raiz del proyecto como los
+    % demas defaults; si el usuario lo pasa explicito se usa tal cual.
+    (   member(resueltos=_, KV5) -> ResPath = ResPath0
+    ;   atom_concat(Prefix, ResPath0, ResPath)
+    ),
     cargar_contexto(KV5, [catalogo, prerrequisitos, historial, disponibilidad, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
@@ -565,7 +576,6 @@ cmd_plan(Opts) :-
     get_dict(prerrequisitos, Rutas, PrePath),
     get_dict(historial, Rutas, HisPath),
     get_dict(disponibilidad, Rutas, DispPath),
-    resolve(ResPath0, ResPath),
     opt_default(salida, KV, none, SalidaStr0),
     opt_default(verificaciones, KV, none, VerifPath0),
     (   DiasStr0 = none ->
@@ -693,6 +703,11 @@ cmd_replanificar(Opts) :-
         KV4 = [parametros=ParamPath|KV3] ),
     (   member(historial=_, KV4) -> KV5 = KV4 ; KV5 = [historial=HisPath0|KV4] ),
     (   member(disponibilidad=_, KV5) -> KV6 = KV5 ; KV6 = [disponibilidad=none|KV5] ),
+    % El default de --resueltos se ancla a la raiz del proyecto como los
+    % demas defaults; si el usuario lo pasa explicito se usa tal cual.
+    (   member(resueltos=_, KV6) -> ResPath = ResPath0
+    ;   atom_concat(Prefix, ResPath0, ResPath)
+    ),
     cargar_contexto(KV6, [catalogo, prerrequisitos, plan_vigente, parametros], Ctx),
     get_dict(parametros, Ctx, Par),
     get_dict(catalogo, Ctx, Cat),
@@ -703,7 +718,6 @@ cmd_replanificar(Opts) :-
     get_dict(disponibilidad, Rutas, DispPath),
     get_dict(verificaciones, Rutas, VerifPath),
     get_dict(plan_vigente, Rutas, PlanVigPath),
-    resolve(ResPath0, ResPath),
     leer_prerrequisitos(PrePath, Pares),
     (   ciclo_prerrequisitos(Pares, Ciclo),
         Ciclo \== [] ->
