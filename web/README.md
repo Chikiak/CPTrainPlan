@@ -62,7 +62,7 @@ personal en `127.0.0.1`.
 
 | Endpoint | Uso |
 |---|---|
-| `GET /api/defaults` | Rutas por defecto, banderas válidas por subcomando y estado de la CLI (`swipl --version`). |
+| `GET /api/defaults` | Rutas por defecto, banderas válidas por subcomando, valores por defecto del formulario (`defaults`) y estado de la CLI (`swipl --version`). |
 | `POST /api/run` | `{subcommand, options}`. Ejecuta la CLI y devuelve `exit_code`, `stdout`, `stderr`, `ms` y el JSON de `--salida` si se pidió. |
 | `GET /api/planes` | Planes `.json` de `datos/` ordenados por fecha de modificación, con `hoy`, `nivel`, `dias`, `items` y `avisos`. |
 | `GET /api/plan?archivo=` | Contenido de un plan guardado (solo nombre seguro dentro de `datos/`). |
