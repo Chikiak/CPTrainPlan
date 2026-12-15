@@ -154,6 +154,26 @@ class _TipoNoAdmitido(Exception):
     """La petición no indica Content-Type: application/json."""
 
 
+# Estado de la CLI (swipl) detectado una vez al arrancar el servidor.
+# /api/defaults lo reutiliza: no se ejecuta `swipl --version` por petición.
+_ESTADO_CLI = None
+
+
+def _estado_cli_detectar():
+    exe = shutil.which("swipl")
+    if not exe:
+        return {"ok": False, "ruta": None, "version": None}
+    version = None
+    try:
+        salida = subprocess.run([exe, "--version"], capture_output=True,
+                                text=True, timeout=5)
+        version = (salida.stdout or salida.stderr).strip().splitlines()
+        version = version[0] if version else None
+    except Exception:
+        pass
+    return {"ok": True, "ruta": exe, "version": version}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "CPTrainPlan-GUI/1.0"
     protocol_version = "HTTP/1.1"
@@ -244,18 +264,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def _estado_cli(self):
-        exe = shutil.which("swipl")
-        if not exe:
-            return {"ok": False, "ruta": None, "version": None}
-        version = None
-        try:
-            salida = subprocess.run([exe, "--version"], capture_output=True,
-                                    text=True, timeout=5)
-            version = (salida.stdout or salida.stderr).strip().splitlines()
-            version = version[0] if version else None
-        except Exception:
-            pass
-        return {"ok": True, "ruta": exe, "version": version}
+        """Estado de swipl detectado al arrancar el servidor (caché)."""
+        return _ESTADO_CLI
 
     def _existe_archivo(self):
         params = self._query()
@@ -550,6 +560,8 @@ def main():
     ap.add_argument("--port", type=int,
                     default=int(os.environ.get("CPTRAIN_GUI_PORT", "8791")))
     args = ap.parse_args()
+    global _ESTADO_CLI
+    _ESTADO_CLI = _estado_cli_detectar()
     servidor = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print("CPTrainPlan GUI en http://127.0.0.1:%d  (raíz: %s)" % (args.port, ROOT))
     print("Ctrl+C para parar. La CLI se ejecuta sobre este mismo árbol.")
