@@ -86,6 +86,15 @@ RUTAS_POR_DEFECTO = {
 
 TIMEOUT_CLI_S = 900  # el plan sobre el catálogo completo puede tardar
 
+# Umbral: por encima de estos bytes un JSON de datos/ no se deserializa
+# entero al listar planes; se lee solo lo suficiente para detectar la
+# clave "dias".
+TAMANIO_LIMITE_PLANES = 2 * 1024 * 1024  # 2 MB
+
+# Caché de resúmenes de _listar_planes: nombre -> (mtime, resumen).
+# Evita volver a leer o deserializar archivos que no cambiaron.
+_CACHE_LISTAR_PLANES = {}
+
 
 def ruta_proyecto(relativa):
     """Resuelve una ruta relativa del proyecto y la fija dentro de ROOT."""
@@ -273,8 +282,51 @@ class Handler(BaseHTTPRequestHandler):
                 params[unquote(k)] = unquote(v)
         return params
 
+def _tiene_clave_parcial(ruta, clave, tamano_max=64 * 1024):
+    """Lee los primeros tamano_max caracteres de ruta y dice si contiene
+    la clave JSON clave, sin deserializar el archivo."""
+    try:
+        with open(ruta, "r", encoding="utf-8", errors="replace") as f:
+            parcial = f.read(tamano_max)
+    except OSError:
+        return False
+    return '"%s"' % clave in parcial
+
+
+def _resumen_plan(full, tamaño):
+    """Devuelve el resumen de plan de full si contiene la clave "dias"
+    y {}, en caso contrario. Archivos mayores al umbral de tamaño se
+    leen solo parcialmente: sin la clave "dias" no se deserializan."""
+    if tamaño >= TAMANIO_LIMITE_PLANES and not _tiene_clave_parcial(full, "dias"):
+        return {}
+    try:
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            datos = json.load(f)
+    except Exception:
+        return {}
+    if isinstance(datos, dict) and isinstance(datos.get("dias"), list):
+        dias = datos["dias"]
+        return {
+            "hoy": datos.get("hoy"),
+            "nivel": datos.get("nivel"),
+            "dias": len(dias),
+            "items": sum(len(d.get("items") or []) for d in dias
+                         if isinstance(d, dict)),
+            "avisos": len(datos.get("avisos") or []),
+        }
+    return {}
+
+
     def _listar_planes(self):
-        """Lista los JSON de datos/ con un resumen del plan, sin cargarlos enteros."""
+        """Lista los planes de datos/ sin deserializar los archivos que
+        no contienen un plan.
+
+        Lee cada JSON de datos/ y extrae un resumen solo cuando contiene
+        la clave "dias". Los archivos mayores al umbral de tamaño se leen
+        solo parcialmente: si la lectura parcial no trae la clave "dias",
+        no se deserializan. Los archivos que no cambiaron desde la
+        última petición se sirven desde la caché (nombre, mtime).
+        """
         base = ruta_proyecto("datos")
         planes = []
         if os.path.isdir(base):
@@ -284,24 +336,19 @@ class Handler(BaseHTTPRequestHandler):
                 full = os.path.join(base, nombre)
                 if not os.path.isfile(full):
                     continue
+                tamaño = os.path.getsize(full)
+                mtime = int(os.path.getmtime(full))
                 entrada = {"archivo": "datos/" + nombre, "nombre": nombre,
-                           "bytes": os.path.getsize(full),
-                           "mtime": int(os.path.getmtime(full))}
-                try:
-                    with open(full, "r", encoding="utf-8", errors="replace") as f:
-                        datos = json.load(f)
-                    if isinstance(datos, dict) and isinstance(datos.get("dias"), list):
-                        dias = datos["dias"]
-                        entrada.update({
-                            "hoy": datos.get("hoy"),
-                            "nivel": datos.get("nivel"),
-                            "dias": len(dias),
-                            "items": sum(len(d.get("items") or []) for d in dias
-                                         if isinstance(d, dict)),
-                            "avisos": len(datos.get("avisos") or []),
-                        })
-                except Exception:
-                    pass
+                           "bytes": tamaño,
+                           "mtime": mtime}
+                previo = _CACHE_LISTAR_PLANES.get(nombre)
+                if previo is not None and previo[0] == mtime:
+                    entrada.update(previo[1])
+                    planes.append(entrada)
+                    continue
+                resumen = _resumen_plan(full, tamaño)
+                _CACHE_LISTAR_PLANES[nombre] = (mtime, resumen)
+                entrada.update(resumen)
                 planes.append(entrada)
         planes.sort(key=lambda p: p["mtime"], reverse=True)
         return self._json({"planes": planes})
