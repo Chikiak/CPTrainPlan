@@ -1618,7 +1618,7 @@ async function renderParametros() {
         <div class="card-head"><h2>Etiquetas ignoradas</h2><span class="sub">no generan estado de tema</span></div>
         <div class="tags">${ignorados.length ? ignorados.map((t) => `<span class="tag">${esc(t)}</span>`).join(" ") : "<span class='faint'>—</span>"}</div>
       </div>
-      <div class="notice info"><svg><use href="#i-info"/></svg><div>Los parámetros son parte del núcleo Prolog. Para cambiarlos, edita <code>config/parametros.pl</code> en Datos y vuelve a ejecutar.</div></div>
+      <div class="notice info"><svg><use href="#i-info"/></svg><div>La configuración es de solo lectura desde la interfaz; edítala en el repositorio.</div></div>
     </div>
   </div>`;
 }
