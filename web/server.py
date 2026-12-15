@@ -180,8 +180,6 @@ class Handler(BaseHTTPRequestHandler):
                                    "subcomandos": SUBCOMANDOS,
                                    "opciones": OPCIONES,
                                    "cli": self._estado_cli()})
-            if ruta == "/api/data":
-                return self._leer_dato()
             if ruta == "/api/planes":
                 return self._listar_planes()
             if ruta == "/api/plan":
@@ -223,17 +221,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(cuerpo)))
         self.end_headers()
         self.wfile.write(cuerpo)
-
-    def _leer_dato(self):
-        nombre = self.headers.get("X-Archivo") or ""
-        if nombre not in ARCHIVOS_DATOS:
-            return self._error(400, "archivo no permitido: %s" % nombre)
-        full = ruta_proyecto(ARCHIVOS_DATOS[nombre])
-        if not os.path.isfile(full):
-            return self._json({"nombre": nombre, "contenido": "", "existe": False})
-        with open(full, "r", encoding="utf-8", errors="replace") as f:
-            return self._json({"nombre": nombre, "contenido": f.read(),
-                               "existe": True})
 
     def _estado_cli(self):
         exe = shutil.which("swipl")
