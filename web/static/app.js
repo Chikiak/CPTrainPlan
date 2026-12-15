@@ -1846,6 +1846,14 @@ function renderDrawer() {
     </div>`).join("");
 }
 
+function invalidarCache(alcance) {
+  if (!alcance) {
+    S.loaded = { temas: false, intentos: false, candidatos: false, catalogo: false };
+    return;
+  }
+  S.loaded[alcance] = false;
+}
+
 function saveDrawer() {
   const nuevos = {};
   $$("#drawer-files [data-ruta-key]").forEach((inp) => {
@@ -1860,7 +1868,7 @@ function saveDrawer() {
   saveRutas();
   closeDrawer();
   afterDataChange();
-  S.loaded = { temas: false, intentos: false, candidatos: false, catalogo: false };
+  invalidarCache();
   toast("Rutas actualizadas", "Se aplican a todas las secciones.", "ok");
   if (S.screen !== "resumen") onEnter(S.screen);
 }
