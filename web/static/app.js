@@ -981,6 +981,22 @@ function planOptions() {
   return opts;
 }
 
+let ultimaRespuestaRun = null;
+
+async function ejecutarSubcomando({ subcommand, options, contenedor, tituloError }) {
+  const d = await api("/api/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ subcommand, options })
+  });
+  ultimaRespuestaRun = d;
+  const code = d.code !== undefined ? d.code : d.exit_code;
+  if (d.error || code !== 0) throw new Error(d.error || d.stderr || "Fallo de la CLI");
+  const plan = JSON.parse(d.salida_contenido);
+  if (contenedor) contenedor.innerHTML = "";
+  return plan;
+}
+
 async function runPlan() {
   if (S.busy.plan) return;
   const opts = planOptions();
@@ -993,20 +1009,9 @@ async function runPlan() {
   busyBtn($("plan-submit"), true, "Generando…");
   $("plan-result").innerHTML = loadingHtml("Generando el plan (voraz por pases)…");
   try {
-    const d = await api("/api/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subcommand: "plan", options: opts })
-    });
-    let plan = null;
-    if (d.salida_contenido) {
-      try { plan = JSON.parse(d.salida_contenido); } catch (e) { plan = null; }
-    }
-    if (!plan) {
-      $("plan-result").innerHTML = cliError(d, "No se pudo generar el plan") + rawDetails(d);
-      return;
-    }
+    const plan = await ejecutarSubcomando({ subcommand: "plan", options: opts, contenedor: $("plan-result") });
     plan.avisos = plan.avisos || [];
+    const d = ultimaRespuestaRun;
     S.planRun = { plan, archivo: d.salida_ruta || null, cli: d, options: opts };
     renderPlanResult(d);
     revealResult($("plan-result"));
@@ -1126,19 +1131,9 @@ async function runReplan() {
   busyBtn($("rep-submit"), true, "Replanificando…");
   $("rep-result").innerHTML = loadingHtml("Recalculando los días restantes…");
   try {
-    const d = await api("/api/run", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subcommand: "replanificar", options: opts })
-    });
-    let plan = null;
-    if (d.salida_contenido) {
-      try { plan = JSON.parse(d.salida_contenido); } catch (e) { plan = null; }
-    }
-    if (!plan) {
-      $("rep-result").innerHTML = cliError(d, "No se pudo replanificar") + rawDetails(d);
-      return;
-    }
+    const plan = await ejecutarSubcomando({ subcommand: "replanificar", options: opts, contenedor: $("rep-result") });
     plan.avisos = plan.avisos || [];
+    const d = ultimaRespuestaRun;
     const preserved = plan.dias.filter((x) => x.fecha < hoy).length;
     S.repRun = { plan, cli: d, hoy, archivo: d.salida_ruta || null };
     const stats = planStats(plan);
