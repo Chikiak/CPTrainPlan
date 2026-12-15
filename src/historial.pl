@@ -32,14 +32,15 @@ par_fecha_intento(Intento, Fecha-Intento) :-
 
 
 
-% Convierte una fila del historial CSV en intento/6.
-% Con el lector CSV el numero de linea fisica no se registra (campo Linea libre).
-fila_a_intento([P,F,M,A,R], intento(P,F,Minutos,Ayuda,Resuelto,_)) :-
+% Convierte una fila del historial CSV en intento/6. Linea es el numero de
+% linea fisica de la fila en el archivo (cabecera = 1) y queda registrado en
+% el intento; los validadores lo reciben para nombrarlo en sus errores.
+fila_a_intento([P,F,M,A,R], Linea, intento(P,F,Minutos,Ayuda,Resuelto,Linea)) :-
     atom_string(Fecha, F),
-    validar_fecha(Fecha, _, _),
-    validar_minutos(Minutos, M, _, _),
-    validar_si_no(Ayuda, A, _, _),
-    validar_si_no(Resuelto, R, _, _).
+    validar_fecha(Fecha, _, Linea),
+    validar_minutos(Minutos, M, _, Linea),
+    validar_si_no(Ayuda, A, _, Linea),
+    validar_si_no(Resuelto, R, _, Linea).
 
 linea_blanca(Linea) :-
     (   Linea = "" -> true
@@ -88,11 +89,11 @@ validar_fecha(Fecha, _Archivo, _LineaNum) :-
     integer(Ano), integer(Mes), integer(Dia),
     fecha_calendario_valida(Ano, Mes, Dia),
     !.
-validar_fecha(Fecha, Archivo, _LineaNum) :-
+validar_fecha(Fecha, Archivo, LineaNum) :-
     (   fecha_formato_iso(Fecha) ->
-        throw(error(dato_invalido(Archivo, fecha_inexistente(Fecha)), _))
+        throw(error(dato_invalido(Archivo, LineaNum, fecha_inexistente(Fecha)), _))
     ;
-        throw(error(dato_invalido(Archivo, formato_no_iso(Fecha)), _))
+        throw(error(dato_invalido(Archivo, LineaNum, formato_no_iso(Fecha)), _))
     ).
 
 % Solo la forma AAAA-MM-DD: 4+2+2 dígitos separados por '-', sin el calendario.
@@ -161,15 +162,15 @@ validar_minutos(Minutos, MinStr, _Archivo, _LineaNum) :-
     integer(Minutos),
     Minutos >= 0,
     !.
-validar_minutos(_Minutos, MinStr, Archivo, _LineaNum) :-
-    throw(error(dato_invalido(Archivo, minutos_no_numericos(MinStr)), _)).
+validar_minutos(_Minutos, MinStr, Archivo, LineaNum) :-
+    throw(error(dato_invalido(Archivo, LineaNum, minutos_no_numericos(MinStr)), _)).
 
-validar_si_no(Valor, Str, Archivo, _LineaNum) :-
+validar_si_no(Valor, Str, Archivo, LineaNum) :-
     atom_string(ValorAtom, Str),
     (   ValorAtom = si -> Valor = si
     ;   ValorAtom = no -> Valor = no
     ;
-        throw(error(dato_invalido(Archivo, valor_no_si_no(Str)), _))
+        throw(error(dato_invalido(Archivo, LineaNum, valor_no_si_no(Str)), _))
     ).
 
 intento_fecha(intento(_P, F, _M, _A, _R, _L), F).

@@ -24,12 +24,14 @@ leer_disponibilidad(Archivo, Disponibilidad) :-
 
 
 
-% Convierte una fila de disponibilidad CSV en Fecha-Minutos.
-fila_a_par_disp([F,M], Fecha-Minutos) :-
+% Convierte una fila de disponibilidad CSV en Fecha-Minutos. Linea es el
+% numero de linea fisica de la fila (cabecera = 1); los validadores lo
+% reciben para nombrarlo en sus errores.
+fila_a_par_disp([F,M], Linea, Fecha-Minutos) :-
     atom_string(FechaStr, F),
-    validar_fecha_disp(FechaStr, _, _),
+    validar_fecha_disp(FechaStr, _, Linea),
     Fecha = FechaStr,
-    validar_minutos_disp(Minutos, M, _, _).
+    validar_minutos_disp(Minutos, M, _, Linea).
 
 validar_fecha_disp(FechaStr, Archivo, LineaNum) :-
     % Reutiliza la validación completa de fecha de src/historial.pl
@@ -47,8 +49,8 @@ validar_minutos_disp(Minutos, MinStr, _Archivo, _LineaNum) :-
     integer(Minutos),
     Minutos >= 0,
     !.
-validar_minutos_disp(_Minutos, MinStr, Archivo, _LineaNum) :-
-    throw(error(dato_invalido(Archivo, minutos_no_numericos(MinStr)), _)).
+validar_minutos_disp(_Minutos, MinStr, Archivo, LineaNum) :-
+    throw(error(dato_invalido(Archivo, LineaNum, minutos_no_numericos(MinStr)), _)).
 
 minutos_solo_digitos(MinStr) :-
     string_chars(MinStr, Chars),

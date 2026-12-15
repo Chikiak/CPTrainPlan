@@ -30,21 +30,23 @@ verif_fecha(Verif, Fecha-Verif) :-
 
 
 
-% Convierte una fila de verificaciones CSV en verificacion/4.
-fila_a_verif([F,T,P,R], verificacion(Fecha,Tema,Problema,Resultado)) :-
+% Convierte una fila de verificaciones CSV en verificacion/4. Linea es el
+% numero de linea fisica de la fila (cabecera = 1) y se nombra en los
+% errores; el lector sustituye el origen por la ruta del archivo.
+fila_a_verif([F,T,P,R], Linea, verificacion(Fecha,Tema,Problema,Resultado)) :-
     atom_string(Fecha, F),
-    validar_fecha(Fecha, _, _),
+    validar_fecha(Fecha, _, Linea),
     (   T \== '' -> atom_string(Tema, T)
-    ;   throw(error(dato_invalido(campo, tema_vacio_en_verif), _))
+    ;   throw(error(dato_invalido(_, Linea, tema_vacio_en_verif), _))
     ),
     (   P \== '' -> atom_string(Problema, P)
-    ;   throw(error(dato_invalido(campo, problema_vacio_en_verif), _))
+    ;   throw(error(dato_invalido(_, Linea, problema_vacio_en_verif), _))
     ),
-    validar_resultado_verif(R, Resultado, _, _).
+    validar_resultado_verif(R, Resultado, _, Linea).
 
-validar_resultado_verif(Str, Resultado, Archivo, _LineaNum) :-
+validar_resultado_verif(Str, Resultado, Archivo, LineaNum) :-
     atom_string(Atom, Str),
     (   Atom == acierto -> Resultado = acierto
     ;   Atom == fallo -> Resultado = fallo
-    ;   throw(error(dato_invalido(Archivo, resultado_no_valido_en_verif(Str)), _))
+    ;   throw(error(dato_invalido(Archivo, LineaNum, resultado_no_valido_en_verif(Str)), _))
     ).

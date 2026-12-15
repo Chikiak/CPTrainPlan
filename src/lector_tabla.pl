@@ -17,7 +17,9 @@
 %
 % Lee el archivo CSV de Ruta, ignora las líneas en blanco y comentario,
 % valida que la primera fila significativa coincida con Cabecera y convierte
-% cada fila restante con Constructor (binario: Constructor(Campos, Termino)).
+% cada fila restante con Constructor, que es ternario:
+% Constructor(Campos, Linea, Termino), donde Linea es el número de línea
+% físico de esa fila en el archivo (cabecera = 1).
 %
 % Los errores nombran el archivo y la línea concreta:
 %   - linea_mal_formada(N): la fila de la línea N no tiene las columnas de
@@ -139,14 +141,14 @@ validar_cabecera([linea(_N, Cabecera)|Cuerpo], Cabecera, Cuerpo).
 % --- construcción de términos ---------------------------------------------
 
 % Convierte una fila en su término con el Constructor. El constructor lanza
-% error(dato_invalido(Origen, Detalle), _) con el origen sin concretar (no
-% conoce la ruta); aquí se sustituye por la ruta real. Un fallo del
+% error(dato_invalido(Origen, Linea, Detalle), _) con el origen sin concretar
+% (no conoce la ruta); aquí se sustituye por la ruta real. Un fallo del
 % constructor (no una excepción) también es un error de fila y se nombra con
 % su número de línea.
 construir_termino(Ruta, Constructor, linea(N, Campos), Term) :-
-    (   catch(call(Constructor, Campos, Term),
-              error(dato_invalido(_, Detalle), Ctx),
-              throw(error(dato_invalido(Ruta, Detalle), Ctx)))
+    (   catch(call(Constructor, Campos, N, Term),
+              error(dato_invalido(_, Linea, Detalle), Ctx),
+              throw(error(dato_invalido(Ruta, Linea, Detalle), Ctx)))
     ->  true
     ;   throw(error(dato_invalido(Ruta, N, fila_rechazada(Campos)), _))
     ).

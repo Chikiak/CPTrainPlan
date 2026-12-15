@@ -17,18 +17,18 @@
 % AC1: fecha imposible rechazada en el historial (B6)
 % ---------------------------------------------------------------------------
 % Cada fecha imposible del historial hace que cmd_plan/1 lance
-% dato_invalido(_, fecha_inexistente(_)).
+% dato_invalido(_, _, fecha_inexistente(_)), con archivo y linea fisica.
 test(fecha_imposible_rechazada_historial_02_31,
-     [throws(error(dato_invalido(_, fecha_inexistente(_)), _))]) :-
+     [throws(error(dato_invalido(_, _, fecha_inexistente(_)), _))]) :-
     fecha_mala_en_historial('2026-02-31').
 test(fecha_imposible_rechazada_historial_04_31,
-     [throws(error(dato_invalido(_, fecha_inexistente(_)), _))]) :-
+     [throws(error(dato_invalido(_, _, fecha_inexistente(_)), _))]) :-
     fecha_mala_en_historial('2026-04-31').
 test(fecha_imposible_rechazada_historial_13_01,
-     [throws(error(dato_invalido(_, fecha_inexistente(_)), _))]) :-
+     [throws(error(dato_invalido(_, _, fecha_inexistente(_)), _))]) :-
     fecha_mala_en_historial('2026-13-01').
 test(fecha_imposible_rechazada_historial_11_00,
-     [throws(error(dato_invalido(_, fecha_inexistente(_)), _))]) :-
+     [throws(error(dato_invalido(_, _, fecha_inexistente(_)), _))]) :-
     fecha_mala_en_historial('2026-11-00').
 
 fecha_mala_en_historial(BadFecha) :-
@@ -56,16 +56,16 @@ fecha_mala_en_historial(BadFecha) :-
 % AC1: fecha imposible rechazada en la disponibilidad (B6)
 % ---------------------------------------------------------------------------
 test(fecha_imposible_rechazada_disponibilidad_02_31,
-     [throws(error(dato_invalido(_, fecha_inexistente(_)), _))]) :-
+     [throws(error(dato_invalido(_, _, fecha_inexistente(_)), _))]) :-
     fecha_mala_en_disponibilidad('2026-02-31').
 test(fecha_imposible_rechazada_disponibilidad_04_31,
-     [throws(error(dato_invalido(_, fecha_inexistente(_)), _))]) :-
+     [throws(error(dato_invalido(_, _, fecha_inexistente(_)), _))]) :-
     fecha_mala_en_disponibilidad('2026-04-31').
 test(fecha_imposible_rechazada_disponibilidad_13_01,
-     [throws(error(dato_invalido(_, fecha_inexistente(_)), _))]) :-
+     [throws(error(dato_invalido(_, _, fecha_inexistente(_)), _))]) :-
     fecha_mala_en_disponibilidad('2026-13-01').
 test(fecha_imposible_rechazada_disponibilidad_11_00,
-     [throws(error(dato_invalido(_, fecha_inexistente(_)), _))]) :-
+     [throws(error(dato_invalido(_, _, fecha_inexistente(_)), _))]) :-
     fecha_mala_en_disponibilidad('2026-11-00').
 
 fecha_mala_en_disponibilidad(BadFecha) :-

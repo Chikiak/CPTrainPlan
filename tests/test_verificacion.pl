@@ -300,7 +300,7 @@ test(verificacion_sin_verificaciones_coincide_con_estado_tema) :-
 % ---------------------------------------------------------------------------
 % AC8: CSV de verificaciones invalido => error.
 % ---------------------------------------------------------------------------
-test(verificacion_csv_invalido_error, [throws(error(dato_invalido(_, _), _))]):-
+test(verificacion_csv_invalido_error, [throws(error(dato_invalido(_, _, _), _))]):-
     tmp_file_stream(utf8, TmpVerif, Out),
     format(Out, 'fecha,tema,problema,resultado~n', []),
     format(Out, '2026-11-20,math,9001A,otro~n', []),

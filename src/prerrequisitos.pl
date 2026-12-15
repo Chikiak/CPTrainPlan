@@ -22,15 +22,17 @@ leer_prerrequisitos(Archivo, Pares) :-
 
 
 
-% Convierte una fila de prerrequisitos CSV en Tema-Prerrequisito.
-fila_a_par_prer(Fila, Tema-Prerrequisito) :-
+% Convierte una fila de prerrequisitos CSV en Tema-Prerrequisito. Linea es
+% el numero de linea fisica de la fila (cabecera = 1) y se nombra en los
+% errores; el lector sustituye el origen por la ruta del archivo.
+fila_a_par_prer(Fila, Linea, Tema-Prerrequisito) :-
     (   Fila = [T,P] ->
         atom_string(Tema, T),
         (   atom_length(Tema, 0) ->
-            throw(error(dato_invalido(campo, linea_prer_mal_formada), _))
+            throw(error(dato_invalido(_, Linea, linea_prer_mal_formada), _))
         ;   atom_string(Prerrequisito, P)
         )
-    ;   throw(error(dato_invalido(campo, linea_prer_mal_formada), _))
+    ;   throw(error(dato_invalido(_, Linea, linea_prer_mal_formada), _))
     ).
 
 

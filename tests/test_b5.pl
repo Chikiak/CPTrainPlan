@@ -65,7 +65,58 @@ test(disp_fecha_no_iso_mantiene_linea_fisica_real) :-
     shell(Completo, Código),
     assertion(Código = 1),
     leer_archivo(Ef, Err),
-    ( sub_string(Err, _, _, _, 'formato_no_iso') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, 'formato_no_iso') -> true ; assertion(false) ),
+    % R04: el error nombra tambien la linea fisica real (1-based, contando
+    % comentarios y lineas en blanco): la fila mala es la 5 del archivo.
+    ( sub_string(Err, _, _, _, ':5:') -> true ; assertion(false) ).
+
+% ---- R03: fila con columnas insuficientes en disponibilidad ----
+test(disp_fila_con_columnas_insuficientes_nombra_linea) :-
+    Líneas = ['# comentario inicial', '', 'fecha,minutos', '2026-11-20,30', '2026-11-21'],
+    tmp_csv(F, Líneas),
+    plan_base(Base),
+    tmp_file_stream(utf8, Ef, OE), close(OE),
+    registrar_tmp(Ef),
+    atomic_list_concat([Base, ' --disponibilidad ', F, ' 2>', Ef], Completo),
+    shell(Completo, Código),
+    assertion(Código = 1),
+    leer_archivo(Ef, Err),
+    ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
+    ( sub_string(Err, _, _, _, 'linea_mal_formada(5)') -> true ; assertion(false) ).
+
+% ---- R04: minutos no numericos en disponibilidad nombran archivo y linea ----
+test(disp_minutos_no_numericos_nombran_archivo_y_linea) :-
+    Líneas = ['# c1', '# c2', '', 'fecha,minutos', '2026-11-20,30', '2026-11-21,xx'],
+    tmp_csv(F, Líneas),
+    plan_base(Base),
+    tmp_file_stream(utf8, Ef, OE), close(OE),
+    registrar_tmp(Ef),
+    atomic_list_concat([Base, ' --disponibilidad ', F, ' 2>', Ef], Completo),
+    shell(Completo, Código),
+    assertion(Código = 1),
+    leer_archivo(Ef, Err),
+    ( sub_string(Err, _, _, _, F) -> true ; assertion(false) ),
+    ( sub_string(Err, _, _, _, ':6:') -> true ; assertion(false) ),
+    ( sub_string(Err, _, _, _, 'minutos_no_numericos') -> true ; assertion(false) ).
+
+% ---- R04: minutos no numericos en historial nombran archivo y linea ----
+test(hist_minutos_no_numericos_nombran_archivo_y_linea) :-
+    Líneas = ['problema,fecha,minutos,ayuda,resuelto',
+              '1850A,2026-11-20,15,no,si',
+              '1850B,2026-11-21,-5,no,si'],
+    tmp_csv(F, Líneas),
+    tmp_file_stream(utf8, Ef, OE), close(OE),
+    registrar_tmp(Ef),
+    atomic_list_concat([
+        'swipl -q src/main.pl intentos --catalogo tests/fixtures/catalogo_mini.json --historial ',
+        F, ' 2>', Ef
+    ], Completo),
+    shell(Completo, Código),
+    assertion(Código = 1),
+    leer_archivo(Ef, Err),
+    ( sub_string(Err, _, _, _, F) -> true ; assertion(false) ),
+    ( sub_string(Err, _, _, _, ':3:') -> true ; assertion(false) ),
+    ( sub_string(Err, _, _, _, 'minutos_no_numericos(-5)') -> true ; assertion(false) ).
 
 test(disp_sin_cabecera_se_rechaza) :-
     Líneas = ['2026-11-20,30'],
