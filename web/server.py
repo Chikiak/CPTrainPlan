@@ -85,7 +85,7 @@ RUTAS_POR_DEFECTO = {
     "parametros": "config/parametros.pl",
 }
 
-TIMEOUT_CLI_S = 900  # el plan sobre el catálogo completo puede tardar
+TIMEOUT_CLI_S = 120  # el plan sobre el catálogo completo puede tardar
 
 # Lock global: la CLI ejecuta swipl sobre un solo árbol de datos y no es
 # segura para concurrencia; serializa las ejecuciones de _ejecutar_cli.
