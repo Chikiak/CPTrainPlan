@@ -86,6 +86,16 @@ RUTAS_POR_DEFECTO = {
     "parametros": "config/parametros.pl",
 }
 
+# Valores por defecto que muestra el formulario de la GUI. Reflejan los
+# parámetros del proyecto (horizonte N = 14 días; dificultad de problemas
+# nuevos entre nivel+100 y nivel+200) y se publican en /api/defaults porque
+# es lo que consume el frontend al cargar.
+DEFAULTS_GUI = {
+    "dias_por_defecto": 14,
+    "banda_nivel_min": 100,
+    "banda_nivel_max": 200,
+}
+
 TIMEOUT_CLI_S = 120  # el plan sobre el catálogo completo puede tardar
 
 # Lock global: la CLI ejecuta swipl sobre un solo árbol de datos y no es
@@ -221,6 +231,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"rutas": RUTAS_POR_DEFECTO,
                                    "subcomandos": SUBCOMANDOS,
                                    "opciones": OPCIONES,
+                                   "defaults": DEFAULTS_GUI,
                                    "cli": self._estado_cli()})
             if ruta == "/api/planes":
                 return self._listar_planes()
@@ -235,9 +246,7 @@ class Handler(BaseHTTPRequestHandler):
             if ruta == "/api/meta":
                 return self._json({"archivos_datos": ARCHIVOS_DATOS,
                                    "destinos_demo": sorted(DESTINOS_DEMO),
-                                   "defaults": {"dias_por_defecto": 14,
-                                                "banda_nivel_min": 100,
-                                                "banda_nivel_max": 200}})
+                                   "defaults": DEFAULTS_GUI})
             return self._error(404, "ruta desconocida: %s" % ruta)
         except Exception as e:  # la GUI muestra el error, no se cae
             return self._error(500, "%s: %s" % (type(e).__name__, e))
