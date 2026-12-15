@@ -138,7 +138,6 @@ function normTipo(t) {
 }
 
 const TIPO_LABEL = { nuevo: "Nuevo", repaso: "Repaso", simulacro: "Simulacro", verificacion: "Verificación" };
-const ESTADO_LABEL = { hecho: "Hecho", pendiente: "Pendiente" };
 
 function tipoBadge(tipo) {
   const t = normTipo(tipo);
@@ -1277,7 +1276,6 @@ function missingInputsHtml(que) {
   const faltan = [];
   if (!S.files.prerrequisitos.existe) faltan.push(S.rutas.prerrequisitos);
   if (!S.files.historial.existe) faltan.push(S.rutas.historial);
-  if (que === "intentos" && !S.files.historial.existe) faltan.push(S.rutas.historial);
   const uniq = [...new Set(faltan)];
   return `<div class="empty">
     <svg><use href="#i-folder"/></svg>
