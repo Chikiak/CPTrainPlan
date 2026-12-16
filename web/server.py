@@ -231,10 +231,17 @@ class Handler(BaseHTTPRequestHandler):
             if ruta.startswith("/static/"):
                 return self._servir_estatico(ruta[len("/static/"):])
             if ruta == "/api/defaults":
+                # defaults anidado (contrato documentado en web/README.md) y,
+                # además, las tres claves planas: la GUI lee
+                # S.defaults.dias_por_defecto y S.defaults.banda_nivel_min/max
+                # directamente desde la raíz de la respuesta.
                 return self._json({"rutas": RUTAS_POR_DEFECTO,
                                    "subcomandos": SUBCOMANDOS,
                                    "opciones": OPCIONES,
                                    "defaults": DEFAULTS_GUI,
+                                   "dias_por_defecto": DEFAULTS_GUI["dias_por_defecto"],
+                                   "banda_nivel_min": DEFAULTS_GUI["banda_nivel_min"],
+                                   "banda_nivel_max": DEFAULTS_GUI["banda_nivel_max"],
                                    "cli": self._estado_cli()})
             if ruta == "/api/planes":
                 return self._listar_planes()
