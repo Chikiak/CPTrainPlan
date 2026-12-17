@@ -109,18 +109,28 @@ function fileDefs() {
   };
   const out = [];
   for (const [key, nombre] of Object.entries(archivos)) {
+    // /api/meta publica las claves con extensión (historial.csv); la GUI
+    // trabaja con claves sin extensión (S.rutas, S.files, EDITOR_FILES), que
+    // son también las que usan las etiquetas de ui. Se normaliza aquí.
+    const bare = key.replace(/\.[^./]+$/, "");
     out.push({
-      key,
-      label: (ui[key] || {}).label || key,
-      kind: (ui[key] || {}).kind || "",
-      req: !!(ui[key] || {}).req,
+      key: bare,
+      label: (ui[bare] || {}).label || bare,
+      kind: (ui[bare] || {}).kind || "",
+      req: !!(ui[bare] || {}).req,
       nombre
     });
   }
-  if (!archivos.catalogo) {
+  if (!out.some((f) => f.key === "catalogo")) {
     out.push({ key: "catalogo", label: "Catálogo", kind: "json", req: true, nombre: ui.catalogo.nombre });
   }
   return out;
+}
+
+// Ruta canónica de un archivo de datos según /api/meta (por clave sin extensión).
+function archivoNombre(key) {
+  const f = fileDefs().find((x) => x.key === key);
+  return (f && f.nombre) || key;
 }
 
 function fmtMs(ms) {
@@ -1652,7 +1662,7 @@ function loadEditorContent() {
   const st = S.files[key] || {};
   const contenido = st.contenido || "";
   $("editor").value = contenido;
-  $("editor-sub").textContent = key === "parametros" ? S.rutas.parametros : S.rutas[key] || (S.meta?.archivos_datos?.[key] || "");
+  $("editor-sub").textContent = key === "parametros" ? S.rutas.parametros : S.rutas[key] || archivoNombre(key);
   $("editor").readOnly = key === "parametros";
   $("editor-note").textContent = st.existe ? "" : "el archivo no existe todavía";
   S.editorDirty = false;
@@ -1676,7 +1686,7 @@ async function saveEditor() {
   try {
     const d = await api("/api/data", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre: S.meta?.archivos_datos?.[key] || key, ruta: S.rutas[key], contenido })
+      body: JSON.stringify({ nombre: archivoNombre(key), ruta: S.rutas[key], contenido })
     });
     S.files[key] = { existe: true, contenido, bytes: d.bytes || contenido.length };
     S.editorDirty = false;
