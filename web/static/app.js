@@ -1033,7 +1033,11 @@ async function runPlan() {
     revealResult($("plan-result"));
     if (d.exit_code === 0) {
       toast("Plan generado", `${plan.dias.length} días · ${planStats(plan).items} problemas.`, "ok");
+      // El plan recién generado pasa a ser el vigente: sin esto el Resumen
+      // seguía mostrando "no hay plan" hasta recargar la página.
+      S.plan = { data: plan, archivo: d.salida_ruta || (S.plan && S.plan.archivo) || null };
       await refreshPlanes();
+      if (S.screen === "resumen") renderOverview();
     } else {
       toast("El plan terminó con errores", "Revisa los avisos y el stderr.", "warn");
     }
@@ -1095,6 +1099,7 @@ function renderPlanList() {
       S.plan = { data, archivo: d.archivo };
       S.planRun = null;
       renderSavedPlan(data, "plan");
+      if (S.screen === "resumen") renderOverview();
       toast("Plan cargado", d.archivo, "ok");
     } catch (e) {
       toast("No se pudo abrir el plan", e.message, "error");
@@ -1164,6 +1169,12 @@ async function runReplan() {
     $("rep-result").innerHTML = html;
     bindPlanView($("rep-result"), "replanificar");
     revealResult($("rep-result"));
+    if (d.exit_code === 0) {
+      // Igual que al generar: el resultado pasa a ser el plan vigente del
+      // Resumen sin necesidad de recargar la página.
+      S.plan = { data: plan, archivo: d.salida_ruta || (S.plan && S.plan.archivo) || null };
+      if (S.screen === "resumen") renderOverview();
+    }
     await refreshPlanes();
     toast("Plan replanificado", `${preserved} días conservados · ${stats.items} problemas.`, "ok");
   } catch (e) {
