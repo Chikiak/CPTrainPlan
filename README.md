@@ -74,3 +74,60 @@ Hay una GUI local sobre la CLI, sin tocar la lógica del núcleo: `python3 web/s
 4. Declara `datos/disponibilidad.csv` con las columnas `fecha,minutos` (una por día del plan).
 5. Ejecuta el plan:
    `swipl src/main.pl plan [--nivel <nivel>] --hoy <fecha> [--dias <N>] [--salida <archivo.json>]`
+
+## Guía rápida de prueba
+
+Comandos listos para copiar y pegar. Ejecútalos desde la raíz del proyecto.
+
+### Requisitos
+- SWI-Prolog instalado (`swipl --version`)
+- Conexión a internet solo para bajar el catálogo la primera vez
+
+### 1. Bajar el catálogo de Codeforces
+```bash
+curl -sSL "https://codeforces.com/api/problemset.problems" -o datos/catalogo.json
+```
+
+### 2. Ver el resumen del catálogo
+```bash
+swipl src/main.pl catalogo --catalogo datos/catalogo.json
+```
+
+### 3. Probar con el perfil de prueba incluido
+El repo trae `datos/perfil_prueba/` listo para usar.
+
+```bash
+swipl src/main.pl intentos \
+  --catalogo datos/catalogo.json \
+  --historial datos/perfil_prueba/historial.csv
+```
+
+```bash
+swipl src/main.pl temas \
+  --catalogo datos/catalogo.json \
+  --prerrequisitos datos/perfil_prueba/prerrequisitos.csv \
+  --historial datos/perfil_prueba/historial.csv
+```
+
+```bash
+swipl src/main.pl plan \
+  --catalogo datos/catalogo.json \
+  --prerrequisitos datos/perfil_prueba/prerrequisitos.csv \
+  --historial datos/perfil_prueba/historial.csv \
+  --disponibilidad datos/perfil_prueba/disponibilidad.csv \
+  --hoy 2026-11-24 --dias 14 \
+  --salida datos/perfil_prueba/plan_prueba.json
+```
+
+### 4. Correr las pruebas unitarias
+```bash
+swipl -q -g run_tests -t halt tests/all.pl
+```
+
+### 5. Interfaz web (opcional)
+```bash
+python3 web/server.py --port 8791
+# Abre http://127.0.0.1:8791
+```
+
+Cada subcomando escribe en `stderr` una línea que empieza por `error:` y termina con código `1` si algo falla.

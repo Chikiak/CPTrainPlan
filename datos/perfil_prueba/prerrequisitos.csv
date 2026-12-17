@@ -1,0 +1,15 @@
+# Perfil de prueba CPTrainPlan — prerrequisitos tema -> prerrequisito
+tema,prerrequisito
+dp,math
+greedy,math
+graphs,dp
+trees,graphs
+binary search,sortings
+two pointers,sortings
+data structures,math
+number theory,math
+combinatorics,math
+geometry,math
+implementation,math
+strings,math
+brute force,math
