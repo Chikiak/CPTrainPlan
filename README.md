@@ -65,25 +65,17 @@ El JSON del plan es determinista (RNF-5): dos ejecuciones con las mismas entrada
 
 Hay una GUI local sobre la CLI, sin tocar la lógica del núcleo: `python3 web/server.py --port 8791` y se abre en `http://127.0.0.1:8791`. Solo escucha en `127.0.0.1` (herramienta personal) y no necesita dependencias externas ni conexión a internet. Nueve pantallas cubren todo el flujo: resumen del plan vigente, generación del plan, replanificación, temas, intentos, candidatos, catálogo, parámetros y edición de los CSV de entrada (incluye `datos/verificaciones.csv`), además de la carga de fixtures de prueba. Cada ítem del plan muestra su `tipo` (`nuevo`, `repaso`, `simulacro`, `verificación`) y su `estado` (`hecho`/`pendiente`); los `avisos` del JSON y de stderr se destacan. Véase `web/README.md` para la guía de uso y la API.
 
-## Cómo usar
+## Cómo usar (inicio rápido)
 
-1. Descarga `datos/catalogo.json` desde la API de Codeforces:
-   `https://codeforces.com/api/problemset.problems`
-2. Edita `datos/prerrequisitos.csv` con las relaciones tema → prerrequisito (cabecera: `tema,prerrequisito`; comentarios con `#`).
-3. Anota intentos en `datos/historial.csv` con las cinco columnas: `problema,fecha,minutos,ayuda,resuelto`.
-4. Declara `datos/disponibilidad.csv` con las columnas `fecha,minutos` (una por día del plan).
-5. Ejecuta el plan:
-   `swipl src/main.pl plan [--nivel <nivel>] --hoy <fecha> [--dias <N>] [--salida <archivo.json>]`
-
-## Guía rápida de prueba
-
-Comandos listos para copiar y pegar. Ejecútalos desde la raíz del proyecto.
+Los archivos de entrada ya vienen incluidos en la raíz de `datos/` con un **perfil de prueba listo para usar**, así que puedes probar todo de inmediato sin configurar rutas.
 
 ### Requisitos
 - SWI-Prolog instalado (`swipl --version`)
-- Conexión a internet solo para bajar el catálogo la primera vez
+- Python 3 para la GUI web
+- Conexión a internet solo la primera vez para bajar el catálogo de Codeforces
 
 ### 1. Bajar el catálogo de Codeforces
+El catálogo no se versiona en el repo. Bajalo una vez:
 ```bash
 curl -sSL "https://codeforces.com/api/problemset.problems" -o datos/catalogo.json
 ```
@@ -93,39 +85,92 @@ curl -sSL "https://codeforces.com/api/problemset.problems" -o datos/catalogo.jso
 swipl src/main.pl catalogo --catalogo datos/catalogo.json
 ```
 
-### 3. Probar con el perfil de prueba incluido
-El repo trae `datos/perfil_prueba/` listo para usar.
-
+### 3. Ver los intentos del perfil de prueba
 ```bash
-swipl src/main.pl intentos \
-  --catalogo datos/catalogo.json \
-  --historial datos/perfil_prueba/historial.csv
+swipl src/main.pl intentos --catalogo datos/catalogo.json --historial datos/historial.csv
 ```
 
+### 4. Ver el estado de los temas
 ```bash
 swipl src/main.pl temas \
   --catalogo datos/catalogo.json \
-  --prerrequisitos datos/perfil_prueba/prerrequisitos.csv \
-  --historial datos/perfil_prueba/historial.csv
+  --prerrequisitos datos/prerrequisitos.csv \
+  --historial datos/historial.csv
 ```
 
+### 5. Generar un plan de entrenamiento
 ```bash
 swipl src/main.pl plan \
   --catalogo datos/catalogo.json \
-  --prerrequisitos datos/perfil_prueba/prerrequisitos.csv \
-  --historial datos/perfil_prueba/historial.csv \
-  --disponibilidad datos/perfil_prueba/disponibilidad.csv \
+  --prerrequisitos datos/prerrequisitos.csv \
+  --historial datos/historial.csv \
+  --disponibilidad datos/disponibilidad.csv \
   --hoy 2026-11-24 --dias 14 \
-  --salida datos/perfil_prueba/plan_prueba.json
+  --salida datos/plan.json
 ```
+El nivel se deduce solo del historial. El plan queda guardado en `datos/plan.json`.
 
-### 4. Correr las pruebas unitarias
+### 6. Probar la interfaz web (GUI)
 ```bash
+python3 web/server.py --port 8791
+# Abre http://127.0.0.1:8791
+```
+La GUI lee automáticamente los archivos de `datos/` (catálogo, prerrequisitos, historial, disponibilidad), así que no tienes que configurar rutas. Ve a la pantalla **Plan**, elige `hoy` y `días`, y genera.
+
+---
+
+## Crear tu propio perfil y dejarlo por defecto
+
+Si quieres usar tus propios datos en lugar del perfil de prueba, solo tienes que editar los archivos que ya están en `datos/`:
+
+| Archivo | Qué contiene | Cómo editarlo |
+|---------|--------------|---------------|
+| `datos/prerrequisitos.csv` | Relaciones tema → prerrequisito | Cabecera `tema,prerrequisito`; comentarios con `#` |
+| `datos/historial.csv` | Historial de intentos | Cabecera `problema,fecha,minutos,ayuda,resuelto` |
+| `datos/disponibilidad.csv` | Minutos disponibles por día | Cabecera `fecha,minutos` (una fila por día) |
+
+Pasos:
+1. Edita los CSV en `datos/` con tus propios datos.
+2. Descarga el catálogo si no lo tienes: `curl -sSL "https://codeforces.com/api/problemset.problems" -o datos/catalogo.json`.
+3. Ejecuta los subcomandos como se muestra arriba, o abre la GUI con `python3 web/server.py --port 8791`.
+
+Si prefieres guardar varios perfiles en carpetas aparte (por ejemplo `datos/perfil_juan/`), solo tienes que pasar las rutas con los flags `--catalogo`, `--prerrequisitos`, `--historial`, `--disponibilidad` en la CLI, o cambiarlas en el panel **"Archivos de trabajo"** de la GUI.
+
+---
+
+## Comandos listos para copiar y pegar
+
+Desde la raíz del proyecto:
+
+```bash
+# 1. Catálogo
+curl -sSL "https://codeforces.com/api/problemset.problems" -o datos/catalogo.json
+
+# 2. Resumen del catálogo
+swipl src/main.pl catalogo --catalogo datos/catalogo.json
+
+# 3. Intentos
+swipl src/main.pl intentos --catalogo datos/catalogo.json --historial datos/historial.csv
+
+# 4. Temas
+swipl src/main.pl temas \
+  --catalogo datos/catalogo.json \
+  --prerrequisitos datos/prerrequisitos.csv \
+  --historial datos/historial.csv
+
+# 5. Plan de 14 días (nivel deducido del historial)
+swipl src/main.pl plan \
+  --catalogo datos/catalogo.json \
+  --prerrequisitos datos/prerrequisitos.csv \
+  --historial datos/historial.csv \
+  --disponibilidad datos/disponibilidad.csv \
+  --hoy 2026-11-24 --dias 14 \
+  --salida datos/plan.json
+
+# 6. Pruebas unitarias
 swipl -q -g run_tests -t halt tests/all.pl
-```
 
-### 5. Interfaz web (opcional)
-```bash
+# 7. GUI web
 python3 web/server.py --port 8791
 # Abre http://127.0.0.1:8791
 ```
