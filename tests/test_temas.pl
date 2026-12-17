@@ -218,8 +218,10 @@ test(error_linea_de_prerrequisitos) :-
         ( borrar_si_existe(Tmp2), borrar_si_existe(TmpOut2), borrar_si_existe(TmpErr2) )).
 
 % ---- AC8: borrador real leido sin error y sin ciclos, 22 pares ----
+% Lee la fixture versionada, no datos/: el borrador de trabajo lo edita el
+% usuario (también desde la GUI) y su contenido no es estable.
 test(borrador_de_prerrequisitos_es_valido) :-
-    leer_prerrequisitos('datos/prerrequisitos.csv', Pares),
+    leer_prerrequisitos('tests/fixtures/prerrequisitos_borrador.csv', Pares),
     assertion(length(Pares, 22)),
     ciclo_prerrequisitos(Pares, Ciclo),
     assertion(Ciclo = []),
