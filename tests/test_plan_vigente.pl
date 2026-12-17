@@ -127,12 +127,13 @@ test(item_hecho_si_hay_intento) :-
     % plan_a_json/11: un dia con 4 problemas reales, Hechos=['2001A','2009A'].
     % (plan_a_json/11 produce átomos: estado=hecho|pendiente)
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Dia = dia(1, '2026-11-23', 30, 80,
               [candidato('2001A', 900, 20, ['math'], con_tema),
                candidato('2009A', 900, 20, ['strings'], con_tema),
                candidato('2003A', 1000, 25, ['greedy'], con_tema),
                candidato('2004A', 1050, 30, ['graphs'], con_tema)]),
-    plan_a_json('2026-11-23', 1200, [Dia], _, Cat, [], [], [], [], ['2001A','2009A'], Dict),
+    plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:[Dia], candidatos:_, cat:Cat, estados:[], par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:['2001A','2009A']}, Dict),
     get_dict(dias, Dict, [DiaJson]),
     get_dict(items, DiaJson, Items),
     % Estados en orden de los items: hecho, hecho, pendiente, pendiente (átomos).
@@ -246,7 +247,8 @@ test(json_aditivo_compatible) :-
     maplist(items_estados_validos, Dias),
     % Orden de serializacion: estado es el ultimo campo de cada objeto item.
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
-    item_a_json([], Cat, [], [], [], [],
+    cargar_parametros('config/parametros.pl', Par),
+    item_a_json(salida_ctx{cat:Cat, estados:[], par:Par, repasos_completos:[], eventos_meta:[], hechos:[]},
                 candidato('2001A', 900, 20, ['math'], con_tema), DictItem),
     atom_json_dict(SItem, DictItem, [as(string)]),
     assertion(sub_string(SItem, _, _, _, '"estado":')),
@@ -260,14 +262,16 @@ plan_a_json_compat7 :-
     Hoy = '2026-11-23',
     Dia = dia(1, Hoy, 30, 30, [candidato('2001A', 900, 20, ['math'], con_tema)]),
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
-    plan_a_json(Hoy, 1200, [Dia], _, Cat, [], Dict7),
+    cargar_parametros('config/parametros.pl', Par),
+    plan_a_json(salida_ctx{hoy:Hoy, nivel:1200, plan_dias:[Dia], candidatos:_, cat:Cat, estados:[], par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict7),
     get_dict(hoy, Dict7, Hoy).
 
 plan_a_json_compat8 :-
     Hoy = '2026-11-23',
     Dia = dia(1, Hoy, 30, 30, [candidato('2001A', 900, 20, ['math'], con_tema)]),
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
-    plan_a_json(Hoy, 1200, [Dia], _, Cat, [], [], Dict8),
+    cargar_parametros('config/parametros.pl', Par),
+    plan_a_json(salida_ctx{hoy:Hoy, nivel:1200, plan_dias:[Dia], candidatos:_, cat:Cat, estados:[], par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict8),
     get_dict(hoy, Dict8, Hoy).
 
 % ---------------------------------------------------------------------------

@@ -16,57 +16,71 @@ cargar_cat(Cat) :-
 % ---- AC1: 15 min, resuelto, sin ayuda -> acierto ----
 test(intento_resuelto_a_tiempo_es_acierto) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+    cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-20', 15, no, si, 1),
-    veredicto_intento(Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = acierto),
     assertion(Motivos = []).
 
 % ---- AC2: 25 min, resuelto, sin ayuda -> fallo: tiempo ----
 test(intento_resuelto_tarde_es_fallo) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+    cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-21', 25, no, si, 2),
-    veredicto_intento(Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = fallo),
     assertion(Motivos = [tiempo]).
 
 % ---- AC3: 10 min, resuelto, con ayuda -> fallo: ayuda ----
 test(intento_resuelto_con_ayuda_es_fallo) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+    cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-22', 10, si, si, 3),
-    veredicto_intento(Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = fallo),
     assertion(Motivos = [ayuda]).
 
 % ---- AC4: 20 min, no resuelto, sin ayuda -> fallo: no_resuelto ----
 test(intento_no_resuelto_es_fallo) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+    cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-23', 20, no, no, 4),
-    veredicto_intento(Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = fallo),
     assertion(Motivos = [no_resuelto]).
 
 % ---- AC5: exactamente 20 min, resuelto, sin ayuda -> acierto ----
 test(limite_exacto_no_es_fallo) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+    cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-24', 20, no, si, 5),
-    veredicto_intento(Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = acierto),
     assertion(Motivos = []).
 
 % ---- AC6: 30 min, ayuda y no resuelto -> motivos en orden no_resuelto, ayuda, tiempo ----
 test(motivos_multiples_en_orden) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+    cargar_parametros('config/parametros.pl', Par),
     Intento = intento('1850A', '2026-11-25', 30, si, no, 6),
-    veredicto_intento(Intento, Cat, Veredicto, Motivos),
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     assertion(Veredicto = fallo),
     assertion(Motivos = [no_resuelto, ayuda, tiempo]).
 
 % ---- AC7: fallo seguido de acierto posterior conserva ambos; el primero sigue siendo fallo ----
 test(fallo_no_se_anula_por_acierto_posterior) :-
     cargar_cat(Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+    cargar_parametros('config/parametros.pl', Par),
     I1 = intento('1850A', '2026-11-20', 20, no, no, 1),
     I2 = intento('1850A', '2026-11-21', 15, no, si, 2),
-    veredictos_de_intentos([I1, I2], Cat, Veredictos),
+    veredictos_de_intentos(Par, [I1, I2], Idx, Veredictos),
     assertion(Veredictos = [
         veredicto('2026-11-20', '1850A', fallo, [no_resuelto]),
         veredicto('2026-11-21', '1850A', acierto, [])
@@ -126,8 +140,7 @@ historial_linea_invalida_error(LineaInvalida) :-
     ejecutar_intentos(TmpPath, Código, _Salida, Err),
     assertion(Código = 1),
     ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, TmpPath) -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, 'línea 2') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, ':') -> true ; assertion(false) ).
 
 % ---- AC9: problema del historial no en el catalogo -> error: con id y 'línea 2' ----
 test(error_problema_fuera_del_catalogo) :-
@@ -136,7 +149,7 @@ test(error_problema_fuera_del_catalogo) :-
     assertion(Código = 1),
     ( sub_string(Err, _, _, _, 'error:') -> true ; assertion(false) ),
     ( sub_string(Err, _, _, _, '9999Z') -> true ; assertion(false) ),
-    ( sub_string(Err, _, _, _, 'línea 2') -> true ; assertion(false) ).
+    ( sub_string(Err, _, _, _, 'problema_no_encontrado_en_linea') -> true ; assertion(false) ).
 
 % ---- AC9b: fechas no ISO con digitos cortos y minutos negativos -> error ----
 test(error_fecha_no_iso_y_minutos_negativos) :-

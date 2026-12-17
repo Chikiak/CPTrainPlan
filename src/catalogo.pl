@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Lectura del catálogo de Codeforces: identificadores, enlaces y excluir
 % problemas sin rating.
 % Forma esperada del JSON: {"status":"OK","result":{"problems":[...]}}
@@ -16,11 +17,11 @@ cargar_catalogo(Archivo, Catalogo) :-
     (   exists_file(Archivo) ->
         setup_call_cleanup(
             open(Archivo, read, In, [encoding(utf8)]),
-            json_read_dict(In, Catalogo),
+            catch(json_read_dict(In, Catalogo), error(syntax_error(Formal), _),
+                  throw(error(sintaxis_archivo(Archivo, Formal), _))),
             close(In))
     ;
-        format(user_error, 'error: no se encuentra el archivo de catálogo: ~s~n', [Archivo]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
 % Un problema es un diccionario del array "result.problems".
@@ -43,7 +44,10 @@ problema_rating(P, Rating) :-
     get_dict(rating, P, Rating).
 
 problema_tags(P, Tags) :-
-    get_dict(tags, P, Tags).
+    get_dict(tags, P, Tags0),
+    maplist(atomizar_tag, Tags0, Tags).
+
+atomizar_tag(Tag, Atom) :- atom_string(Atom, Tag).
 
 problema_nombre(P, Nombre) :-
     get_dict(name, P, Nombre).
@@ -90,3 +94,22 @@ list_min_max([H|T], MinAcc, MaxAcc, Min, Max) :-
 find_problema(Catalogo, Id, P) :-
     problemas_lista(Catalogo, Lista),
     once((member(P, Lista), problema_id(P, Id))).
+
+% problema_o_error(+Catalogo, +Id, -Problema): devuelve el problema o lanza
+% dato_invalido(catalogo, problema_desconocido(Id)) cuando no se encuentra.
+problema_o_error(Cat, Id, P) :-
+    (   find_problema(Cat, Id, P)
+    ->  true
+    ;
+        throw(error(dato_invalido(catalogo, problema_desconocido(Id)), _))
+    ).
+
+% Indice del catalogo: mapeo de identificador a problema, construido una vez.
+indice_catalogo(Lista, Idx) :-
+    foldl(agregar_al_indice, Lista, #{}, Idx).
+
+agregar_al_indice(P, Acc, Nuevo) :-
+    problema_id(P, Id),
+    put_dict(Id, Acc, P, Nuevo).
+
+find_problema_idx(Idx, Id, P) :- get_dict(Id, Idx, P).

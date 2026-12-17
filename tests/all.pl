@@ -1,3 +1,5 @@
+:- set_prolog_flag(encoding, utf8).
+:- setenv('LC_CTYPE','C.UTF-8').
 % Arnés de pruebas del proyecto CPTrainPlan.
 % Carga los módulos y las pruebas de F0-01 a F0-04, con rutas relativas
 % al propio tests/all.pl.
@@ -5,6 +7,7 @@
 
 :- consult('../src/catalogo.pl').
 :- consult('../src/limites.pl').
+:- consult('../src/parametros.pl').
 :- consult('../config/parametros.pl').
 :- consult('../src/historial.pl').
 :- consult('../src/fallo.pl').
@@ -20,6 +23,9 @@
 :- consult('../src/preferencias.pl').
 :- consult('../src/eventos.pl').
 :- consult('../src/replan.pl').
+% cmd_plan/1, cmd_replanificar/1 y project_root/1 (resolucion de rutas
+% relativas) se necesitan para llamar al nucleo directamente desde las pruebas.
+:- consult('../src/main.pl').
 
 :- consult('test_catalogo.pl').
 :- consult('test_disponibilidad.pl').

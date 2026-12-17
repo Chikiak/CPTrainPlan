@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Seleccion de candidatos por preferencia, dia a dia (F1-03).
 % Los candidatos ya vienen acotados por F0-04 (src/candidatos.pl): banda de
 % nivel, temas trabajables y topes. Aqui solo se decide QUE problema se coloca
@@ -5,17 +6,18 @@
 % se relaja ni se reimplementa: el empaquetado de cada dia se delega en
 % construir_plan/5 (src/plan.pl) con un solo dia.
 %
-% Por que seleccion por dia y no reordenar la lista de candidatos:
-%   la mejora greedy de src/plan.pl (plan_mejorar/6) coloca cada candidato en el
-%   dia de MEJOR HUECO (el menor hueco donde quepa), no en el dia 1, y repite
-%   pases. El dia que le toca a un candidato depende de la disponibilidad de
-%   todos los dias del plan y del orden de la lista, de modo que reordenar la
-%   lista no decide que problema cae en que dia: con disponibilidad heterogenea
-%   los ratings mas bajos acaban en el dia mas ancho y la dificultad por dia
-%   deja de crecer (AC2), y los temas se reparten sin control (AC3). Ademas, la
-%   posicion del candidato en la lista no es el dia que la greedy elegira ni
-%   siquiera esta acotada por N (con N=2 y cuatro candidatos, las posiciones
-%   3 y 4 daban objetivos de 1500 y 1600, fuera de banda).
+%% Seleccion por dia: cada candidato se coloca en el dia con el MAYOR
+%% hueco disponible que admita su coste; en caso de empate gana el dia
+%% menor. Esto evita reordenar la lista de candidatos.
+%
+% Se selecciona por dia, y no por posicion en la lista, porque el dia que le
+% toca a un candidato depende de la disponibilidad de todos los dias del plan
+% y del orden de la lista: con disponibilidad heterogenea los ratings mas
+% bajos acaban en el dia mas ancho y la dificultad por dia deja de crecer
+% (AC2), y los temas se reparten sin control (AC3). Ademas, la posicion del
+% candidato en la lista no es el dia que la greedy elegira ni siquiera esta
+% acotada por N (con N=2 y cuatro candidatos, las posiciones 3 y 4 daban
+% objetivos de 1500 y 1600, fuera de banda).
 %   Seleccionando por dia, el objetivo creciente de cada dia (progresiva) y los
 %   temas del dia anterior (variedad) son datos reales del dia que se esta
 %   rellenando, no una estimacion por posicion.
@@ -68,31 +70,31 @@
 % Punto de entrada
 % ---------------------------------------------------------------------------
 
-% asignar_por_preferencia(+N, +Fechas, +Disponibles, +Candidatos, +Estados,
-%                         +Pares, +Nivel, -PlanDias)
-asignar_por_preferencia(N, Fechas, Disponibles, Candidatos, Estados, Pares,
-                        Nivel, PlanDias) :-
-    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, [], [],
-                                    Estados, Pares, Nivel, PlanDias).
+% asignar_por_preferencia(+Par, +N, +Fechas, +Disponibles, +Candidatos,
+%                         +Estados, +Pares, +Nivel, -PlanDias)
+asignar_por_preferencia(Par, N, Fechas, Disponibles, Candidatos, Estados,
+                        Pares, Nivel, PlanDias) :-
+    asignar_por_preferencia_repasos(Par, N, Fechas, Disponibles, Candidatos, [],
+                                    [], Estados, Pares, Nivel, PlanDias).
 
 % asignar_por_preferencia_repasos(+N, +Fechas, +Disponibles, +Candidatos,
 %                                 +Repasos, +Estados, +Pares, +Nivel, -PlanDias)
 %   Igual que asignar_por_preferencia/8 pero coloca los repasos (tipo
 %   candidato(Id, Rating, Coste, Temas, Grupo), Coste=límite por rating)
 %   antes que los nuevos cada día, respetando el cupo diario de repaso_pct_max.
-asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, Repasos,
+asignar_por_preferencia_repasos(Par, N, Fechas, Disponibles, Candidatos, Repasos,
                                 RepasosCompletos, Estados, Pares, Nivel,
                                 PlanDias) :-
-    peso(debil, Wd),
-    peso(banda, Wb),
-    peso(progresiva, Wp),
-    peso(variedad, Wv),
-    banda_nivel_min(Min),
-    banda_nivel_max(Max),
+    peso(Par, debil, Wd),
+    peso(Par, banda, Wb),
+    peso(Par, progresiva, Wp),
+    peso(Par, variedad, Wv),
+    banda_nivel_min_param(Par, Min),
+    banda_nivel_max_param(Par, Max),
     contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
     dias_vacios(N, Fechas, Disponibles, 1, Plan0),
     EstadosDia0 = [dia_estados(1, Estados)],
-    rellenar_repasos(Plan0, Candidatos, Repasos, RepasosCompletos, Ctx, [],
+    rellenar_repasos(politica(con_repasos), Par, Plan0, Candidatos, Repasos, RepasosCompletos, Ctx, [],
                      EstadosDia0, PlanDias, _SinAsignar, _EstadosDiaFinal),
     !.
 
@@ -110,34 +112,16 @@ dias_vacios(N, [Fecha|Fechas], [Disponible|Disponibles], D,
 % Recorrido de dias hasta que ningun candidato quepa en ningun hueco
 % ---------------------------------------------------------------------------
 
-% rellenar(+Plan, +SinAsignar, +Ctx, +TemasPrevios, +EstadosDia,
-%          -Plan, -SinAsignar, -EstadosDiaFinal)
-%   Un pase por todos los dias (del 1 al N). Si se ha colocado algun
-%   candidato Y quedan candidatos sin asignar, se repite el pase con los
-%   que quedan (EstadosDia se actualiza dia a dia con los problemas
-%   asignados: progreso monótono, F1-04). Cuando SinAsignar1 = [] el pase
-%   extra no puede colocar nada (pase_dias/7 con la lista vacia deja el plan
-%   intacto), asi que se evita recorrer los dias una vez mas.
-rellenar(Plan, SinAsignar, Ctx, Previos, EstadosDia, PlanFinal, Restantes,
-         EstadosDiaFinal) :-
-    pase_dias(Plan, SinAsignar, Ctx, Previos, EstadosDia, Plan1, SinAsignar1,
-              EstadosDia1, Cambio),
-    (   Cambio == true, SinAsignar1 \== [] ->
-        rellenar(Plan1, SinAsignar1, Ctx, Previos, EstadosDia1, PlanFinal,
-                 Restantes, EstadosDiaFinal)
-    ;   PlanFinal = Plan1,
-        Restantes = SinAsignar1,
-        EstadosDiaFinal = EstadosDia1
-    ).
-
-% pase_dias(+DiasRestantes, +SinAsignar, +Ctx, +TemasDiaAnterior, +EstadosDiaIn,
-%           -Plan, -SinAsignar, -EstadosDiaOut, -Cambio)
-%   Un dia solo se rellena con su hueco RESTANTE (Disponible - Carga): el
-%   empaquetado de construir_plan/5 empieza siempre con el dia vacio, asi que
-%   ofrecerle la disponibilidad completa volveria a colocar problemas que ya
-%   estan en el dia y pasaria de la carga permitida.
-pase_dias([], _, _, _, EstadosDia, [], _, EstadosDia, false).
-pase_dias([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
+% pase_dias(+Politica, +DiasRestantes, +SinAsignar, +Ctx, +TemasDiaAnterior,
+%           +EstadosDiaIn, -Plan, -SinAsignar, -EstadosDiaOut, -Cambio)
+%   Un pase por todos los dias (del 1 al N). politica(sin_repasos) solo coloca
+%   candidatos nuevos; un dia se rellena con su hueco RESTANTE
+%   (Disponible - Carga): el empaquetado de construir_plan/5 empieza siempre
+%   con el dia vacio, asi que ofrecerle la disponibilidad completa volveria a
+%   colocar problemas que ya estan en el dia y pasaria de la carga permitida.
+pase_dias(politica(sin_repasos), [], SinAsignar, _Ctx, _Previos, EstadosDia,
+          [], SinAsignar, EstadosDia, false).
+pase_dias(politica(sin_repasos), [dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
           Previos, EstadosDiaIn,
           [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
           SinAsignar1, EstadosDiaOut, Cambio) :-
@@ -164,7 +148,7 @@ pase_dias([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
         ;   append(Items, ItemsAnadidos, Items2),
             Carga1 is Carga + CargaAnadida,
             quitar_asignados(SinAsignar, ItemsAnadidos, Resto),
-            % Progreso monótono (F1-04): los estados del día siguiente
+            % Progreso monótono (F1-04): los estados del dia siguiente
             % incluyen el efecto de los problemas asignados este dia.
             anadir_dia_siguiente(EstadosDiaIn, Dia, ItemsAnadidos,
                                  EstadosDiaDia),
@@ -175,8 +159,8 @@ pase_dias([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar, Ctx,
         )
     ),
     temas_de_items(Items1, TemasDia),
-    pase_dias(Dias, Resto, Ctx, TemasDia, EstadosDiaDia, Plan1, SinAsignar1,
-              EstadosDiaOut, CambioResto),
+    pase_dias(politica(sin_repasos), Dias, Resto, Ctx, TemasDia, EstadosDiaDia,
+              Plan1, SinAsignar1, EstadosDiaOut, CambioResto),
     (   CambioDia -> Cambio = true
     ;   Cambio = CambioResto
     ).
@@ -245,6 +229,10 @@ ordenar_lista_dia(Items, Dia, Previos, Ctx, Ordenados) :-
     keysort(ParesClave, OrdenadosPares),
     maplist(valor_puntuacion, OrdenadosPares, Ordenados).
 
+% La lista de un dia se ordena por la puntuacion ponderada pura
+% (debil > banda > progresiva > variedad), no por la clave de oferta: la
+% distancia al objetivo del dia es un criterio de OFERTA (en que orden se
+% ofrecen los candidatos al hueco), no del orden de presentacion del dia.
 preferencia_pura(Dia, Previos, Ctx, Candidato, clave(NegScore, Id)-Candidato) :-
     Ctx = pref(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, _Pares),
     Candidato = candidato(Id, Rating, _Minutos, Temas, _Grupo),
@@ -340,17 +328,11 @@ asignado_ya(Ids, candidato(Id, _R, _M, _T, _G)) :- member(Id, Ids).
 % Cupo diario de repasos (F2-02): repaso_pct_max % de la disponibilidad del día.
 % ---------------------------------------------------------------------------
 
-% repaso_pct_max/1 es dinámico para que --parametros <temporal> pueda
-% sustituir el valor del archivo por defecto (el del temporal por el del
-% config por defecto) en la misma sesión, sin que quede el valor anterior
-% como primera cláusula.
-:- dynamic repaso_pct_max/1.
-
-% cupo_repasos(+Disponible, -Cupo): minutos máximos de repaso en un día,
-% enteros con redondeo a la baja. El porcentaje se lee del archivo de
-% parámetros en uso (sin valor del cupo hardcodeado en src/).
-cupo_repasos(Disponible, Cupo) :-
-    repaso_pct_max(Pct),
+% cupo_repasos(+Par, +Disponible, -Cupo): minutos máximos de repaso en un día,
+% enteros con redondeo a la baja. El porcentaje se lee del dict inmutable Par
+% (sin valor del cupo hardcodeado en src/).
+cupo_repasos(Par, Disponible, Cupo) :-
+    param_valor(Par, repaso_pct_max, Pct),
     Cupo is Pct * Disponible // 100.
 
 % colocar_repasos_para_dia(+RepasosIn, +RepasosCompletos, +Fecha, +Hueco,
@@ -389,19 +371,36 @@ colocar_repasos_para_dia([R|Rs], RepasosCompletos, Fecha, Hueco,
 % Versión con repasos de rellenar/8 y pase_dias/9 (F2-02).
 % ---------------------------------------------------------------------------
 
-% rellenar_repasos(+Plan, +SinAsignar, +Repasos, +RepasosCompletos, +Ctx,
+% rellenar_repasos(+Politica, +Par, +Plan, +SinAsignar, +Repasos, +RepasosCompletos, +Ctx,
 %                  +Previos, +EstadosDia, -Plan, -SinAsignar, -EstadosDiaFinal)
-%   Como rellenar/8, pero procesa los repasos en el primer pase (los repasos
-%   no colocados quedan sin asignar). En pases repetidos no hay repasos.
-%   RepasosCompletos = [repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)|...]
-%   se usa para aplicar la regla de fecha (solo un día con fecha > FechaFallado).
-rellenar_repasos(Plan, SinAsignar, Repasos, RepasosCompletos, Ctx, Previos,
+%   Motor unificado de relleno dia a dia. politica(con_repasos) coloca los repasos
+%   primero (hasta el cupo diario) y luego los nuevos; en pases repetidos no hay repasos.
+%   Par se usa para leer repaso_pct_max (cupo diario de repasos).
+%
+% politica(sin_repasos): solo candidatos nuevos, sin repasos ni eventos.
+% Repite el pase hasta que ningun candidato quepa en ningun hueco (misma
+% semantica que el antiguo rellenar/8, usado por rellenar_huecos de replan).
+rellenar_repasos(politica(sin_repasos), Par, Plan, SinAsignar, _Repasos,
+                 _RepasosCompletos, Ctx, Previos, EstadosDia,
+                 PlanFinal, Restantes, EstadosDiaFinal) :-
+    pase_dias(politica(sin_repasos), Plan, SinAsignar, Ctx, Previos,
+              EstadosDia, Plan1, SinAsignar1, EstadosDia1, Cambio),
+    (   Cambio == true, SinAsignar1 \== [] ->
+        rellenar_repasos(politica(sin_repasos), Par, Plan1, SinAsignar1, [], [],
+                         Ctx, Previos, EstadosDia1, PlanFinal, Restantes,
+                         EstadosDiaFinal)
+    ;   PlanFinal = Plan1,
+        Restantes = SinAsignar1,
+        EstadosDiaFinal = EstadosDia1
+    ).
+
+rellenar_repasos(politica(con_repasos), Par, Plan, SinAsignar, Repasos, RepasosCompletos, Ctx, Previos,
                  EstadosDia, PlanFinal, Restantes, EstadosDiaFinal) :-
-    pase_dias_repasos(Plan, SinAsignar, Repasos, RepasosCompletos, Ctx,
+    pase_dias_repasos(politica(con_repasos), Par, Plan, SinAsignar, Repasos, RepasosCompletos, Ctx,
                       Previos, EstadosDia, Plan1, SinAsignar1, EstadosDia1,
                       Cambio, _),
     (   Cambio == true, SinAsignar1 \== [] ->
-        rellenar_repasos(Plan1, SinAsignar1, [], RepasosCompletos, Ctx,
+        rellenar_repasos(politica(con_repasos), Par, Plan1, SinAsignar1, [], RepasosCompletos, Ctx,
                          Previos, EstadosDia1, PlanFinal, Restantes,
                          EstadosDiaFinal)
     ;   PlanFinal = Plan1,
@@ -409,17 +408,15 @@ rellenar_repasos(Plan, SinAsignar, Repasos, RepasosCompletos, Ctx, Previos,
         EstadosDiaFinal = EstadosDia1
     ).
 
-% pase_dias_repasos(+Dias, +SinAsignar, +RepasosIn, +Ctx, +Previos,
-%                   +EstadosDiaIn, -Plan, -SinAsignar, -EstadosDiaOut,
-%                   -Cambio, -RepasosOut)
-%   Como pase_dias/9, pero coloca los repasos primero (hasta el cupo diario)
+% pase_dias_repasos(+Politica, +Par, +Dias, +SinAsignar, +RepasosIn, +Ctx, +Previos,
+%                   +EstadosDiaIn, -Plan, -SinAsignar, -EstadosDiaOut, -Cambio, -RepasosOut)
+%   Como pase_dias/10, pero coloca los repasos primero (hasta el cupo diario)
 %   y luego los nuevos en el hueco restante. RepasosOut son los repasos que
 %   no caben en ningún día restante (quedan sin asignar).
-%   En la base se propaga SinAsignar (los que quedaron sin colocar) para que
-%   rellenar_repasos/9 pueda reintentarlos en un segundo pasada: si aquí se
-%   devolviera [], los sobrantes se perderían y nunca habría pasada 2.
-pase_dias_repasos([], SinAsignar, _, _, _, _, EstadosDiaIn, [], SinAsignar, EstadosDiaIn, false, []).
-pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
+%   En la base se propaga SinAsignar para que rellenar_repasos/11 pueda reintentarlos
+%   en un segundo pasada.
+pase_dias_repasos(politica(con_repasos), _Par, [], SinAsignar, _, _, _, _, EstadosDiaIn, [], SinAsignar, EstadosDiaIn, false, []).
+pase_dias_repasos(politica(con_repasos), Par, [dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
                   RepasosIn, RepasosCompletos, Ctx, Previos, EstadosDiaIn,
                   [dia(Dia, Fecha, Disponible, Carga1, Items1)|Plan1],
                   SinAsignar1, EstadosDiaOut, Cambio, RepasosOut) :-
@@ -432,7 +429,7 @@ pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
         EstadosDiaDia = EstadosDiaIn,
         RepasosParaSiguiente = []
     ;   Hueco is Disponible - Carga,
-        cupo_repasos(Disponible, Cupo),
+        cupo_repasos(Par, Disponible, Cupo),
         HuecoR is min(Cupo, Hueco),
         colocar_repasos_para_dia(RepasosIn, RepasosCompletos, Fecha, HuecoR,
                                  ItemsR, CargaR, RepasosDespues, CambioR),
@@ -473,7 +470,7 @@ pase_dias_repasos([dia(Dia, Fecha, Disponible, Carga, Items)|Dias], SinAsignar,
         RepasosParaSiguiente = RepasosDespues
     ),
     temas_de_items(Items1, TemasDia),
-    pase_dias_repasos(Dias, Resto, RepasosParaSiguiente, RepasosCompletos, Ctx,
+    pase_dias_repasos(politica(con_repasos), Par, Dias, Resto, RepasosParaSiguiente, RepasosCompletos, Ctx,
                       TemasDia, EstadosDiaDia, Plan1, SinAsignar1, EstadosDiaOut,
                       CambioResto, RepasosFinal),
     (   CambioDia -> Cambio = true
@@ -494,14 +491,14 @@ orden_repaso_fecha(Op, repaso(Id1, F1, _, _, _, _), repaso(Id2, F2, _, _, _, _))
     ;   compare(Op, F2, F1)
     ).
 
-% repaso_a_candidato(+Cat, +Repaso, -Candidato): convierte un repaso en un
+% repaso_a_candidato(+Par, +Repaso, -Candidato): convierte un repaso en un
 % candidato cuyo coste es limite_por_rating(Rating) (F2-02: coste del repaso).
 % FechaFallado y Motivo se conservan en el termino repaso para la regla de
 % fecha y el motivo de salida; el candidato solo lleva los campos de
 % candidato/5 (sin romper los usos existentes).
-repaso_a_candidato(_Cat, repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
+repaso_a_candidato(Par, repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
                    candidato(Id, Rating, Coste, Temas, Grupo)) :-
-    limite_por_rating(Rating, Coste),
+    limite_por_rating(Par, Rating, Coste),
     (   Temas = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ).
@@ -518,29 +515,29 @@ repaso_a_candidato(_Cat, repaso(Id, _Fecha, _Motivo, Rating, _Minutos, Temas),
 %   excluye sus IDs de Candidatos (sin duplicar en el plan) y delega el
 %   relleno restante (repasos hasta repaso_pct_max, luego nuevos por preferencia)
 %   en rellenar_repasos/10.
-asignar_por_preferencia_eventos(N, Fechas, Disponibles, Candidatos, Repasos,
+asignar_por_preferencia_eventos(Par, N, Fechas, Disponibles, Candidatos, Repasos,
                                 RepasosCompletos, [], Estados, Pares, Nivel,
                                 PlanDias) :-
     !,
-    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos, Repasos,
+    asignar_por_preferencia_repasos(Par, N, Fechas, Disponibles, Candidatos, Repasos,
                                     RepasosCompletos, Estados, Pares, Nivel,
                                     PlanDias).
-asignar_por_preferencia_eventos(N, Fechas, Disponibles, Candidatos, Repasos,
+asignar_por_preferencia_eventos(Par, N, Fechas, Disponibles, Candidatos, Repasos,
                                 RepasosCompletos, Eventos, Estados, Pares,
                                 Nivel, PlanDias) :-
-    peso(debil, Wd),
-    peso(banda, Wb),
-    peso(progresiva, Wp),
-    peso(variedad, Wv),
-    banda_nivel_min(Min),
-    banda_nivel_max(Max),
+    peso(Par, debil, Wd),
+    peso(Par, banda, Wb),
+    peso(Par, progresiva, Wp),
+    peso(Par, variedad, Wv),
+    banda_nivel_min_param(Par, Min),
+    banda_nivel_max_param(Par, Max),
     contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
     dias_vacios(N, Fechas, Disponibles, 1, Plan0),
     colocar_eventos_en_plan(Eventos, Plan0, PlanConEventos),
     items_de_eventos(Eventos, ProbsEventos),
     quitar_asignados(Candidatos, ProbsEventos, CandidatosSinEv),
     EstadosDia0 = [dia_estados(1, Estados)],
-    rellenar_repasos(PlanConEventos, CandidatosSinEv, Repasos, RepasosCompletos,
+    rellenar_repasos(politica(con_repasos), Par, PlanConEventos, CandidatosSinEv, Repasos, RepasosCompletos,
                      Ctx, [], EstadosDia0, PlanDias, _SinAsignar, _EstadosDiaFinal),
     !.
 

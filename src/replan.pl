@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Replanificacion desde hoy (RF-8.1-8.5, RF-8.7) - issue F3-05.
 % Lee el plan vigente (JSON de F3-04), conserva los dias pasados tal cual,
 % reasigna los pendientes a los dias restantes desde --hoy y avisa lo que
@@ -6,6 +7,16 @@
 
 :- use_module(library(lists)).
 :- use_module(library(json)).
+
+% con_archivo(+Ruta, +Goal): abre Ruta para lectura con UTF-8, llama a Goal
+% en el contexto del stream y lo cierra tras la llamada. Si Goal lanza
+% syntax_error/1 se traduce a sintaxis_archivo(Ruta, Formal).
+con_archivo(Ruta, Goal) :-
+    setup_call_cleanup(
+        open(Ruta, read, In, [encoding(utf8)]),
+        catch(Goal, error(syntax_error(Formal), _),
+              throw(error(sintaxis_archivo(Ruta, Formal), _))),
+        close(In)).
 
 % ===========================================================================
 % Lectura del plan vigente (RF-8.1)
@@ -27,27 +38,17 @@
 %     AvisosOrig: avisos del plan vigente original.
 leer_plan_vigente(Ruta, plan_vigente(HoyAtom, Nivel, DiasVig, AvisosOrig)) :-
     (   exists_file(Ruta) -> true
-    ;   format(user_error, 'error: no se encuentra el plan vigente: ~s~n', [Ruta]),
-        halt(1)
+    ;   throw(error(dato_invalido(Ruta, archivo_no_encontrado), _))
     ),
-    (   catch(
-            setup_call_cleanup(
-                open(Ruta, read, In, [encoding(utf8)]),
-                json_read_dict(In, Dict),
-                close(In)
-            ),
-            _E,
-            (   format(user_error, 'error: JSON mal formado en el plan vigente: ~s~n', [Ruta]),
-                halt(1)
-            )
-        ) -> true
-    ;   false
-    ),
+    setup_call_cleanup(
+        open(Ruta, read, In, [encoding(utf8)]),
+        catch(json_read_dict(In, Dict), error(syntax_error(Formal), _),
+              throw(error(sintaxis_archivo(Ruta, Formal), _))),
+        close(In)),
     (   get_dict(hoy, Dict, HoyRaw),
         atom_string(HoyAtom, HoyRaw),
         fecha_iso_valida(HoyAtom) -> true
-    ;   format(user_error, 'error: el plan vigente no tiene hoy valido: ~s~n', [Ruta]),
-        halt(1)
+    ;   throw(error(dato_invalido(Ruta, plan_vigente_hoy_invalido), _))
     ),
     (   get_dict(nivel, Dict, NivelRaw) ->
         (   integer(NivelRaw) ->
@@ -58,14 +59,13 @@ leer_plan_vigente(Ruta, plan_vigente(HoyAtom, Nivel, DiasVig, AvisosOrig)) :-
         NivelAtom >= 0,
         Nivel = NivelAtom
     ;
-        format(user_error, 'error: el plan vigente no tiene nivel entero >= 0: ~s~n', [Ruta]),
-        halt(1)
+        throw(error(dato_invalido(Ruta, plan_vigente_nivel_invalido), _))
     ),
     (   get_dict(dias, Dict, DiasRaw),
         is_list(DiasRaw),
         DiasRaw \= [] -> true
-    ;   format(user_error, 'error: el plan vigente no tiene dias (lista no vacia): ~s~n', [Ruta]),
-        halt(1)
+    ;
+        throw(error(dato_invalido(Ruta, plan_vigente_sin_dias), _))
     ),
     (   get_dict(avisos, Dict, AvisosOrig0) -> AvisosOrig = AvisosOrig0
     ;   AvisosOrig = []
@@ -157,7 +157,7 @@ leer_items_vig([ItRaw|Rest], [item_vig(IdAtom, TipoAtom, EstadoAtom, Nombre, Enl
 %   >= hoy del plan vigente) + resueltos + hechos declarados en el propio plan
 %   vigente (estado=hecho). Ordenado y sin duplicados. Los pendientes son los
 %   items del plan vigente que no son hechos, separados por tipo (repaso/nuevo).
-construir_pendientes(DiasVig, IntentosFiltrados, Resueltos, Cat,
+construir_pendientes(Par, DiasVig, IntentosFiltrados, Resueltos, Cat,
                      HoyAtom, PlanVigHoyAtom,
                      DiasPasados, DiasRestantesVig,
                      PendRepasosIds, PendNuevosIds, HechosTotal, AvisosDup) :-
@@ -169,7 +169,7 @@ construir_pendientes(DiasVig, IntentosFiltrados, Resueltos, Cat,
     append(T1, HechosPlanVig, T2),
     sort(T2, HechosTotal),
     % Repasos pendientes: tipo repaso del plan vigente (no hechos) + fallos activos.
-    lista_repasos(IntentosFiltrados, Cat, RepasosLista),
+    lista_repasos(Par, IntentosFiltrados, Cat, RepasosLista),
     maplist(repaso_id, RepasosLista, RepasosIds),
     excluir_ids(RepasosIds, HechosTotal, RepasosFinalIds),
     items_ids_por_tipo(DiasVig, HechosTotal, RepasoIdsVig, NuevoIdsVig),
@@ -214,10 +214,14 @@ recorrer_items_dup([item_vig(Id, _Tipo, Estado, _Nom, _Enl, _Mot, _Tags, _Rat, _
     recorrer_items_dup(Rest, IdsVistos1, HechosIn1, AvisosIn1,
                        IdsVistosOut, HechosOut, AvisosOut).
 
-excluir_ids([], _, []).
-excluir_ids([Id|Ids], Excluir, Resultado) :-
-    (   memberchk(Id, Excluir) -> excluir_ids(Ids, Excluir, Resultado)
-    ;   excluir_ids(Ids, Excluir, Resto), Resultado = [Id|Resto]
+excluir_ids(Ids, Excluir, Resultado) :-
+    sort(Excluir, ExcluirS),
+    excluir_ids_s(Ids, ExcluirS, Resultado).
+
+excluir_ids_s([], _, []).
+excluir_ids_s([Id|Ids], ExcluirS, Resultado) :-
+    (   ord_memberchk(Id, ExcluirS) -> excluir_ids_s(Ids, ExcluirS, Resultado)
+    ;   excluir_ids_s(Ids, ExcluirS, Resto), Resultado = [Id|Resto]
     ).
 
 % items_ids_por_tipo(+DiasVig, +HechosTotal, -RepasoIds, -NuevoIds)
@@ -275,55 +279,46 @@ dias_restantes_con_disp([dia_vig(DiaNum, FechaAtom, DispV, _CargaV, ItemsRaw, Di
 %   minutos reales del catalogo (nunca un 30 fijo).
 %   RepasosCompletos queda ordenado por fecha de fallo (mas reciente primero)
 %   porque salida.pl lo usa para el motivo de cada item repaso.
-build_repasos_pendientes(Cat, Intentos, PendRepasosIds, _Estados,
+build_repasos_pendientes(Par, Cat, Intentos, PendRepasosIds, _Estados,
                          RepasosCand, RepasosOrdenados, RepasosCompletos) :-
-    lista_repasos(Intentos, Cat, RepasosLista),
+    lista_repasos(Par, Intentos, Cat, RepasosLista),
     (   PendRepasosIds = [] ->
         RepasosCand = [],
         RepasosOrdenados = [],
         RepasosCompletos = []
-    ;   build_repasos_lista(PendRepasosIds, RepasosLista, Cat, RepasosCompletosDesordenados),
+    ;   build_repasos_lista(Par, PendRepasosIds, RepasosLista, Cat, RepasosCompletosDesordenados),
         predsort(orden_repaso_fecha, RepasosCompletosDesordenados, RepasosCompletos),
-        maplist(repaso_a_cand(Cat), RepasosCompletos, RepasosCand),
+        maplist(repaso_a_candidato(Par), RepasosCompletos, RepasosCand),
         RepasosOrdenados = RepasosCand
     ).
 
-% repaso_a_cand(+Cat, +Repaso, -Candidato): el coste del repaso es su limite de
-% tiempo real (limite_por_rating), no los minutos del fallo original.
-repaso_a_cand(_Cat, repaso(Id, _F, _M, Rating, _Min, Temas),
-              candidato(Id, Rating, Coste, Temas, Grupo)) :-
-    limite_por_rating(Rating, Coste),
-    (   Temas = [] -> Grupo = sin_tema
-    ;   Grupo = con_tema
-    ).
-
-build_repasos_lista([], _, _, []).
-build_repasos_lista([Id|Ids], RepasosLista, Cat, [Rep|RestR]) :-
+build_repasos_lista(_Par, [], _, _, []).
+build_repasos_lista(Par, [Id|Ids], RepasosLista, Cat, [Rep|RestR]) :-
     (   member(repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas), RepasosLista) ->
         Rep = repaso(Id, FechaFallado, Motivo, Rating, Minutos, Temas)
-    ;   find_problema(Cat, Id, P),
+    ;   problema_o_error(Cat, Id, P),
         problema_rating(P, Rating),
         problema_tags(P, Tags),
-        % Minutos reales: el limite de la tabla limite_tiempo para ese rating.
-        limite_por_rating(Rating, Minutos),
+        % Minutos reales: el límite de la tabla límite_tiempo para ese rating.
+        rating_o_error(Par, Rating, Minutos),
         Rep = repaso(Id, '1900-01-01', 'replan pendiente sin historial', Rating, Minutos, Tags)
     ),
-    build_repasos_lista(Ids, RepasosLista, Cat, RestR).
+    build_repasos_lista(Par, Ids, RepasosLista, Cat, RestR).
 
 % build_nuevos_pendientes(+Cat, +PendNuevosIds, -Candidatos)
 %   candidato(Id, Rating, Minutos, Temas, Grupo) con rating, temas y minutos
 %   reales sacados del catalogo (Minutos = limite_por_rating(Rating)).
-build_nuevos_pendientes(_Cat, [], []).
-build_nuevos_pendientes(Cat, [Id|Ids], [Cand|Rest]) :-
-    find_problema(Cat, Id, P),
+build_nuevos_pendientes(_Par, _Cat, [], []).
+build_nuevos_pendientes(Par, Cat, [Id|Ids], [Cand|Rest]) :-
+    problema_o_error(Cat, Id, P),
     problema_rating(P, Rating),
     problema_tags(P, Tags),
-    limite_por_rating(Rating, Minutos),
+    rating_o_error(Par, Rating, Minutos),
     (   Tags = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ),
     Cand = candidato(Id, Rating, Minutos, Tags, Grupo),
-    build_nuevos_pendientes(Cat, Ids, Rest).
+    build_nuevos_pendientes(Par, Cat, Ids, Rest).
 
 % ===========================================================================
 % Paso A/B/C: orquestacion de la ventana restante
@@ -336,16 +331,16 @@ build_nuevos_pendientes(Cat, [Id|Ids], [Cand|Rest]) :-
 %   Paso B: repasos primero (hasta el cupo diario) y luego nuevos, sobre los
 %   eventos ya anclados. Paso C: rellenar el hueco sobrante con candidatos
 %   nuevos del catalogo sin desplazar nada de lo ya colocado.
-replan_ventana(NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
+replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
                Estados, Pares, Nivel,
                PendRepasosIds, PendNuevosIds, Eventos,
                PlanRestFinal, RepasosCompletos, AvisosEv, AvisosPend) :-
     items_de_eventos(Eventos, ProbsEventos),
-    build_repasos_pendientes(Cat, Intentos, PendRepasosIds, Estados,
+    build_repasos_pendientes(Par, Cat, Intentos, PendRepasosIds, Estados,
                              RepasosCand, _RepasosOrd, RepasosCompletos),
-    build_nuevos_pendientes(Cat, PendNuevosIds, NuevosCand),
+    build_nuevos_pendientes(Par, Cat, PendNuevosIds, NuevosCand),
     excluir_ids_cand(NuevosCand, ProbsEventos, NuevosCandSinEv),
-    asignar_por_preferencia_eventos(NRest, FechasRest, DispRest,
+    asignar_por_preferencia_eventos(Par, NRest, FechasRest, DispRest,
                                     NuevosCandSinEv, RepasosCand, RepasosCompletos,
                                     Eventos, Estados, Pares, Nivel, PlanRestPhaseA),
     items_de_plan(PlanRestPhaseA, AsignadosA),
@@ -354,24 +349,28 @@ replan_ventana(NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTota
     % Paso C: candidatos nuevos del catalogo que no son problemas de evento, ni
     % hechos, ni ya asignados, ni pendientes que no cupieron (nunca desplazan
     % un pendiente: solo ocupan la capacidad que sobra).
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel, CandidatosTodos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel, CandidatosTodos),
     excluir_ids_cand(CandidatosTodos, ProbsEventos, CandSinEv),
     excluir_ids_cand(CandSinEv, AsignadosA, CandSinEvAsig),
     excluir_ids_cand(CandSinEvAsig, HechosTotal, CandA),
     excluir_ids_cand(CandA, RepasosSinAsignar, CandB),
     excluir_ids_cand(CandB, NuevosSinAsignar, CandidatosHueco),
-    rellenar_huecos(PlanRestPhaseA, CandidatosHueco, Estados, Pares, Nivel,
+    rellenar_huecos(Par, PlanRestPhaseA, CandidatosHueco, Estados, Pares, Nivel,
                     PlanRestFinal, _SinAsignarC),
     % Avisos de pendientes sin asignar, en orden de prioridad (AC5):
     % repaso, luego nuevo con tema debil, luego el resto de los nuevos.
     build_avisos_pend(Cat, Estados, RepasosSinAsignar, NuevosSinAsignar, AvisosPend),
     AvisosEv = [].
 
-excluir_ids_cand([], _, []).
-excluir_ids_cand([C|Rest], Excluir, Out) :-
+excluir_ids_cand(Cands, Excluir, Out) :-
+    sort(Excluir, ExcluirS),
+    excluir_ids_cand_s(Cands, ExcluirS, Out).
+
+excluir_ids_cand_s([], _, []).
+excluir_ids_cand_s([C|Rest], ExcluirS, Out) :-
     (   C = candidato(Id, _, _, _, _),
-        memberchk(Id, Excluir) -> excluir_ids_cand(Rest, Excluir, Out)
-    ;   excluir_ids_cand(Rest, Excluir, Resto), Out = [C|Resto]
+        ord_memberchk(Id, ExcluirS) -> excluir_ids_cand_s(Rest, ExcluirS, Out)
+    ;   excluir_ids_cand_s(Rest, ExcluirS, Resto), Out = [C|Resto]
     ).
 
 items_de_plan([], []).
@@ -391,24 +390,25 @@ items_de_items([candidato(Id, _, _, _, _)|Rest], [Id|Ids]) :-
 % rellenar_huecos(+PlanIn, +Candidatos, +Estados, +Pares, +Nivel,
 %                 -PlanOut, -SinAsignar)
 %   PlanIn ya lleva eventos + repasos + pendientes colocados, con su carga.
-%   Delega en rellenar/8 (src/preferencias.pl), que recorre los dias y solo
-%   ofrece a cada uno el hueco RESTANTE (Disponible - Carga), de modo que los
-%   items ya asignados no se mueven ni se supera la disponibilidad del dia.
-rellenar_huecos(PlanIn, Candidatos, Estados, Pares, Nivel, PlanOut, SinAsignar) :-
+%   Delega en rellenar_repasos con politica(sin_repasos)
+%   (src/preferencias.pl), que recorre los dias y solo ofrece a cada uno el
+%   hueco RESTANTE (Disponible - Carga), de modo que los items ya asignados no
+%   se mueven ni se supera la disponibilidad del dia.
+rellenar_huecos(Par, PlanIn, Candidatos, Estados, Pares, Nivel, PlanOut, SinAsignar) :-
     (   Candidatos = [] ->
         PlanOut = PlanIn,
         SinAsignar = []
-    ;   peso(debil, Wd),
-        peso(banda, Wb),
-        peso(progresiva, Wp),
-        peso(variedad, Wv),
-        banda_nivel_min(Min),
-        banda_nivel_max(Max),
+    ;   peso(Par, debil, Wd),
+        peso(Par, banda, Wb),
+        peso(Par, progresiva, Wp),
+        peso(Par, variedad, Wv),
+        banda_nivel_min_param(Par, Min),
+        banda_nivel_max_param(Par, Max),
         length(PlanIn, N),
         contexto(N, Wd, Wb, Wp, Wv, Min, Max, Nivel, Estados, Pares, Ctx),
         EstadosDia0 = [dia_estados(1, Estados)],
-        rellenar(PlanIn, Candidatos, Ctx, [], EstadosDia0,
-                 PlanOut, SinAsignar, _EstadosDiaFinal)
+        rellenar_repasos(politica(sin_repasos), Par, PlanIn, Candidatos, [], [], Ctx, [], EstadosDia0,
+                         PlanOut, SinAsignar, _EstadosDiaFinal)
     ).
 
 % ---------------------------------------------------------------------------
@@ -435,7 +435,7 @@ repartir_nuevos_debiles(Cat, Estados, [Id|Rest], Debiles, [Id|Normales]) :-
     repartir_nuevos_debiles(Cat, Estados, Rest, Debiles, Normales).
 
 nuevo_tiene_tema_debil(Cat, Estados, Id) :-
-    find_problema(Cat, Id, P),
+    problema_o_error(Cat, Id, P),
     problema_tags(P, Tags),
     member(Tag, Tags),
     memberchk(estado(Tag, debil), Estados),
@@ -461,7 +461,13 @@ avisos_nuevos_normales([Id|Rest], [Aviso|RestA]) :-
 % ===========================================================================
 
 
+% plan_replanificado_dict(+HoyAtom, +Nivel, +DiasTodosJson, +Avisos, -Dict)
+%   Documento JSON canonico del plan replanificado (el mismo que se escribe
+%   con --salida y el que se emite por stdout con --json).
+plan_replanificado_dict(HoyAtom, Nivel, DiasTodosJson, Avisos, Dict) :-
+    dict_create(Dict, json, [hoy=HoyAtom, nivel=Nivel, dias=DiasTodosJson, avisos=Avisos]).
+
 % escribir_plan_replanificado(+HoyAtom, +Nivel, +DiasTodosJson, +Avisos, +Ruta)
 escribir_plan_replanificado(HoyAtom, Nivel, DiasTodosJson, Avisos, Ruta) :-
-    dict_create(Dict, json, [hoy=HoyAtom, nivel=Nivel, dias=DiasTodosJson, avisos=Avisos]),
+    plan_replanificado_dict(HoyAtom, Nivel, DiasTodosJson, Avisos, Dict),
     escribir_json_dict(Dict, Ruta).

@@ -61,6 +61,7 @@ sin_hueco_aprovechable(PlanDias, Candidatos) :-
 % ---- AC1: debiles antes que en progreso ----
 test(debles_antes_que_en_progreso) :-
     Nivel = 1200,
+    cargar_parametros('config/parametros.pl', Par),
     % Mismo rating: dia y puntuacion empatan, asi que solo el peso de debil
     % decide. Los identificadores van al reves (el en_progreso es el primero
     % alfabeticamente) para que el desempate no de por si solo el resultado.
@@ -68,21 +69,22 @@ test(debles_antes_que_en_progreso) :-
                   candidato(z_deb, 1350, 30, [math], con_tema)],
     Estados = [estado(math, debil), estado(dp, en_progreso)],
     % Dias anteriores: un problema por dia, el debil cae en el dia 1.
-    asignar_por_preferencia(2, [d1, d2], [30, 30], Candidatos, Estados, [], Nivel, Plan1),
+    asignar_por_preferencia(Par, 2, [d1, d2], [30, 30], Candidatos, Estados, [], Nivel, Plan1),
     dia_de(Plan1, z_deb, 1),
     dia_de(Plan1, a_pro, 2),
     % A igual dia: con cupo amplio caben los dos el dia 1 y el debil va antes
     % en la lista del dia.
-    asignar_por_preferencia(2, [d1, d2], [60, 60], Candidatos, Estados, [], Nivel, Plan2),
+    asignar_por_preferencia(Par, 2, [d1, d2], [60, 60], Candidatos, Estados, [], Nivel, Plan2),
     items_del_dia(Plan2, 1, [candidato(z_deb, 1350, 30, [math], con_tema),
                              candidato(a_pro, 1350, 30, [dp], con_tema)]).
 
 % ---- AC2: dificultad dentro de banda y creciente a lo largo del plan ----
 test(dificultad_dentro_de_banda_y_creciente) :-
     Nivel = 1200,
+    cargar_parametros('config/parametros.pl', Par),
     % Los limites de banda se leen de config (F0-04), no se hardcodean.
-    banda_nivel_min(Min),
-    banda_nivel_max(Max),
+    banda_nivel_min_param(Par, Min),
+    banda_nivel_max_param(Par, Max),
     % Seis candidatos, coste 30, ratings repartidos por toda la banda
     % [nivel+Min, nivel+Max], de temas debiles y en progreso. La lista de
     % entrada llega DESORDENADA a proposito: el orden ascendente no puede
@@ -100,7 +102,7 @@ test(dificultad_dentro_de_banda_y_creciente) :-
     % Cuatro dias: el dia 2 no tiene disponibilidad (salto de dia vacio) y
     % los dias 1, 3 y 4 tienen disponibilidad amplia (dos problemas cada uno).
     % Pares = []: sin prerrequisitos, ningun tema se desbloquea en el plan.
-    asignar_por_preferencia(4, [d1, d2, d3, d4], [60, 0, 60, 60],
+    asignar_por_preferencia(Par, 4, [d1, d2, d3, d4], [60, 0, 60, 60],
                             Candidatos, Estados, [], Nivel, PlanDias),
     % Los seis candidatos entran: conteo total, no solo inclusion parcial.
     asignados_totales(PlanDias, 6),
@@ -172,6 +174,7 @@ creciente([A, B|Rest]) :- A =< B, creciente([B|Rest]).
 % tema eligiera p, repitiera temaP en dos dias consecutivos y las
 % comprobaciones de disjoint fallaran: el test mide de verdad el componente.
 test(no_repete_tema_dias_consecutivos) :-
+    cargar_parametros('config/parametros.pl', Par),
     Candidatos = [candidato(w, 1300, 30, [temaP], con_tema),
                   candidato(v, 1320, 30, [temaD], con_tema),
                   candidato(q, 1325, 30, [temaZ], con_tema),
@@ -186,7 +189,7 @@ test(no_repete_tema_dias_consecutivos) :-
     % temaP (w). Dia 2 (30 min, objetivo 1325): solo cabe uno y compiten
     % p y q, ver la cabecera. Dias 3 y 4 (90 min): disponibilidad amplia.
     % Dia 5: sin disponibilidad. Pares = []: sin prerrequisitos.
-    asignar_por_preferencia(5, [d1, d2, d3, d4, d5], [60, 30, 90, 90, 0],
+    asignar_por_preferencia(Par, 5, [d1, d2, d3, d4, d5], [60, 30, 90, 90, 0],
                             Candidatos, Estados, [], 1200, PlanDias),
     asignados_totales(PlanDias, 8),
     todos_de_lista(PlanDias, Candidatos),
@@ -217,6 +220,7 @@ disjoint([H|T], Otros) :- \+ member(H, Otros), disjoint(T, Otros).
 % ---- AC4: restricciones duras intactas tras la preferencia ----
 test(restricciones_duras_ainda_cumplidas) :-
     Nivel = 1200,
+    cargar_parametros('config/parametros.pl', Par),
     Candidatos = [candidato(p1, 1300, 30, [math], con_tema),
                   candidato(p2, 1310, 30, [dp], con_tema),
                   candidato(p3, 1350, 30, [math], con_tema),
@@ -224,7 +228,7 @@ test(restricciones_duras_ainda_cumplidas) :-
                   candidato(p5, 1390, 30, [], sin_tema)],
     Estados = [estado(math, debil), estado(dp, en_progreso)],
     % Dia 3 sin disponibilidad: debe quedar vacio.
-    asignar_por_preferencia(4, [d1, d2, d3, d4], [90, 90, 0, 90], Candidatos,
+    asignar_por_preferencia(Par, 4, [d1, d2, d3, d4], [90, 90, 0, 90], Candidatos,
                             Estados, [], Nivel, PlanDias),
     memberchk(dia(3, d3, 0, 0, []), PlanDias),
     carga_cabe(PlanDias),
@@ -238,18 +242,20 @@ test(restricciones_duras_ainda_cumplidas) :-
 % F0-04 pasan por la seleccion por preferencia y el plan resultante sigue
 % cumpliendo todas las restricciones duras de F0-05, prerrequisitos incluidos.
 restricciones_duras_fixtures_compartidos :-
+    cargar_parametros('config/parametros.pl', Par),
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
     leer_prerrequisitos('tests/fixtures/prerrequisitos_plan.csv', Pares),
     leer_historial('tests/fixtures/historial_plan.csv', Intentos),
     leer_disponibilidad('tests/fixtures/disponibilidad_plan.csv', DispL),
     fechas_de_plan('2026-11-23', 14, Fechas),
     disponibles_de(Fechas, DispL, Disponibles),
     Nivel = 1200,
-    temas_del_catalogo(Cat, TodosTemas),
-    maplist(estado_de_tema_fixture(Intentos, Cat), TodosTemas, Estados),
-    problemas_candidatos(Cat, Intentos, [], Pares, Estados, Nivel, Candidatos),
+    temas_del_catalogo(Par, Cat, TodosTemas),
+    maplist(estado_de_tema_fixture(Par, Intentos, Idx), TodosTemas, Estados),
+    problemas_candidatos(Par, Cat, Intentos, [], Pares, Estados, Nivel, Candidatos),
     Candidatos \== [],
-    asignar_por_preferencia(14, Fechas, Disponibles, Candidatos, Estados,
+    asignar_por_preferencia(Par, 14, Fechas, Disponibles, Candidatos, Estados,
                             Pares, Nivel, PlanDias),
     carga_cabe(PlanDias),
     sin_repetidos(PlanDias),
@@ -273,9 +279,9 @@ disponibles_de([Fecha|Fechas], Disponibilidad, [Minutos|Rest]) :-
     disponibles_de(Fechas, Disponibilidad, Rest).
 
 % Misma forma que estado_de_tema_candidatos/4 de src/main.pl, sin cargar main.
-estado_de_tema_fixture(Intentos, Cat, Tema, estado(Tema, Estado)) :-
-    veredictos_por_tema(Tema, Intentos, Cat, Veredictos),
-    estado_tema(Veredictos, Estado).
+estado_de_tema_fixture(Par, Intentos, Idx, Tema, estado(Tema, Estado)) :-
+    veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
+    estado_tema(Par, Veredictos, Estado).
 
 % ---- AC5: orden de importancia debil > banda > progresiva > variedad ----
 % Los casos se comprueban en el resultado: que problema se lleva el hueco
@@ -284,12 +290,13 @@ estado_de_tema_fixture(Intentos, Cat, Tema, estado(Tema, Estado)) :-
 % esperado: si un peso dejara de aplicarse, la prueba falla.
 test(orden_importancia_pesos) :-
     Nivel = 1200,
+    cargar_parametros('config/parametros.pl', Par),
     % Caso 1: un debil fuera de banda gana a un en_progreso centrado en banda.
     % Cupo para un solo problema: se lo lleva el debil.
     C1 = [candidato(a_pro, 1350, 30, [dp], con_tema),
           candidato(z_deb, 1200, 30, [math], con_tema)],
     Estados1 = [estado(math, debil), estado(dp, en_progreso)],
-    asignar_por_preferencia(1, [d1], [30], C1, Estados1, [], Nivel, Plan1),
+    asignar_por_preferencia(Par, 1, [d1], [30], C1, Estados1, [], Nivel, Plan1),
     items_del_dia(Plan1, 1, [candidato(z_deb, 1200, 30, [math], con_tema)]),
 
     % Caso 2: debiles equivalentes, gana el mas centrado en la banda: los dos
@@ -297,7 +304,7 @@ test(orden_importancia_pesos) :-
     C2 = [candidato(z_borde, 1300, 30, [math], con_tema),
           candidato(a_centro, 1350, 30, [math], con_tema)],
     Estados2 = [estado(math, debil)],
-    asignar_por_preferencia(1, [d1], [60], C2, Estados2, [], Nivel, Plan2),
+    asignar_por_preferencia(Par, 1, [d1], [60], C2, Estados2, [], Nivel, Plan2),
     items_del_dia(Plan2, 1, [candidato(a_centro, 1350, 30, [math], con_tema),
                              candidato(z_borde, 1300, 30, [math], con_tema)]),
 
@@ -307,7 +314,7 @@ test(orden_importancia_pesos) :-
     C3 = [candidato(a_alto, 1400, 30, [math], con_tema),
           candidato(z_bajo, 1300, 30, [math], con_tema)],
     Estados3 = [estado(math, debil)],
-    asignar_por_preferencia(1, [d1], [60], C3, Estados3, [], Nivel, Plan3),
+    asignar_por_preferencia(Par, 1, [d1], [60], C3, Estados3, [], Nivel, Plan3),
     items_del_dia(Plan3, 1, [candidato(z_bajo, 1300, 30, [math], con_tema),
                              candidato(a_alto, 1400, 30, [math], con_tema)]),
 
@@ -319,7 +326,7 @@ test(orden_importancia_pesos) :-
           candidato(a_math, 1400, 45, [math], con_tema),
           candidato(z_dp, 1400, 45, [dp], con_tema)],
     Estados4 = [estado(math, debil), estado(dp, debil)],
-    asignar_por_preferencia(2, [d1, d2], [30, 45], C4, Estados4, [], Nivel, Plan4),
+    asignar_por_preferencia(Par, 2, [d1, d2], [30, 45], C4, Estados4, [], Nivel, Plan4),
     items_del_dia(Plan4, 1, [candidato(c_math, 1350, 30, [math], con_tema)]),
     items_del_dia(Plan4, 2, [candidato(z_dp, 1400, 45, [dp], con_tema)]).
 

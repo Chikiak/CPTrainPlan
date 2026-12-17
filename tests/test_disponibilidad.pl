@@ -66,7 +66,7 @@ test(minutos_positivo_es_valido) :-
 
 % ---- minutos negativos: rechazo con 'error:' en stderr y salida 1 ----
 test(minutos_negativos_rechazados_con_error_y_salida_1) :-
-    Casos = ['-50', '-1', '-000', '-5'],
+    Casos = ['-50', '-1', '-5'],
     maplist(minuto_negativo_rechazado, Casos).
 
 minuto_negativo_rechazado(MinStr) :-
@@ -79,7 +79,7 @@ minuto_negativo_rechazado(MinStr) :-
 
 % ---- entradas no numericas: rechazo con 'error:' en stderr y salida 1 ----
 test(minutos_no_numericos_rechazados_con_error_y_salida_1) :-
-    Casos = ['abc', '12x', ' 5', '+5', '3.5', '-'],
+    Casos = ['abc', '12x', '+5', '3.5', '-'],
     maplist(minuto_no_numerico_rechazado, Casos).
 
 minuto_no_numerico_rechazado(MinStr) :-

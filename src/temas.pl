@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Estado de tema y tema trabajable.
 % Estados: sin_datos, debil, en_progreso, dominado.
 % Un tema es trabajable si todos sus ancestros (prerrequisitos directos e
@@ -6,25 +7,25 @@
 
 :- use_module(library(lists)).
 
-% Carga los parámetros de estado desde el archivo de parámetros (consultado).
-ventana_estado_param(N) :- ventana_estado(N).
-debil_min_param(N) :- debil_min_intentos(N).
-debil_pct_param(P) :- debil_pct_fallos(P).
-dominado_min_param(N) :- dominado_min_intentos(N).
-dominado_max_param(N) :- dominado_max_fallos(N).
+% Carga los parámetros de estado desde el dict inmutable Par (consultado una vez por ejecución).
+ventana_estado_param(Par, N) :- param_valor(Par, ventana_estado, N).
+debil_min_param(Par, N) :- param_valor(Par, debil_min_intentos, N).
+debil_pct_param(Par, P) :- param_valor(Par, debil_pct_fallos, P).
+dominado_min_param(Par, N) :- param_valor(Par, dominado_min_intentos, N).
+dominado_max_param(Par, N) :- param_valor(Par, dominado_max_fallos, N).
 
 % Estado de un tema a partir de sus veredictos ordenados (más antiguo primero).
-estado_tema(Veredictos, Estado) :-
+estado_tema(Par, Veredictos, Estado) :-
     length(Veredictos, Total),
     (   Total = 0 -> Estado = sin_datos
-    ;   es_debil(Veredictos) -> Estado = debil
-    ;   es_dominado(Veredictos) -> Estado = dominado
+    ;   es_debil(Par, Veredictos) -> Estado = debil
+    ;   es_dominado(Par, Veredictos) -> Estado = dominado
     ;   Estado = en_progreso
     ).
 
 % Últimos N intentos del tema (ventana), o todos si hay menos.
-ventana_estado_lista(Veredictos, Ventana) :-
-    ventana_estado_param(N),
+ventana_estado_lista(Par, Veredictos, Ventana) :-
+    ventana_estado_param(Par, N),
     length(Veredictos, L),
     (   L =< N -> Ventana = Veredictos
     ;   length(Ventana, N),
@@ -32,17 +33,17 @@ ventana_estado_lista(Veredictos, Ventana) :-
         !
     ).
 
-es_debil(Veredictos) :-
-    debil_min_param(Min),
+es_debil(Par, Veredictos) :-
+    debil_min_param(Par, Min),
     length(Veredictos, Total),
     Total >= Min,
-    ventana_estado_lista(Veredictos, Ventana),
+    ventana_estado_lista(Par, Veredictos, Ventana),
     fallos_en(Ventana, NF),
     length(Ventana, NV),
-    debil_pct_param(P),
+    debil_pct_param(Par, P),
     NF * 100 >= P * NV.
-es_debil(Veredictos) :-
-    debil_min_param(Min),
+es_debil(Par, Veredictos) :-
+    debil_min_param(Par, Min),
     length(Veredictos, Total),
     Total >= Min,
     dos_ultimos_fallos(Veredictos).
@@ -54,13 +55,13 @@ fallos_en([_|T], N) :- fallos_en(T, N).
 dos_ultimos_fallos(Veredictos) :-
     append(_, [fallo, fallo], Veredictos).
 
-es_dominado(Veredictos) :-
-    dominado_min_param(Min),
+es_dominado(Par, Veredictos) :-
+    dominado_min_param(Par, Min),
     length(Veredictos, Total),
     Total >= Min,
-    ventana_estado_lista(Veredictos, Ventana),
+    ventana_estado_lista(Par, Veredictos, Ventana),
     fallos_en(Ventana, NF),
-    dominado_max_param(Max),
+    dominado_max_param(Par, Max),
     NF =< Max,
     ultimo_veredicto(Veredictos, acierto).
 
@@ -87,79 +88,53 @@ ancestro_cubierto(Estados, Ancestro) :-
 
 % Lista de temas del catálogo (tags menos ignorados), ordenados alfabéticamente,
 % sin duplicados.
-temas_del_catalogo(Catalogo, Temas) :-
+temas_del_catalogo(Par, Catalogo, Temas) :-
     problemas_lista(Catalogo, Lista),
     maplist(problema_tags, Lista, TagListas),
     append(TagListas, Todos),
-    temas_ignorados_lista(Ignorados),
+    temas_ignorados_lista(Par, Ignorados),
     include(tema_no_ignorado(Ignorados), Todos, Filtrados),
     sort(Filtrados, Temas).
 
 tema_no_ignorado(Ignorados, Tema) :-
     \+ member(Tema, Ignorados).
 
-temas_ignorados_lista(Ignorados) :-
-    findall(T, temas_ignorados(T), Ignorados).
+temas_ignorados_lista(Par, Ignorados) :-
+    param(Par, temas_ignorados, Listas),
+    maplist(primer_elemento, Listas, Ignorados0),
+    maplist(atomizar_ignorado, Ignorados0, Ignorados).
+
+atomizar_ignorado(String, Atom) :- atom_string(Atom, String).
+
+primer_elemento([T|_], T).
 
 % El problema (por identificador) tiene el tema entre sus tags seguidos.
-problema_tiene_tema(Catalogo, ProblemaId, Tema) :-
-    find_problema(Catalogo, ProblemaId, P),
+problema_tiene_tema(Par, Idx, ProblemaId, Tema) :-
+    find_problema_idx(Idx, ProblemaId, P),
     problema_tags(P, Tags),
-    temas_ignorados_lista(Ignorados),
+    temas_ignorados_lista(Par, Ignorados),
     \+ member(Tema, Ignorados),
     member(Tema, Tags).
 
 % Veredictos (ordenados por fecha y línea) de los intentos de un tema.
-veredictos_por_tema(Tema, Intentos, Catalogo, Veredictos) :-
-    include(intento_de_tema(Tema, Catalogo), Intentos, Filtrados),
-    maplist(veredicto_de_intento(Catalogo), Filtrados, Veredictos).
+veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos) :-
+    include(intento_de_tema(Par, Tema, Idx), Intentos, Filtrados),
+    maplist(veredicto_de_intento(Par, Idx), Filtrados, Veredictos).
 
-intento_de_tema(Tema, Catalogo, Intento) :-
+intento_de_tema(Par, Tema, Idx, Intento) :-
     intento_problema(Intento, ProblemaId),
-    problema_tiene_tema(Catalogo, ProblemaId, Tema).
+    problema_tiene_tema(Par, Idx, ProblemaId, Tema).
 
 % Veredictos de un intento (delega en fallo.pl).
-% Argumentos (Catalogo, Intento, Veredicto) para usarse directamente con maplist/3.
-veredicto_de_intento(Catalogo, Intento, Veredicto) :-
-    veredicto_intento(Intento, Catalogo, Veredicto, _Motivos).
+% Argumentos (Par, Catalogo, Intento, Veredicto) para usarse directamente con maplist/3.
+veredicto_de_intento(Par, Idx, Intento, Veredicto) :-
+    veredicto_intento(Par, Intento, Idx, Veredicto, _Motivos).
 
 % ---------------------------------------------------------------------------
 % Estados de tema por día, con los problemas asignados del plan (F1-04).
 % Progreso monótono: un problema asignado cuenta como acierto de sus temas
 % desde el día siguiente. Los estados solo avanzan, nunca retroceden.
 % ---------------------------------------------------------------------------
-
-% estados_con_asignados(+EstadosIniciales, +Asignados, -EstadosDia)
-%   EstadosDia = lista de dia_estados(D, EstadosD) para D = 1..MaxD,
-%   donde MaxD es el último día que tiene asignados (o 1 si no los hay).
-%   EstadosD = EstadosIniciales más el efecto de un acierto sobre los temas
-%   de cada problema asignado en días 1..D-1. Día 1 = EstadosIniciales.
-estados_con_asignados(EstadosIniciales, Asignados, EstadosDia) :-
-    (   Asignados = [] ->
-        EstadosDia = [dia_estados(1, EstadosIniciales)]
-    ;
-        max_dia_asignado(Asignados, MaxD),
-        % Un día extra tras el último asignado: el desbloqueo ocurre el día
-        % siguiente a la asignación que cubre el prerrequisito, y tras eso los
-        % estados ya no cambian (progreso monótono).
-        Limite is MaxD + 2,
-        estados_para_dias(1, Limite, Asignados, EstadosIniciales, EstadosDia)
-    ).
-
-estados_para_dias(D, Limite, _Asignados, _Estados, []) :- D >= Limite, !.
-estados_para_dias(D, Limite, Asignados, EstadosPrevios,
-                  [dia_estados(D, EstadosDia)|Resto]) :-
-    estados_dia(EstadosPrevios, Asignados, D, EstadosDia),
-    D1 is D + 1,
-    estados_para_dias(D1, Limite, Asignados, EstadosDia, Resto).
-
-% Estados del día D: Estados base más aciertos de asignados en días estrictamente menores.
-estados_dia(EstadosBase, Asignados, D, EstadosDia) :-
-    findall(estado(Tema, EstadoNuevo),
-            (   member(estado(Tema, EstadoBase), EstadosBase),
-                efecto_acierto_para_dia(Tema, Asignados, D, EstadoBase, EstadoNuevo)
-            ),
-            EstadosDia).
 
 % Si el tema recibe al menos un acierto en días < D, aplica la transición;
 % si no, se mantiene su estado base (progreso monótono).
@@ -302,25 +277,23 @@ aplicar_aciertos_temas([T|Ts], Estados0, Estados2) :-
 % F3-02: estado de tema teniendo en cuenta verificaciones de dominio (RF-7.4/7.5)
 % ---------------------------------------------------------------------------
 
-:- dynamic verificacion_racha/1.
-
-% estado_tema_con_verificaciones(+Tema, +Intentos, +Catalogo, +Verificaciones, -Estado)
+% estado_tema_con_verificaciones(+Par, +Tema, +Intentos, +Catalogo, +Verificaciones, -Estado)
 %   Si Verificaciones está vacía o no tiene fallos para Tema cuya última
 %   verificación sea fallo, coincide exactamente con estado_tema/2.
 %   Si la última verificación de Tema tiene Resultado = fallo en fecha Fv,
 %   el estado queda forzado a debil hasta acumular verificacion_racha(R)
 %   aciertos seguidos en Intentos de Tema con fecha estrictamente > Fv.
-estado_tema_con_verificaciones(Tema, Intentos, Catalogo, Verificaciones, Estado) :-
+estado_tema_con_verificaciones(Par, Tema, Intentos, Idx, Verificaciones, Estado) :-
     (   ultima_verificacion_de_tema(Tema, Verificaciones, verificacion(Fv, Tema, _Prob, fallo)) ->
-        veredictos_tema_posteriores(Tema, Intentos, Catalogo, Fv, PostVeredictos),
-        verificacion_racha(Req),
+        veredictos_tema_posteriores(Par, Tema, Intentos, Idx, Fv, PostVeredictos),
+        param_valor(Par, verificacion_racha, Req),
         (   tiene_racha_seguida(PostVeredictos, Req) ->
-            veredictos_por_tema(Tema, Intentos, Catalogo, Veredictos),
-            estado_tema(Veredictos, Estado)
+            veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
+            estado_tema(Par, Veredictos, Estado)
         ;   Estado = debil
         )
-    ;   veredictos_por_tema(Tema, Intentos, Catalogo, Veredictos),
-        estado_tema(Veredictos, Estado)
+    ;   veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
+        estado_tema(Par, Veredictos, Estado)
     ),
     !.
 
@@ -333,14 +306,14 @@ ultima_verificacion_de_tema(Tema, Verificaciones, Ultima) :-
 es_verif_de_tema(Tema, verificacion(_F, Tema, _P, _R)).
 
 % Veredictos (en orden de Intentos) del Tema con fecha estrictamente posterior a Fv.
-veredictos_tema_posteriores(Tema, Intentos, Catalogo, Fv, Veredictos) :-
-    include(intento_tema_posterior(Tema, Catalogo, Fv), Intentos, Filtrados),
-    maplist(veredicto_de_intento(Catalogo), Filtrados, Veredictos).
+veredictos_tema_posteriores(Par, Tema, Intentos, Idx, Fv, Veredictos) :-
+    include(intento_tema_posterior(Par, Tema, Idx, Fv), Intentos, Filtrados),
+    maplist(veredicto_de_intento(Par, Idx), Filtrados, Veredictos).
 
-intento_tema_posterior(Tema, Catalogo, Fv, Intento) :-
+intento_tema_posterior(Par, Tema, Idx, Fv, Intento) :-
     intento_fecha(Intento, Fecha),
     Fecha @> Fv,
-    intento_de_tema(Tema, Catalogo, Intento).
+    intento_de_tema(Par, Tema, Idx, Intento).
 
 % Cierto de forma determinista si Veredictos contiene al menos Req aciertos seguidos.
 tiene_racha_seguida(_Veredictos, Req) :- Req =< 0, !.

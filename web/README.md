@@ -1,6 +1,6 @@
 # GUI web de CPTrainPlan
 
-Interfaz local sobre el núcleo Prolog, **sin duplicar la lógica**: el servidor
+Interfaz local sobre el núcleo Prolog: el servidor
 lanza `swipl src/main.pl <subcomando> …` como subproceso y la interfaz presenta
 su salida (texto o JSON). Todo lo que hace la GUI se puede hacer en la
 terminal; ella añade formularios, tablas, validación de rutas y una lectura
@@ -62,7 +62,7 @@ personal en `127.0.0.1`.
 
 | Endpoint | Uso |
 |---|---|
-| `GET /api/defaults` | Rutas por defecto, banderas válidas por subcomando y estado de la CLI (`swipl --version`). |
+| `GET /api/defaults` | Rutas por defecto, banderas válidas por subcomando, valores por defecto del formulario (`defaults`) y estado de la CLI (`swipl --version`). |
 | `POST /api/run` | `{subcommand, options}`. Ejecuta la CLI y devuelve `exit_code`, `stdout`, `stderr`, `ms` y el JSON de `--salida` si se pidió. |
 | `GET /api/planes` | Planes `.json` de `datos/` ordenados por fecha de modificación, con `hoy`, `nivel`, `dias`, `items` y `avisos`. |
 | `GET /api/plan?archivo=` | Contenido de un plan guardado (solo nombre seguro dentro de `datos/`). |
@@ -89,9 +89,7 @@ web/
     └── fonts/           # Public Sans y JetBrains Mono (locales)
 ```
 
-`app.js` no contiene reglas de negocio: solo construye argumentos, valida
-formularios, llama a `/api/run` y presenta la salida. Cuando la CLI no produce
-JSON, la vista recurre al parseo del texto para no perder información.
+La interfaz consume JSON canónico del núcleo y no reimplementa reglas de negocio.
 
 ## Interfaz
 

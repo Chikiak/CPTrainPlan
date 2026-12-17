@@ -41,9 +41,9 @@ candidatos_nuevos([candidato('1850B2',1300,30,[implementation,math],con_tema),
 fechas_test(['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27']).
 disponibles_test([0,40,120,200,60]).  % 5 días: 0, 40, 120, 200, 60
 
-repaso_a_cand(repaso(Id,_F,_M,Rating,_Min,Temas),
+repaso_a_cand(Par, repaso(Id,_F,_M,Rating,_Min,Temas),
               candidato(Id,Rating,Coste,Temas,Grupo)) :-
-    limite_por_rating(Rating, Coste),
+    limite_por_rating(Par, Rating, Coste),
     (   Temas = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ).
@@ -51,13 +51,14 @@ repaso_a_cand(repaso(Id,_F,_M,Rating,_Min,Temas),
 % Construye el plan con Nivel=1200 (banda [1300,1400]), Pares=[], Estados=[].
 % repasos0 ya viene ordenado: fallado más reciente primero (21-11 antes de 20-11).
 plan_con(PlanDias) :-
+    cargar_parametros('config/parametros.pl', Par),
     repasos0(R0),
-    maplist(repaso_a_cand, R0, Repasos),
+    maplist(repaso_a_cand(Par), R0, Repasos),
     candidatos_nuevos(Cand),
     fechas_test(Fechas),
     disponibles_test(Disp),
     length(Fechas, N),
-    asignar_por_preferencia_repasos(N, Fechas, Disp, Cand, Repasos, R0,
+    asignar_por_preferencia_repasos(Par, N, Fechas, Disp, Cand, Repasos, R0,
                                     [], [], 1200, PlanDias).
 
 % Ítems de un día que son repaso (por identificador).
@@ -175,9 +176,10 @@ sin_repetidos_entre_dias(PlanDias) :-
 % (El nº de pasadas >= 2 se comprueba con un contador externo en -g; este test
 % verifica el resultado final tras el segundo pasada.)
 test(multiples_pases_no_pierden_items_ac3) :-
+    cargar_parametros('config/parametros.pl', Par),
     once((
     repasos0(R0),
-    maplist(repaso_a_cand, R0, Repasos),
+    maplist(repaso_a_cand(Par), R0, Repasos),
     Candidatos = [candidato(pa,1300,30,[a],con_tema),
                   candidato(pb,1300,30,[b],con_tema)],
     Estados = [estado(a, sin_datos), estado(b, sin_datos)],
@@ -185,7 +187,7 @@ test(multiples_pases_no_pierden_items_ac3) :-
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27'],
     Disp = [0,0,130,0,0],
     length(Fechas, N),
-    asignar_por_preferencia_repasos(N, Fechas, Disp, Candidatos, Repasos,
+    asignar_por_preferencia_repasos(Par, N, Fechas, Disp, Candidatos, Repasos,
                                     R0, Estados, Pares, 1200, PlanDias),
     % Día 3 (el único con cupo): los dos repasos ANTES que el nuevo 'pa'.
     items_del_dia(PlanDias, 3, Items3),
@@ -211,16 +213,17 @@ test(multiples_pases_no_pierden_items_ac3) :-
 % su cupo diario y su orden (fallado más reciente primero) por delante de los
 % nuevos. El argumento Estados es el 7º y Pares el 8º de asignar_por_preferencia_repasos/10.
 test(con_prerrequisitos_ac3) :-
+    cargar_parametros('config/parametros.pl', Par),
     once((
     repasos0(R0),
-    maplist(repaso_a_cand, R0, Repasos),
+    maplist(repaso_a_cand(Par), R0, Repasos),
     candidatos_nuevos(Cand),
     fechas_test(Fechas),
     disponibles_test(Disp),
     length(Fechas, N),
     Pares = [dp-math],
     Estados = [estado(dp, sin_datos), estado(math, sin_datos)],
-    asignar_por_preferencia_repasos(N, Fechas, Disp, Cand, Repasos,
+    asignar_por_preferencia_repasos(Par, N, Fechas, Disp, Cand, Repasos,
                                     R0, Estados, Pares, 1200, PlanDias),
     % Cargas dentro de disponibilidad y consistentes con los ítems; sin duplicados.
     maplist(carga_ok, PlanDias),

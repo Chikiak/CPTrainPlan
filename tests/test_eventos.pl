@@ -1,69 +1,58 @@
 % Pruebas unitarias del issue F3-03 (anclaje de eventos al calendario y
 % salida tipo/avisos). Una prueba por AC (AC1-AC8), deterministas, sin mocks,
 % sin red. Ejecutado dentro de tests/all.pl, que ya carga src/ y config/.
+%
+% Las pruebas llaman directamente a cmd_plan/1 (antes lanzaban swipl como
+% subproceso) y leen el JSON de --salida.
 :- use_module(library(plunit)).
 :- use_module(library(json)).
-:- use_module(library(process)).
 
 :- begin_tests(eventos).
 
 % ---------------------------------------------------------------------------
-% Helpers
+% Helpers: llamada directa al nucleo (antes subproceso swipl)
 % ---------------------------------------------------------------------------
 
-% Ejecuta el CLI `plan` real como subproceso y devuelve (Code, Stderr, DictJSON).
-% Crea internamente temporales para stdout, stderr y --salida, y los borra
-% siempre (setup_call_cleanup/3).
-eventos_plan_cli_json(Args, Code, Stderr, Dict) :-
+% eventos_plan(+Args, -DictJSON)
+%   Llama a cmd_plan/1 con Args y un --salida temporal, lee el JSON escrito y
+%   devuelve el diccionario. cmd_plan/1 devuelve exito cuando el plan se genera
+%   (codigo 0) y lanza una excepcion dato_invalido ante cualquier error, por lo
+%   que no hay codigo de salida ni stderr que comprobar: un exito de cmd_plan
+%   equivale al antiguo Code =:= 0 y Stderr = "".
+eventos_plan(Args, Dict) :-
     setup_call_cleanup(
-        tmp_file_stream(utf8, OutPath, OutStream),
-        setup_call_cleanup(
-            tmp_file_stream(utf8, ErrPath, ErrStream),
+        tmp_file(eventos, SalidaPath),
+        (   append(Args, ['--salida', SalidaPath], ArgsSalida),
+            once(cmd_plan(ArgsSalida)),
             setup_call_cleanup(
-                tmp_file_stream(utf8, SalidaPath, SalStream),
-                (   process_create(path(swipl),
-                                   ['-q','src/main.pl','plan','--salida',SalidaPath|Args],
-                                   [stdout(stream(OutStream)),
-                                    stderr(stream(ErrStream)),
-                                    stdin(null),
-                                    process(PID)]),
-                    process_wait(PID, Estado),
-                    (   Estado = exit(Code0) -> Code = Code0
-                    ;   Code = 1
-                    ),
-                    leer_texto(ErrPath, Stderr),
-                    (   Code =:= 0, exists_file(SalidaPath) ->
-                        setup_call_cleanup(
-                            open(SalidaPath, read, In, [encoding(utf8)]),
-                            json_read_dict(In, Dict),
-                            close(In)
-                        )
-                    ;   Dict = null
-                    )
-                ),
-                (   catch(close(SalStream), _, true),
-                    delete_file(SalidaPath)
-                )
-            ),
-            (   catch(close(ErrStream), _, true),
-                delete_file(ErrPath)
-            )
+                open(SalidaPath, read, In, [encoding(utf8)]),
+                json_read_dict(In, Dict),
+                close(In))
         ),
-        (   catch(close(OutStream), _, true),
-            delete_file(OutPath)
-        )
-    ).
+        (   exists_file(SalidaPath) -> delete_file(SalidaPath)
+        ;   true
+        )).
 
-leer_texto(Path, Texto) :-
-    (   exists_file(Path) ->
-        setup_call_cleanup(open(Path, read, In, [encoding(utf8)]),
-                           read_string(In, _, Texto),
-                           close(In))
-    ;   Texto = "" ).
+% con_parametros(+CadaSim, +CadaVer, +ArgsBase, -DictJSON)
+%   Escribe un archivo de parametros temporal desde config/parametros.pl con
+%   las frecuencias dadas, lo pasa a cmd_plan mediante --parametros y devuelve
+%   el dict JSON.
+con_parametros(CadaSim, CadaVer, ArgsBase, Dict) :-
+    setup_call_cleanup(
+        tmp_file_stream(utf8, ParamPath, ParamStream),
+        (   escribir_parametros_desde_config(ParamStream, CadaSim, CadaVer),
+            flush_output(ParamStream),
+            close(ParamStream),
+            append(ArgsBase, ['--parametros', ParamPath], Args),
+            eventos_plan(Args, Dict)
+        ),
+        (   catch(close(ParamStream), _, true),
+            delete_file(ParamPath)
+        )).
 
 % ---------------------------------------------------------------------------
 % Fechas ISO consecutivas a partir de una fecha base
-% (maneja automáticamente el salto de noviembre a diciembre).
+% (maneja automaticamente el salto de noviembre a diciembre).
 % ---------------------------------------------------------------------------
 fecha_mas_dias(FechaBaseAtom, OffsetDias, FechaOutAtom) :-
     atom_string(FechaBaseAtom, S),
@@ -100,7 +89,7 @@ escribir_disp_pares(Path, Pares) :-
 escribir_par(Out, Fecha-Minutos) :-
     format(Out, '~w,~w~n', [Fecha, Minutos]).
 
-% Escribe disponibilidad de N días (2026-11-23 en adelante) con los mismos minutos.
+% Escribe disponibilidad de N dias (2026-11-23 en adelante) con los mismos minutos.
 escribir_disp_n(Path, N, Minutos) :-
     fechas_consecutivas('2026-11-23', N, Fechas),
     maplist(fecha_minutos(Minutos), Fechas, Pares),
@@ -108,7 +97,7 @@ escribir_disp_n(Path, N, Minutos) :-
 
 fecha_minutos(Minutos, Fecha, Fecha-Minutos).
 
-% Para escribir 15 días de 90 min cada uno (usado en AC1 N=15).
+% Para escribir 15 dias de 90 min cada uno (usado en AC1 N=15).
 escribir_disp_15_90(Path) :-
     escribir_disp_n(Path, 15, 90).
 
@@ -165,7 +154,7 @@ repasos_dentro_de_cupo(Dia) :-
     Total =< Cupo.
 
 % ---------------------------------------------------------------------------
-% Args base del plan de 14 días (sin --parametros: usa config/parametros.pl).
+% Args base del plan de 14 dias (sin --parametros: usa config/parametros.pl).
 % ---------------------------------------------------------------------------
 args_base_14(['--catalogo','tests/fixtures/catalogo_plan.json',
               '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
@@ -176,11 +165,8 @@ args_base_14(['--catalogo','tests/fixtures/catalogo_plan.json',
               '--dias','14']).
 
 % ---------------------------------------------------------------------------
-% Escribe un archivo de parámetros completo a partir de config/parametros.pl,
-% sobrescribiendo únicamente simulacro_cada_dias y verificacion_cada_dias.
-% main/0 no precarga config/parametros.pl, así que --parametros <temporal>
-% debe incluir TODOS los parámetros (incluido limite_tiempo/3) para que
-% cmd_plan no falle por procedimiento no definido.
+% Escribe un archivo de parametros completo a partir de config/parametros.pl,
+% sobrescribiendo unicamente simulacro_cada_dias y verificacion_cada_dias.
 % ---------------------------------------------------------------------------
 escribir_parametros_desde_config(Stream, CadaSim, CadaVer) :-
     read_file_to_string('config/parametros.pl', Texto, [encoding(utf8)]),
@@ -197,33 +183,13 @@ ajustar_linea(CadaSim, CadaVer, Linea, NuevaLinea) :-
     ;   NuevaLinea = Linea
     ).
 
-% Ejecuta eventos_plan_cli_json con --parametros apuntando a un temporal
-% generado desde config/parametros.pl con las frecuencias dadas, limpiando
-% el temporal. Devuelve (Code, Stderr, Dict).
-con_parametros(CadaSim, CadaVer, ArgsBase, Code, Stderr, Dict) :-
-    setup_call_cleanup(
-        tmp_file_stream(utf8, ParamPath, ParamStream),
-        (   escribir_parametros_desde_config(ParamStream, CadaSim, CadaVer),
-            flush_output(ParamStream),
-            close(ParamStream),
-            append(ArgsBase, ['--parametros', ParamPath], Args),
-            eventos_plan_cli_json(Args, Code, Stderr, Dict)
-        ),
-        (   catch(close(ParamStream), _, true),
-            delete_file(ParamPath)
-        )).
-
 % ---------------------------------------------------------------------------
-% AC1: simulacro en día ancla
-%   cada=7, N=14 => días 7 y 14; cada=5, N=14 => días 5 y 10;
-%   cada=5, N=15 => días 5, 10 y 15.
+% AC1: simulacro en dia ancla
 % ---------------------------------------------------------------------------
 test(simulacro_en_dia_ancla) :-
-    % cada=7, N=14 => días 7 y 14, 3 ítems cada uno, sólo esos días.
+    % cada=7, N=14 => dias 7 y 14, 3 items cada uno, solo esos dias.
     args_base_14(Args),
-    eventos_plan_cli_json(Args, Code, Stderr, Dict),
-    assertion(Code =:= 0),
-    assertion(Stderr = ""),
+    eventos_plan(Args, Dict),
     get_dict(dias, Dict, Dias),
     length(Dias, 14),
     nth1(7, Dias, Dia7),
@@ -241,9 +207,8 @@ test(simulacro_en_dia_ancla) :-
          member(Item, ItemsD),
          get_dict(tipo, Item, "simulacro")
     ),
-    % cada=5, N=14 => días 5 y 10
-    con_parametros(5, 7, Args, Code2, _Stderr2, Dict2),
-    assertion(Code2 =:= 0),
+    % cada=5, N=14 => dias 5 y 10
+    con_parametros(5, 7, Args, Dict2),
     get_dict(dias, Dict2, Dias2),
     nth1(5, Dias2, Dia5),
     dia_items(Dia5, Items5),
@@ -260,7 +225,7 @@ test(simulacro_en_dia_ancla) :-
          member(Item, ItemsD),
          get_dict(tipo, Item, "simulacro")
     ),
-    % cada=5, N=15 => días 5, 10 y 15 (disponibilidad sintética de 15 días).
+    % cada=5, N=15 => dias 5, 10 y 15 (disponibilidad sintetica de 15 dias).
     escribir_disp_15_90('/tmp/disp15_90.csv'),
     Args15 = ['--catalogo','tests/fixtures/catalogo_plan.json',
               '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
@@ -269,14 +234,11 @@ test(simulacro_en_dia_ancla) :-
               '--nivel','1200',
               '--hoy','2026-11-23',
               '--dias','15'],
-    con_parametros(5, 7, Args15, Code3, _Stderr3, Dict3),
-    assertion(Code3 =:= 0),
+    con_parametros(5, 7, Args15, Dict3),
     get_dict(dias, Dict3, Dias3),
     length(Dias3, 15),
-    % Días ancla 5 y 10: simulacro siempre (hay problemas suficientes tras
-    % los bloques previos). El día 15 depende de que queden problemas
-    % elegibles tras los dos simulacros, así que no se exige su presencia,
-    % solo que ningún día fuera de {5,10,15} lleve simulacro (anclaje).
+    % Dias ancla 5 y 10: simulacro siempre. El dia 15 depende de que queden
+    % problemas elegibles tras los dos simulacros, solo se exige anclaje.
     nth1(5, Dias3, Dia5b),
     dia_items(Dia5b, Items5b),
     length(Items5b, 3),
@@ -295,14 +257,13 @@ test(simulacro_en_dia_ancla) :-
     delete_file('/tmp/disp15_90.csv').
 
 % ---------------------------------------------------------------------------
-% AC2: verificación en día distinto al simulacro (días 4 y 11 con cada=7);
-% con simulacro_cada_dias(4) y verificacion_cada_dias(7) no hay colisión.
+% AC2: verificacion en dia distinto al simulacro (dias 4 y 11 con cada=7);
+% con simulacro_cada_dias(4) y verificacion_cada_dias(7) no hay colision.
 % ---------------------------------------------------------------------------
 test(verificacion_en_dia_distinto) :-
-    % cada=7 => verificaciones en días 4 y 11, simulacros en 7 y 14.
+    % cada=7 => verificaciones en dias 4 y 11, simulacros en 7 y 14.
     args_base_14(Args),
-    eventos_plan_cli_json(Args, Code, _Stderr, Dict),
-    assertion(Code =:= 0),
+    eventos_plan(Args, Dict),
     get_dict(dias, Dict, Dias),
     nth1(4, Dias, Dia4),
     dia_items(Dia4, Items4),
@@ -311,23 +272,21 @@ test(verificacion_en_dia_distinto) :-
     dia_items(Dia11, Items11),
     once((member(Item11, Items11), get_dict(tipo, Item11, "verificacion"))),
     maplist(dia_sin_colision, Dias),
-    % cada=4 simulacro, cada=7 verificación: ninguna verificación cae en día
-    % de simulacro (el anclaje desplaza al día libre más cercano del período).
-    con_parametros(4, 7, Args, Code2, _Stderr2, Dict2),
-    assertion(Code2 =:= 0),
+    % cada=4 simulacro, cada=7 verificacion: ninguna verificacion cae en dia
+    % de simulacro.
+    con_parametros(4, 7, Args, Dict2),
     get_dict(dias, Dict2, Dias2),
     maplist(dia_sin_colision, Dias2).
 
 % ---------------------------------------------------------------------------
 % AC3: evento sin tiempo avisa.
-%   a) Día 7 con 0 min y día 6 con 90 min => simulacro 1 se mueve al día 6
+%   a) Dia 7 con 0 min y dia 6 con 90 min => simulacro 1 se mueve al dia 6
 %      sin aviso.
-%   b) Días 1..7 con 30 min (ningún bloque de 90 cabe) => código 0,
-%      stderr contiene "aviso: ", JSON tiene avisos no vacío y 0 ítems
-%      simulacro en días 1..7.
+%   b) Dias 1..7 con 30 min (ningun bloque de 90 cabe) => simulacro no se
+%      asigna, aviso y avisos no vacio.
 % ---------------------------------------------------------------------------
 test(evento_sin_tiempo_avisa) :-
-    % a) Día 7 sin disponibilidad: el simulacro se desplaza al día 6 (90 min),
+    % a) Dia 7 sin disponibilidad: el simulacro se desplaza al dia 6 (90 min),
     %    sin aviso.
     escribir_disp_pares('/tmp/dispA.csv', [
         '2026-11-23'-90,'2026-11-24'-90,'2026-11-25'-90,
@@ -336,16 +295,14 @@ test(evento_sin_tiempo_avisa) :-
         '2026-12-02'-90,'2026-12-03'-90,'2026-12-04'-90,
         '2026-12-05'-90,'2026-12-06'-90
     ]),
-    eventos_plan_cli_json(['--catalogo','tests/fixtures/catalogo_plan.json',
-                           '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
-                           '--historial','tests/fixtures/historial_f3.csv',
-                           '--disponibilidad','/tmp/dispA.csv',
-                           '--nivel','1200',
-                           '--hoy','2026-11-23',
-                           '--dias','14'],
-                          CodeA, StderrA, DictA),
-    assertion(CodeA =:= 0),
-    assertion(StderrA = ""),
+    eventos_plan(['--catalogo','tests/fixtures/catalogo_plan.json',
+                  '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                  '--historial','tests/fixtures/historial_f3.csv',
+                  '--disponibilidad','/tmp/dispA.csv',
+                  '--nivel','1200',
+                  '--hoy','2026-11-23',
+                  '--dias','14'],
+                 DictA),
     get_dict(dias, DictA, DiasA),
     nth1(6, DiasA, Dia6),
     dia_items(Dia6, Items6),
@@ -354,8 +311,8 @@ test(evento_sin_tiempo_avisa) :-
     get_dict(avisos, DictA, AvisosA),
     assertion(AvisosA = []),
     delete_file('/tmp/dispA.csv'),
-    % b) Ningún día 1..7 tiene 90 min contiguos: el simulacro no se asigna,
-    %    se emite aviso y código de salida 0.
+    % b) Ningun dia 1..7 tiene 90 min contiguos: el simulacro no se asigna,
+    %    se emite aviso y avisos no vacio.
     escribir_disp_pares('/tmp/dispB.csv', [
         '2026-11-23'-30,'2026-11-24'-30,'2026-11-25'-30,
         '2026-11-26'-30,'2026-11-27'-30,'2026-11-28'-30,
@@ -363,16 +320,14 @@ test(evento_sin_tiempo_avisa) :-
         '2026-12-02'-90,'2026-12-03'-90,'2026-12-04'-90,
         '2026-12-05'-90,'2026-12-06'-90
     ]),
-    eventos_plan_cli_json(['--catalogo','tests/fixtures/catalogo_plan.json',
-                           '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
-                           '--historial','tests/fixtures/historial_f3.csv',
-                           '--disponibilidad','/tmp/dispB.csv',
-                           '--nivel','1200',
-                           '--hoy','2026-11-23',
-                           '--dias','14'],
-                          CodeB, StderrB, DictB),
-    assertion(CodeB =:= 0),
-    (   sub_string(StderrB, _, _, _, 'aviso:') -> true ; assertion(false) ),
+    eventos_plan(['--catalogo','tests/fixtures/catalogo_plan.json',
+                  '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                  '--historial','tests/fixtures/historial_f3.csv',
+                  '--disponibilidad','/tmp/dispB.csv',
+                  '--nivel','1200',
+                  '--hoy','2026-11-23',
+                  '--dias','14'],
+                 DictB),
     get_dict(dias, DictB, DiasB),
     get_dict(avisos, DictB, AvisosB),
     assertion(AvisosB \== []),
@@ -388,9 +343,9 @@ test(evento_sin_tiempo_avisa) :-
     delete_file('/tmp/dispB.csv').
 
 % ---------------------------------------------------------------------------
-% AC4: ningún día supera su disponible; bloque atómico.
-%   Días 1..7 con 60 min: bloque de simulacro de 90 no cabe, no hay simulacro
-%   en días 1..7 (no se parte). Ningún día excede su disponible.
+% AC4: ningun dia supera su disponible; bloque atomico.
+%   Dias 1..7 con 60 min: bloque de simulacro de 90 no cabe, no hay simulacro
+%   en dias 1..7 (no se parte). Ningun dia excede su disponible.
 % ---------------------------------------------------------------------------
 test(eventos_no_rompen_carga) :-
     escribir_disp_pares('/tmp/dispC.csv', [
@@ -400,15 +355,14 @@ test(eventos_no_rompen_carga) :-
         '2026-12-02'-90,'2026-12-03'-90,'2026-12-04'-90,
         '2026-12-05'-90,'2026-12-06'-90
     ]),
-    eventos_plan_cli_json(['--catalogo','tests/fixtures/catalogo_plan.json',
-                           '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
-                           '--historial','tests/fixtures/historial_f3.csv',
-                           '--disponibilidad','/tmp/dispC.csv',
-                           '--nivel','1200',
-                           '--hoy','2026-11-23',
-                           '--dias','14'],
-                          CodeC, _StderrC, DictC),
-    assertion(CodeC =:= 0),
+    eventos_plan(['--catalogo','tests/fixtures/catalogo_plan.json',
+                  '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                  '--historial','tests/fixtures/historial_f3.csv',
+                  '--disponibilidad','/tmp/dispC.csv',
+                  '--nivel','1200',
+                  '--hoy','2026-11-23',
+                  '--dias','14'],
+                 DictC),
     get_dict(dias, DictC, DiasC),
     \+ (   member(Dia, DiasC),
          dia_fecha(Dia, Fecha),
@@ -424,14 +378,12 @@ test(eventos_no_rompen_carga) :-
 
 % ---------------------------------------------------------------------------
 % AC5 + AC6: JSON con tipo, motivo, avisos, hoy/nivel/dias; carga<=disponible.
-%   tipo solo toma nuevo/repaso/simulacro/verificacion y los ítems de evento
+%   tipo solo toma nuevo/repaso/simulacro/verificacion y los items de evento
 %   llevan motivo que nombra el evento.
 % ---------------------------------------------------------------------------
 test(tipo_simulacro_y_verificacion_en_json) :-
     args_base_14(Args),
-    eventos_plan_cli_json(Args, Code, Stderr, Dict),
-    assertion(Code =:= 0),
-    assertion(Stderr = ""),
+    eventos_plan(Args, Dict),
     get_dict(hoy, Dict, Hoy),
     atom_string(Hoy, '2026-11-23'),
     get_dict(nivel, Dict, Nivel),
@@ -470,12 +422,11 @@ test(tipo_simulacro_y_verificacion_en_json) :-
     maplist(carga_ok_json, Dias).
 
 % ---------------------------------------------------------------------------
-% AC7: preferencias intactas con eventos (cupo de repaso, día vacío).
+% AC7: preferencias intactas con eventos (cupo de repaso, dia vacio).
 % ---------------------------------------------------------------------------
 test(preferencias_intactas_con_eventos) :-
     args_base_14(Args),
-    eventos_plan_cli_json(Args, Code, _Stderr, Dict),
-    assertion(Code =:= 0),
+    eventos_plan(Args, Dict),
     get_dict(dias, Dict, Dias),
     nth1(3, Dias, Dia3),
     dia_items(Dia3, Items3),
@@ -484,13 +435,11 @@ test(preferencias_intactas_con_eventos) :-
     maplist(carga_ok_json, Dias).
 
 % ---------------------------------------------------------------------------
-% AC8: sin eventos (frecuencia 0) => plan idéntico a F2, avisos = [].
+% AC8: sin eventos (frecuencia 0) => plan identico a F2, avisos = [].
 % ---------------------------------------------------------------------------
 test(sin_eventos_plan_identico_a_f2) :-
     args_base_14(ArgsBase),
-    con_parametros(0, 0, ArgsBase, Code2, Stderr2, Dict2),
-    assertion(Code2 =:= 0),
-    assertion(Stderr2 = ""),
+    con_parametros(0, 0, ArgsBase, Dict2),
     get_dict(avisos, Dict2, AvisosSin),
     assertion(AvisosSin = []),
     get_dict(hoy, Dict2, HoySin),

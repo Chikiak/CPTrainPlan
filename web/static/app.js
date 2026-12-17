@@ -9,6 +9,7 @@
 
 const S = {
   defaults: null,
+  meta: null,
   cli: { ok: false, version: null, ruta: null },
   rutas: {},
   files: {},            // clave -> { existe, contenido }
@@ -40,56 +41,16 @@ const S = {
   showPlans: false
 };
 
-const FILE_DEFS = [
-  { key: "catalogo", label: "Catálogo", desc: "JSON de Codeforces", req: true, kind: "json" },
-  { key: "prerrequisitos", label: "Prerrequisitos", desc: "tema,prerrequisito", req: true, kind: "csv" },
-  { key: "historial", label: "Historial", desc: "problema,fecha,minutos,ayuda,resuelto", req: true, kind: "csv" },
-  { key: "disponibilidad", label: "Disponibilidad", desc: "fecha,minutos", req: true, kind: "csv" },
-  { key: "verificaciones", label: "Verificaciones", desc: "fecha,tema,problema,resultado", req: false, kind: "csv" },
-  { key: "resueltos", label: "Resueltos", desc: "un id por línea", req: false, kind: "txt" },
-  { key: "parametros", label: "Parámetros", desc: "config/parametros.pl", req: true, kind: "pl" }
-];
-
-const DATA_NAMES = {
-  prerrequisitos: "prerrequisitos.csv",
-  historial: "historial.csv",
-  disponibilidad: "disponibilidad.csv",
-  verificaciones: "verificaciones.csv",
-  resueltos: "resueltos.txt",
-  parametros: "parametros.pl"
-};
-
 const EDITOR_FILES = ["prerrequisitos", "historial", "disponibilidad", "verificaciones", "resueltos", "parametros"];
-
-const PARAM_DESC = {
-  ventana_estado: "Intentos recientes que se miran para el estado de un tema",
-  debil_min_intentos: "Intentos mínimos para considerar un tema débil",
-  debil_pct_fallos: "Porcentaje de fallos para marcar el tema como débil",
-  dominado_min_intentos: "Intentos mínimos para considerar un tema dominado",
-  dominado_max_fallos: "Fallos máximos en la ventana para dominar",
-  temas_ignorados: "Etiquetas que no generan estado de tema",
-  banda_nivel_min: "Margen inferior de rating alrededor del nivel",
-  banda_nivel_max: "Margen superior de rating alrededor del nivel",
-  tope_por_tema: "Máximo de candidatos por tema",
-  tope_total_candidatos: "Máximo de candidatos por consulta",
-  dias_por_defecto: "Días del plan cuando no se indica --dias",
-  nivel_inicial: "Nivel de partida si el historial es corto",
-  peso_debil: "Peso de los temas débiles al elegir",
-  peso_banda: "Peso de la cercanía al nivel",
-  peso_progresiva: "Peso de la dificultad progresiva",
-  peso_variedad: "Peso de la variedad de temas",
-  repaso_pct_max: "Cupo máximo de repaso por día (% de la disponibilidad)",
-  simulacro_cada_dias: "Cada cuántos días se ancla un simulacro",
-  simulacro_problemas: "Problemas por bloque de simulacro",
-  simulacro_banda_min: "Rating mínimo alrededor del nivel en simulacros",
-  simulacro_banda_max: "Rating máximo alrededor del nivel en simulacros",
-  verificacion_cada_dias: "Cada cuántos días se ancla una verificación",
-  verificacion_pct_x: "Duración de la verificación (% del límite)",
-  verificacion_racha: "Aciertos seguidos para recuperar un tema tras un fallo"
-};
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function on(id, ev, fn) {
+  const el = document.getElementById(id);
+  if (!el) { console.error(`Falta el elemento #${id}`); return; }
+  el.addEventListener(ev, fn);
+}
 const pad = (n) => String(n).padStart(2, "0");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -132,6 +93,36 @@ function fmtBytes(n) {
   return (n / (1024 * 1024)).toFixed(1) + " MB";
 }
 
+/* Definiciones de archivo a partir de /api/meta (S.meta.archivos_datos).
+ * Los metadatos de etiqueta/tipo/requerido son de presentación; los nombres
+ * canónicos vienen del servidor. */
+function fileDefs() {
+  const archivos = S.meta?.archivos_datos || {};
+  const ui = {
+    prerrequisitos: { label: "Prerrequisitos", kind: "csv", req: true },
+    historial: { label: "Historial", kind: "csv", req: true },
+    disponibilidad: { label: "Disponibilidad", kind: "csv", req: true },
+    verificaciones: { label: "Verificaciones", kind: "csv", req: false },
+    resueltos: { label: "Resueltos", kind: "txt", req: false },
+    parametros: { label: "Parámetros", kind: "pl", req: true },
+    catalogo: { label: "Catálogo", kind: "json", req: true, nombre: "datos/catalogo.json" }
+  };
+  const out = [];
+  for (const [key, nombre] of Object.entries(archivos)) {
+    out.push({
+      key,
+      label: (ui[key] || {}).label || key,
+      kind: (ui[key] || {}).kind || "",
+      req: !!(ui[key] || {}).req,
+      nombre
+    });
+  }
+  if (!archivos.catalogo) {
+    out.push({ key: "catalogo", label: "Catálogo", kind: "json", req: true, nombre: ui.catalogo.nombre });
+  }
+  return out;
+}
+
 function fmtMs(ms) {
   if (ms == null) return "—";
   if (ms < 1000) return ms + " ms";
@@ -153,7 +144,6 @@ function normTipo(t) {
 }
 
 const TIPO_LABEL = { nuevo: "Nuevo", repaso: "Repaso", simulacro: "Simulacro", verificacion: "Verificación" };
-const ESTADO_LABEL = { hecho: "Hecho", pendiente: "Pendiente" };
 
 function tipoBadge(tipo) {
   const t = normTipo(tipo);
@@ -199,7 +189,7 @@ function toast(title, body, kind = "") {
 }
 
 async function api(url, opts) {
-  const r = await fetch(url, opts);
+  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(60000) });
   const d = await r.json().catch(() => ({ error: "respuesta no JSON" }));
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
   return d;
@@ -289,6 +279,8 @@ async function boot() {
     S.defaults = d;
     S.cli = d.cli || { ok: false };
     S.rutas = Object.assign({}, d.rutas, readRutas());
+    const m = await api("/api/meta");
+    S.meta = m || {};
   } catch (e) {
     $("cli-dot").className = "dot bad";
     $("cli-title").textContent = "Sin servidor";
@@ -423,36 +415,6 @@ function onEnter(name) {
 
 /* ---------------- datos derivados ---------------- */
 
-function availability() {
-  const text = (S.files.disponibilidad && S.files.disponibilidad.contenido) || "";
-  const filas = [];
-  for (const linea of text.split("\n")) {
-    const t = linea.trim();
-    if (!t || t.startsWith("#")) continue;
-    const c = t.split(",").map((x) => x.trim());
-    if (c.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(c[0])) continue;
-    const min = Number(c[1]);
-    if (!Number.isFinite(min)) continue;
-    filas.push({ fecha: c[0], minutos: min });
-  }
-  filas.sort((a, b) => a.fecha.localeCompare(b.fecha));
-  return filas;
-}
-
-function parsePrerrequisitos() {
-  const map = new Map();
-  const text = (S.files.prerrequisitos && S.files.prerrequisitos.contenido) || "";
-  for (const linea of text.split("\n")) {
-    const t = linea.trim();
-    if (!t || t.startsWith("#")) continue;
-    const c = t.split(",").map((x) => x.trim());
-    if (c.length < 2 || c[0].toLowerCase() === "tema") continue;
-    if (!map.has(c[0])) map.set(c[0], []);
-    map.get(c[0]).push(c[1]);
-  }
-  return map;
-}
-
 function planStats(plan) {
   const dias = (plan && plan.dias) || [];
   const items = dias.flatMap((d) => d.items || []);
@@ -493,7 +455,6 @@ function renderOverview() {
     actions.innerHTML = `<button class="btn ghost" data-demo>Juego de prueba</button>
       <button class="btn primary" data-goto="plan"><svg><use href="#i-play"/></svg>Generar plan</button>`;
     body.innerHTML = onboardingHtml();
-    bindDynamic(body);
     return;
   }
 
@@ -530,7 +491,6 @@ function renderOverview() {
       <div class="col-6">${temasCard}</div>
       <div class="col-6">${recientes}</div>
     </div>`;
-  bindDynamic(body);
 }
 
 function onboardingHtml() {
@@ -625,10 +585,10 @@ function overviewTodayCard(plan, stats) {
 }
 
 function readinessCompact() {
-  const faltan = FILE_DEFS.filter((f) => f.req && !(S.files[f.key] && S.files[f.key].existe));
+  const faltan = fileDefs().filter((f) => f.req && !(S.files[f.key] && S.files[f.key].existe));
   if (!faltan.length) {
     return `<div class="notice ok" style="font-size:11.5px"><svg><use href="#i-check-circle"/></svg>
-      <div>Las ${FILE_DEFS.filter((f) => f.req).length} entradas requeridas están listas. <button class="link-btn" data-open-files>Revisar rutas</button></div>
+      <div>Las ${fileDefs().filter((f) => f.req).length} entradas requeridas están listas. <button class="link-btn" data-open-files>Revisar rutas</button></div>
     </div>`;
   }
   return `<div class="notice warn" style="font-size:11.5px"><svg><use href="#i-alert"/></svg>
@@ -648,8 +608,8 @@ function readinessHtml(withCard = true) {
       <div class="file-state"><span class="dot ${ok ? "ok" : "bad"}"></span>${ok ? (st.bytes ? fmtBytes(st.bytes) : "listo") : "falta"}</div>
     </div>`;
   };
-  const requeridos = FILE_DEFS.filter((f) => f.req);
-  const opcionales = FILE_DEFS.filter((f) => !f.req);
+  const requeridos = fileDefs().filter((f) => f.req);
+  const opcionales = fileDefs().filter((f) => !f.req);
   const filas = requeridos.map(fila).join("") +
     `<div class="optional-line">Opcionales: ${opcionales.map((f) => {
       const ok = S.files[f.key] && S.files[f.key].existe;
@@ -825,7 +785,7 @@ function syncOpcionales() {
 function renderPlanFiles() {
   const caja = $("plan-files");
   if (!caja) return;
-  caja.innerHTML = FILE_DEFS.filter((f) => f.req).map((f) => {
+  caja.innerHTML = fileDefs().filter((f) => f.req).map((f) => {
     const st = S.files[f.key] || {};
     return `<div class="file-row" style="grid-template-columns:10px minmax(0,1fr) auto;padding:5px 0;border-top:0">
       <span class="dot ${st.existe ? "ok" : "bad"}" style="margin-top:4px"></span>
@@ -846,7 +806,6 @@ function renderPlanEmptyOrSaved() {
       <p>Elige la fecha de inicio y el número de días. El nivel se deduce del historial si lo dejas vacío.</p>
       <div class="row"><button class="btn primary" data-submit-plan>Generar plan</button><button class="btn ghost" data-goto="datos">Revisar datos</button></div>
     </div></div>`;
-  bindDynamic($("plan-result"));
 }
 
 function renderSavedPlan(plan, screenKey) {
@@ -1028,6 +987,22 @@ function planOptions() {
   return opts;
 }
 
+let ultimaRespuestaRun = null;
+
+async function ejecutarSubcomando({ subcommand, options, contenedor, tituloError }) {
+  const d = await api("/api/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ subcommand, options })
+  });
+  ultimaRespuestaRun = d;
+  const code = d.code !== undefined ? d.code : d.exit_code;
+  if (d.error || code !== 0) throw new Error(d.error || d.stderr || "Fallo de la CLI");
+  const plan = JSON.parse(d.salida_contenido);
+  if (contenedor) contenedor.innerHTML = "";
+  return plan;
+}
+
 async function runPlan() {
   if (S.busy.plan) return;
   const opts = planOptions();
@@ -1036,33 +1011,13 @@ async function runPlan() {
     $("plan-hoy").focus();
     return;
   }
-  const av = availability();
-  if (av.length && !av.some((d) => d.fecha === opts.hoy)) {
-    toast("Fecha fuera de la disponibilidad", `No hay fila para ${opts.hoy} en ${S.rutas.disponibilidad}.`, "warn");
-  }
   S.busy.plan = true;
   busyBtn($("plan-submit"), true, "Generando…");
-  $("plan-result").innerHTML = loadingHtml("Generando el plan con CLP(FD)…");
+  $("plan-result").innerHTML = loadingHtml("Generando el plan (voraz por pases)…");
   try {
-    const d = await api("/api/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subcommand: "plan", options: opts })
-    });
-    let plan = null;
-    if (d.salida_contenido) {
-      try { plan = JSON.parse(d.salida_contenido); } catch (e) { plan = null; }
-    }
-    if (!plan && d.exit_code === 0) plan = parsePlanText(d.stdout, opts);
-    if (!plan) {
-      $("plan-result").innerHTML = cliError(d, "No se pudo generar el plan") + rawDetails(d);
-      return;
-    }
+    const plan = await ejecutarSubcomando({ subcommand: "plan", options: opts, contenedor: $("plan-result") });
     plan.avisos = plan.avisos || [];
-    for (const l of (d.stderr || "").split("\n")) {
-      const t = l.trim();
-      if (/^aviso:/i.test(t)) plan.avisos.push(t.replace(/^aviso:\s*/i, ""));
-    }
+    const d = ultimaRespuestaRun;
     S.planRun = { plan, archivo: d.salida_ruta || null, cli: d, options: opts };
     renderPlanResult(d);
     revealResult($("plan-result"));
@@ -1182,24 +1137,9 @@ async function runReplan() {
   busyBtn($("rep-submit"), true, "Replanificando…");
   $("rep-result").innerHTML = loadingHtml("Recalculando los días restantes…");
   try {
-    const d = await api("/api/run", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subcommand: "replanificar", options: opts })
-    });
-    let plan = null;
-    if (d.salida_contenido) {
-      try { plan = JSON.parse(d.salida_contenido); } catch (e) { plan = null; }
-    }
-    if (!plan && d.exit_code === 0) plan = parsePlanText(d.stdout, opts);
-    if (!plan) {
-      $("rep-result").innerHTML = cliError(d, "No se pudo replanificar") + rawDetails(d);
-      return;
-    }
+    const plan = await ejecutarSubcomando({ subcommand: "replanificar", options: opts, contenedor: $("rep-result") });
     plan.avisos = plan.avisos || [];
-    for (const l of (d.stderr || "").split("\n")) {
-      const t = l.trim();
-      if (/^aviso:/i.test(t)) plan.avisos.push(t.replace(/^aviso:\s*/i, ""));
-    }
+    const d = ultimaRespuestaRun;
     const preserved = plan.dias.filter((x) => x.fecha < hoy).length;
     S.repRun = { plan, cli: d, hoy, archivo: d.salida_ruta || null };
     const stats = planStats(plan);
@@ -1226,27 +1166,6 @@ async function runReplan() {
 
 /* ---------- parseo de la salida de texto del plan ---------- */
 
-function parsePlanText(texto, opts) {
-  const dias = [];
-  let actual = null, item = null;
-  for (const linea of String(texto || "").split("\n")) {
-    const md = linea.match(/^D[ií]a\s+(\d+)\s*\(([^)]+)\):\s*(\d+)\/(\d+)\s*minutos\s*$/);
-    if (md) {
-      actual = { dia: Number(md[1]), fecha: md[2], carga: Number(md[3]), disponible: Number(md[4]), items: [] };
-      dias.push(actual); item = null; continue;
-    }
-    const mi = linea.match(/^ {2}(\S+)\s+(.*?)\s+(\d+)\s+(\d+)\s+(https?:\/\/\S+)\s*$/);
-    if (mi && actual) {
-      item = { problema: mi[1], nombre: mi[2], rating: Number(mi[3]), minutos: Number(mi[4]), enlace: mi[5], tags: [], tipo: "nuevo", estado: "pendiente", motivo: "" };
-      actual.items.push(item); continue;
-    }
-    const mm = linea.match(/^ {4}(.+)$/);
-    if (mm && item) item.motivo = mm[1];
-  }
-  if (!dias.length) return null;
-  return { hoy: opts.hoy, nivel: opts.nivel ? Number(opts.nivel) : null, dias, avisos: [] };
-}
-
 /* ---------------- TEMAS ---------------- */
 
 function ensureTemas(force = false) {
@@ -1271,7 +1190,7 @@ async function loadTemas(force) {
       } })
     });
     S.temasRun = d;
-    S.temas = parseTemas(d.stdout);
+    S.temas = temasDesdeJSON(d.salida_contenido);
     S.loaded.temas = d.exit_code === 0;
     if (d.exit_code !== 0) {
       if (S.screen === "temas") $("temas-body").innerHTML = cliError(d, "No se pudieron calcular los temas") + rawDetails(d);
@@ -1286,12 +1205,20 @@ async function loadTemas(force) {
   }
 }
 
-function parseTemas(stdout) {
+function temasDesdeJSON(texto) {
   const out = [];
-  for (const l of String(stdout || "").split("\n")) {
-    const m = l.match(/^tema:\s*(.+?)\s+estado:\s*(\S+)\s+intentos:\s*(\d+)\s+trabajable:\s*(\S+)/);
-    if (!m) continue;
-    out.push({ tema: m[1], estado: m[2], intentos: Number(m[3]), trabajable: m[4] });
+  let crudo = null;
+  try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
+  if (!Array.isArray(crudo)) return out;
+  for (const o of crudo) {
+    // trabajable llega como booleano JSON del núcleo (trabajable = "si").
+    const trabajable = o.trabajable === true || o.trabajable === "true";
+    out.push({
+      tema: o.tema,
+      estado: o.estado,
+      intentos: Number(o.intentos || 0),
+      trabajable: trabajable ? "si" : "no"
+    });
   }
   return out;
 }
@@ -1320,7 +1247,6 @@ function renderTemas() {
   $("temas-filtros").innerHTML = [["todos", "Todos", total], ...orden.map((k) => [k, labels[k], counts[k] || 0])]
     .map(([k, label, n]) => `<button class="chip ${S.temasFilter === k ? "active" : ""}" data-tema-filter="${k}">${label}<span class="n">${n}</span></button>`).join("");
 
-  const pre = parsePrerrequisitos();
   const q = S.temasQ.toLowerCase();
   const ordenPeso = { debil: 0, en_progreso: 1, sin_datos: 2, dominado: 3 };
   const lista = S.temas
@@ -1335,12 +1261,10 @@ function renderTemas() {
   }
 
   $("temas-body").innerHTML = `<div class="tema-grid">${lista.map((t) => {
-    const reqs = pre.get(t.tema) || [];
     const trab = t.trabajable === "si";
     return `<div class="tema ${trab ? "" : "locked"}">
       <div class="tema-top"><span class="tema-name">${esc(t.tema)}</span>${estadoTemaBadge(t.estado)}</div>
       <div class="tema-meta"><span><b>${t.intentos}</b> intentos</span><span>${trab ? "trabajable" : "bloqueado"}</span></div>
-      ${reqs.length ? `<div class="tema-prereq">requiere ${reqs.map((r) => `<span class="tag">${esc(r)}</span>`).join(" ")}</div>` : ""}
     </div>`;
   }).join("")}</div>`;
 
@@ -1354,7 +1278,6 @@ function missingInputsHtml(que) {
   const faltan = [];
   if (!S.files.prerrequisitos.existe) faltan.push(S.rutas.prerrequisitos);
   if (!S.files.historial.existe) faltan.push(S.rutas.historial);
-  if (que === "intentos" && !S.files.historial.existe) faltan.push(S.rutas.historial);
   const uniq = [...new Set(faltan)];
   return `<div class="empty">
     <svg><use href="#i-folder"/></svg>
@@ -1388,7 +1311,7 @@ async function loadIntentos(force) {
       } })
     });
     S.intentosRun = d;
-    S.intentos = parseIntentos(d.stdout);
+    S.intentos = intentosDesdeJSON(d.salida_contenido);
     S.loaded.intentos = d.exit_code === 0;
     if (d.exit_code !== 0) {
       if (S.screen === "intentos") $("int-body").innerHTML = cliError(d, "No se pudieron leer los intentos") + rawDetails(d);
@@ -1403,14 +1326,13 @@ async function loadIntentos(force) {
   }
 }
 
-function parseIntentos(stdout) {
+function intentosDesdeJSON(texto) {
   const out = [];
-  for (const l of String(stdout || "").split("\n")) {
-    const t = l.trim();
-    if (!t) continue;
-    const c = t.split(",").map((x) => x.trim());
-    if (c.length < 3) continue;
-    out.push({ fecha: c[0], problema: c[1], veredicto: c[2], motivos: c.slice(3).filter(Boolean) });
+  let crudo = null;
+  try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
+  if (!Array.isArray(crudo)) return out;
+  for (const o of crudo) {
+    out.push({ fecha: o.fecha, problema: o.id, veredicto: o.veredicto, motivos: [] });
   }
   return out;
 }
@@ -1481,8 +1403,7 @@ async function loadCandidatos(force) {
       } })
     });
     S.candRun = d;
-    S.candidatos = parseCandidatos(d.stdout);
-    S.candTotal = parseCandidatosTotal(d.stdout);
+    S.candidatos = candidatosDesdeJSON(d.salida_contenido);
     S.loaded.candidatos = d.exit_code === 0;
     if (d.exit_code !== 0) {
       if (S.screen === "candidatos") $("cand-body").innerHTML = cliError(d, "No se pudieron calcular candidatos") + rawDetails(d);
@@ -1497,25 +1418,20 @@ async function loadCandidatos(force) {
   }
 }
 
-function parseCandidatos(stdout) {
+function candidatosDesdeJSON(texto) {
   const out = [];
-  for (const l of String(stdout || "").split("\n")) {
-    const m = l.match(/^candidato:\s*(\S+)\s*\|\s*rating:\s*(\S+)\s*\|\s*l[íi]mite:\s*(\S+)\s*\|\s*temas:\s*(.*)$/);
-    if (m) out.push({ problema: m[1], rating: Number(m[2]), limite: m[3], temas: m[4] });
+  let crudo = null;
+  try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
+  if (!Array.isArray(crudo)) return out;
+  for (const o of crudo) {
+    out.push({ problema: o.id, rating: Number(o.rating || 0), limite: "", temas: o.tema || "" });
   }
   return out;
-}
-function parseCandidatosTotal(stdout) {
-  const t = String(stdout || "").match(/^total:\s*(\d+)/m);
-  const ms = String(stdout || "").match(/^milisegundos:\s*(\d+)/m);
-  return { total: t ? Number(t[1]) : null, ms: ms ? Number(ms[1]) : null };
 }
 
 function renderCandidatos() {
   const nivel = Number($("cand-nivel").value) || 0;
-  $("cand-band").textContent = `alrededor de ${nivel} · banda 100–200`;
-  $("cand-total").innerHTML = S.candTotal && S.candTotal.total != null
-    ? `<span>${S.candTotal.total} candidatos</span><span>· ${fmtMs(S.candTotal.ms)}</span>` : "";
+  $("cand-band").textContent = `alrededor de ${nivel} · banda ${S.defaults.banda_nivel_min}–${S.defaults.banda_nivel_max}`;
   $("cand-presets").querySelectorAll("button").forEach((b) => b.classList.toggle("active", Number(b.dataset.nivel) === nivel));
 
   if (!S.candidatos.length) {
@@ -1556,7 +1472,11 @@ async function loadCatalogo(force) {
       } })
     });
     S.catRun = d;
-    S.catalogo = parseKV(d.stdout);
+    S.catalogo = {};
+    for (const l of String(d.stdout || "").split("\n")) {
+      const m = l.match(/^([^:]+):\s*(.*)$/);
+      if (m) S.catalogo[m[1].trim().toLowerCase()] = m[2].trim();
+    }
     S.loaded.catalogo = d.exit_code === 0;
     if (d.exit_code !== 0) {
       if (S.screen === "catalogo") $("cat-summary").innerHTML = cliError(d, "No se pudo leer el catálogo") + rawDetails(d);
@@ -1568,15 +1488,6 @@ async function loadCatalogo(force) {
   } finally {
     S.busy.cat = false;
   }
-}
-
-function parseKV(stdout) {
-  const kv = {};
-  for (const l of String(stdout || "").split("\n")) {
-    const m = l.match(/^([^:]+):\s*(.*)$/);
-    if (m) kv[m[1].trim().toLowerCase()] = m[2].trim();
-  }
-  return kv;
 }
 
 function renderCatalogo() {
@@ -1611,7 +1522,11 @@ async function lookupProblem() {
       $("cat-detail").innerHTML = cliError(d, `No se encontró ${id}`) + rawDetails(d);
       return;
     }
-    const kv = parseKV(d.stdout);
+    const kv = {};
+    for (const l of String(d.stdout || "").split("\n")) {
+      const m = l.match(/^([^:]+):\s*(.*)$/);
+      if (m) kv[m[1].trim().toLowerCase()] = m[2].trim();
+    }
     const tags = (kv.tags || "").replace(/^\[|\]$/g, "").split(",").map((t) => t.trim()).filter(Boolean);
     const url = /^https?:\/\//.test(kv.enlace || "") ? kv.enlace : (problemUrl(id) || "");
     $("cat-detail").innerHTML = `<div class="card">
@@ -1640,22 +1555,27 @@ async function lookupProblem() {
 
 /* ---------------- PARÁMETROS ---------------- */
 
-function parseParametros() {
-  const text = (S.files.parametros && S.files.parametros.contenido) || "";
-  const rows = [];
-  for (const linea of text.split("\n")) {
-    const t = linea.split("%")[0].trim();
-    const m = t.match(/^([a-z_]+)\((.*)\)\.?\s*$/i);
-    if (!m) continue;
-    const args = m[2].split(",").map((x) => x.trim().replace(/^"|"$/g, ""));
-    rows.push({ key: m[1], args });
-  }
-  return rows;
-}
-
-function renderParametros() {
-  const rows = parseParametros();
+async function renderParametros() {
   const cont = $("params-body");
+  let rows = [];
+  try {
+    const d = await api("/api/run", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subcommand: "parametros", options: {
+        catalogo: S.rutas.catalogo, parametros: S.rutas.parametros
+      } })
+    });
+    if (d.exit_code === 0 && d.salida_contenido) {
+      try {
+        const dict = JSON.parse(d.salida_contenido);
+        for (const [key, filas] of Object.entries(dict || {})) {
+          for (const fila of (Array.isArray(filas) ? filas : [])) {
+            rows.push({ key, args: fila });
+          }
+        }
+      } catch (e) { rows = []; }
+    }
+  } catch (e) { rows = []; }
   if (!rows.length) {
     cont.innerHTML = `<div class="empty"><svg><use href="#i-sliders"/></svg><span class="title">No se pudo leer parametros.pl</span><p>Revisa la ruta en Archivos de trabajo.</p><div class="row"><button class="btn" data-open-files>Cambiar ruta</button></div></div>`;
     return;
@@ -1668,7 +1588,7 @@ function renderParametros() {
 
   const filaSimple = (r) => {
     const val = r.args.map((a) => a === "inf" ? "∞" : a).join(", ");
-    return `<tr><td>${esc(r.key)}</td><td class="desc">${esc(PARAM_DESC[r.key] || "")}</td><td class="val">${esc(val)}</td></tr>`;
+    return `<tr><td>${esc(r.key)}</td><td class="desc"></td><td class="val">${esc(val)}</td></tr>`;
   };
 
   cont.innerHTML = `<div class="grid">
@@ -1698,7 +1618,7 @@ function renderParametros() {
         <div class="card-head"><h2>Etiquetas ignoradas</h2><span class="sub">no generan estado de tema</span></div>
         <div class="tags">${ignorados.length ? ignorados.map((t) => `<span class="tag">${esc(t)}</span>`).join(" ") : "<span class='faint'>—</span>"}</div>
       </div>
-      <div class="notice info"><svg><use href="#i-info"/></svg><div>Los parámetros son parte del núcleo Prolog. Para cambiarlos, edita <code>config/parametros.pl</code> en Datos y vuelve a ejecutar.</div></div>
+      <div class="notice info"><svg><use href="#i-info"/></svg><div>La configuración es de solo lectura desde la interfaz; edítala en el repositorio.</div></div>
     </div>
   </div>`;
 }
@@ -1715,7 +1635,7 @@ function updateEditorReadOnly() {
 function renderEditorTabs() {
   const tabs = $("editor-tabs");
   tabs.innerHTML = EDITOR_FILES.map((k) => {
-    const f = FILE_DEFS.find((x) => x.key === k);
+    const f = fileDefs().find((x) => x.key === k);
     return `<button type="button" data-editor="${k}" class="${S.editorFile === k ? "active" : ""}">${esc(f.label)}</button>`;
   }).join("");
   tabs.querySelectorAll("[data-editor]").forEach((b) => b.onclick = () => {
@@ -1732,7 +1652,7 @@ function loadEditorContent() {
   const st = S.files[key] || {};
   const contenido = st.contenido || "";
   $("editor").value = contenido;
-  $("editor-sub").textContent = key === "parametros" ? S.rutas.parametros : S.rutas[key] || DATA_NAMES[key];
+  $("editor-sub").textContent = key === "parametros" ? S.rutas.parametros : S.rutas[key] || (S.meta?.archivos_datos?.[key] || "");
   $("editor").readOnly = key === "parametros";
   $("editor-note").textContent = st.existe ? "" : "el archivo no existe todavía";
   S.editorDirty = false;
@@ -1756,7 +1676,7 @@ async function saveEditor() {
   try {
     const d = await api("/api/data", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre: DATA_NAMES[key], ruta: S.rutas[key], contenido })
+      body: JSON.stringify({ nombre: S.meta?.archivos_datos?.[key] || key, ruta: S.rutas[key], contenido })
     });
     S.files[key] = { existe: true, contenido, bytes: d.bytes || contenido.length };
     S.editorDirty = false;
@@ -1765,10 +1685,10 @@ async function saveEditor() {
     renderDatosFiles();
     toast("Guardado", `${S.rutas[key]} · ${fmtBytes(d.bytes)}`, "ok");
     if (key === "prerrequisitos" || key === "historial") {
-      S.loaded.temas = false; S.loaded.intentos = false;
+      invalidarCache("temas"); invalidarCache("intentos");
     }
     if (key === "historial" || key === "disponibilidad" || key === "prerrequisitos") {
-      S.loaded.candidatos = false;
+      invalidarCache("candidatos");
     }
   } catch (e) {
     toast("No se pudo guardar", e.message, "error");
@@ -1780,7 +1700,7 @@ function renderDatosFiles() {
   if (!caja) return;
   const etiqueta = $("cat-path-label");
   if (etiqueta) etiqueta.textContent = S.rutas.catalogo || "datos/catalogo.json";
-  const filas = FILE_DEFS.map((f) => {
+  const filas = fileDefs().map((f) => {
     const st = S.files[f.key] || {};
     const ok = !!st.existe;
     return `<div class="file-row">
@@ -1800,7 +1720,14 @@ async function renderFixtures() {
     S.fixtures = d.fixtures || [];
   } catch (e) { S.fixtures = []; }
   caja.innerHTML = S.fixtures.map((f) => {
-    const destino = fixtureDestino(f.nombre);
+    const n = f.nombre;
+    let destino = null;
+    if (n.startsWith("catalogo")) destino = "datos/catalogo_demo.json";
+    else if (n.includes("prerrequisitos")) destino = "datos/prerrequisitos_demo.csv";
+    else if (n.includes("historial")) destino = "datos/historial_demo.csv";
+    else if (n.includes("disponibilidad")) destino = "datos/disponibilidad_demo.csv";
+    else if (n.includes("verificaciones")) destino = "datos/verificaciones.csv";
+    else if (n.startsWith("resueltos")) destino = "datos/resueltos_demo.txt";
     return `<div class="row" style="gap:8px">
       <span class="mono small" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(f.nombre)}</span>
       <span class="small faint">${fmtBytes(f.bytes)}</span>
@@ -1808,16 +1735,6 @@ async function renderFixtures() {
     </div>`;
   }).join("");
   caja.querySelectorAll("[data-fixture]").forEach((b) => b.onclick = () => usarFixture(b.dataset.fixture, b.dataset.destino, b));
-}
-
-function fixtureDestino(nombre) {
-  if (nombre.startsWith("catalogo")) return "datos/catalogo_demo.json";
-  if (nombre.includes("prerrequisitos")) return "datos/prerrequisitos_demo.csv";
-  if (nombre.includes("historial")) return "datos/historial_demo.csv";
-  if (nombre.includes("disponibilidad")) return "datos/disponibilidad_demo.csv";
-  if (nombre.includes("verificaciones")) return "datos/verificaciones.csv";
-  if (nombre.startsWith("resueltos")) return "datos/resueltos_demo.txt";
-  return null;
 }
 
 async function usarFixture(nombre, destino, btn) {
@@ -1836,13 +1753,13 @@ async function usarFixture(nombre, destino, btn) {
 }
 
 async function afterDataChange() {
+  invalidarCache();
   await loadData();
   await refreshPlanes();
   await loadLatestPlan();
   renderDatosFiles();
   renderPlanFiles();
   renderOverview();
-  syncOpcionales();
   if (S.screen === "datos") loadEditorContent();
 }
 
@@ -1870,15 +1787,16 @@ async function loadDemo() {
     });
     saveRutas();
     renderDrawer();
+    invalidarCache();
     S.plan = null;
     S.planRun = null;
     S.repRun = null;
     await afterDataChange();
-    $("plan-hoy").value = "2026-11-23";
-    $("plan-dias").value = "14";
-    $("rep-hoy").value = "2026-11-23";
+    $("plan-hoy").value = todayISO();
+    $("plan-dias").value = S.defaults.dias_por_defecto;
+    $("rep-hoy").value = todayISO();
     $("cat-problema").value = "";
-    toast("Juego de prueba cargado", "Rutas apuntando a datos/*_demo.* · hoy 2026-11-23, 14 días.", "ok");
+    toast("Juego de prueba cargado", `Rutas apuntando a datos/*_demo.* · hoy ${todayISO()}, ${S.defaults.dias_por_defecto} días.`, "ok");
     go("plan");
   } catch (e) {
     toast("No se pudo cargar el juego de prueba", e.message, "error");
@@ -1890,27 +1808,38 @@ async function loadDemo() {
 function renderPlanAvailability() {
   const caja = $("plan-availability");
   if (!caja) return;
-  const av = availability();
   const hoy = $("plan-hoy").value;
-  if (!av.length) {
+  const text = (S.files.disponibilidad && S.files.disponibilidad.contenido) || "";
+  const filas = [];
+  for (const linea of text.split("\n")) {
+    const t = linea.trim();
+    if (!t || t.startsWith("#")) continue;
+    const c = t.split(",").map((x) => x.trim());
+    if (c.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(c[0])) continue;
+    const min = Number(c[1]);
+    if (!Number.isFinite(min)) continue;
+    filas.push({ fecha: c[0], minutos: min });
+  }
+  filas.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  if (!filas.length) {
     caja.innerHTML = `<div class="notice"><svg><use href="#i-info"/></svg><div>Sin filas de disponibilidad legibles en <code>${esc(S.rutas.disponibilidad)}</code>.</div></div>`;
     $("plan-hoy-hint").textContent = "Debe existir en la disponibilidad.";
     return;
   }
-  const total = av.reduce((a, d) => a + d.minutos, 0);
-  const hay = av.some((d) => d.fecha === hoy);
-  const rango = `${fmtDay(av[0].fecha, false)} → ${fmtDay(av[av.length - 1].fecha, false)}`;
+  const total = filas.reduce((a, d) => a + d.minutos, 0);
+  const hay = filas.some((d) => d.fecha === hoy);
+  const rango = `${fmtDay(filas[0].fecha, false)} → ${fmtDay(filas[filas.length - 1].fecha, false)}`;
   $("plan-hoy-hint").textContent = hay ? "Fecha disponible en el CSV." : "Ojo: esta fecha no está en el CSV.";
   caja.innerHTML = `<div class="notice ${hay ? "ok" : "warn"}" style="font-size:11.5px">
     <svg><use href="#i-${hay ? "check-circle" : "alert"}"/></svg>
-    <div><b>${av.length} días con disponibilidad</b> · ${rango}<br>${num(total)} minutos declarados en total.</div>
+    <div><b>${filas.length} días con disponibilidad</b> · ${rango}<br>${num(total)} minutos declarados en total.</div>
   </div>`;
 }
 
 function renderDrawer() {
   const caja = $("drawer-files");
   if (!caja) return;
-  caja.innerHTML = FILE_DEFS.map((f) => `
+  caja.innerHTML = fileDefs().map((f) => `
     <div class="field">
       <label for="ruta-${f.key}">${esc(f.label)}${f.req ? "" : ' <span class="opt">opcional</span>'}</label>
       <input class="input mono" id="ruta-${f.key}" data-ruta-key="${f.key}" value="${esc(S.rutas[f.key] || "")}" spellcheck="false">
@@ -1918,12 +1847,20 @@ function renderDrawer() {
     </div>`).join("");
 }
 
-function saveDrawer() {
+function invalidarCache(alcance) {
+  if (!alcance) {
+    S.loaded = { temas: false, intentos: false, candidatos: false, catalogo: false };
+    return;
+  }
+  S.loaded[alcance] = false;
+}
+
+async function saveDrawer() {
   const nuevos = {};
   $$("#drawer-files [data-ruta-key]").forEach((inp) => {
     nuevos[inp.dataset.rutaKey] = inp.value.trim();
   });
-  const faltan = FILE_DEFS.filter((f) => f.req && !nuevos[f.key]);
+  const faltan = fileDefs().filter((f) => f.req && !nuevos[f.key]);
   if (faltan.length) {
     toast("Faltan rutas", faltan.map((f) => f.label).join(", "), "warn");
     return;
@@ -1931,8 +1868,8 @@ function saveDrawer() {
   S.rutas = nuevos;
   saveRutas();
   closeDrawer();
-  afterDataChange();
-  S.loaded = { temas: false, intentos: false, candidatos: false, catalogo: false };
+  await afterDataChange();
+  invalidarCache();
   toast("Rutas actualizadas", "Se aplican a todas las secciones.", "ok");
   if (S.screen !== "resumen") onEnter(S.screen);
 }
@@ -1941,7 +1878,7 @@ function saveDrawer() {
 
 function initForms() {
   $("plan-hoy").value = todayISO();
-  $("plan-dias").value = "14";
+  $("plan-dias").value = S.defaults.dias_por_defecto;
   $("rep-hoy").value = todayISO();
   $("plan-save").onchange = () => $("plan-save-row").classList.toggle("hidden", !$("plan-save").checked);
   $("rep-save").onchange = () => $("rep-salida").closest(".form-row").classList.toggle("hidden", !$("rep-save").checked);
@@ -1968,28 +1905,28 @@ function bindEvents() {
 
   $("plan-form").addEventListener("submit", (e) => { e.preventDefault(); runPlan(); });
   $("rep-form").addEventListener("submit", (e) => { e.preventDefault(); runReplan(); });
-  $("plan-go").onclick = () => runPlan();
-  $("rep-go").onclick = () => runReplan();
-  $("plan-load-btn").onclick = () => {
+  on("plan-go", "click", () => runPlan());
+  on("rep-go", "click", () => runReplan());
+  on("plan-load-btn", "click", () => {
     S.showPlans = !S.showPlans;
     if (S.showPlans) renderPlanList(); else renderPlanEmptyOrSaved();
-  };
+  });
 
   $("rep-vigente").onchange = () => {
     $("rep-vigente-manual").value = $("rep-vigente").value;
     renderRepEmpty();
   };
 
-  $("temas-refresh").onclick = () => loadTemas(true);
-  $("int-refresh").onclick = () => loadIntentos(true);
-  $("cand-refresh").onclick = () => loadCandidatos(true);
-  $("cat-refresh").onclick = () => loadCatalogo(true);
+  on("temas-refresh", "click", () => loadTemas(true));
+  on("int-refresh", "click", () => loadIntentos(true));
+  on("cand-refresh", "click", () => loadCandidatos(true));
+  on("cat-refresh", "click", () => loadCatalogo(true));
 
   $("temas-q").addEventListener("input", (e) => { S.temasQ = e.target.value; renderTemas(); });
   $("temas-solo-trabajables").addEventListener("change", (e) => { S.temasSolo = e.target.checked; renderTemas(); });
   $("int-q").addEventListener("input", (e) => { S.intQ = e.target.value; renderIntentos(); });
 
-  $("cand-go").onclick = () => loadCandidatos(true);
+  on("cand-go", "click", () => loadCandidatos(true));
   $("cand-nivel").addEventListener("change", () => loadCandidatos(true));
   $("cand-presets").querySelectorAll("button").forEach((b) => b.onclick = () => {
     $("cand-nivel").value = b.dataset.nivel;
@@ -2004,15 +1941,15 @@ function bindEvents() {
     updateEditorCounters();
     updateEditorReadOnly();
   });
-  $("editor-save").onclick = saveEditor;
-  $("editor-reload").onclick = () => {
+  on("editor-save", "click", saveEditor);
+  on("editor-reload", "click", () => {
     if (S.editorDirty && !confirm("Se perderán los cambios sin guardar. ¿Recargar?")) return;
     loadEditorContent();
     toast("Archivo recargado", S.rutas[S.editorFile] || "", "ok");
-  };
+  });
 
   // Catálogo: archivo
-  $("cat-file-btn").onclick = () => $("cat-file").click();
+  on("cat-file-btn", "click", () => $("cat-file").click());
   $("cat-file").addEventListener("change", (e) => {
     const f = e.target.files[0];
     if (f) readCatalogFile(f);
@@ -2024,21 +1961,21 @@ function bindEvents() {
     const f = e.dataTransfer.files[0];
     if (f) readCatalogFile(f);
   });
-  $("cat-paste-save").onclick = () => saveCatalogo($("cat-paste").value, $("cat-paste-save"));
+  on("cat-paste-save", "click", () => saveCatalogo($("cat-paste").value, $("cat-paste-save")));
 
   // Demo
-  $("demo-load").onclick = loadDemo;
-  $("demo-load-2").onclick = loadDemo;
+  on("demo-load", "click", loadDemo);
+  on("demo-load-2", "click", loadDemo);
 
   // Drawer
-  $("drawer-close").onclick = closeDrawer;
-  $("drawer-overlay").onclick = closeDrawer;
-  $("drawer-save").onclick = saveDrawer;
-  $("drawer-reset").onclick = () => {
+  on("drawer-close", "click", closeDrawer);
+  on("drawer-overlay", "click", closeDrawer);
+  on("drawer-save", "click", saveDrawer);
+  on("drawer-reset", "click", () => {
     S.rutas = Object.assign({}, S.defaults.rutas);
     renderDrawer();
     toast("Rutas restablecidas", "Pulsa Guardar rutas para aplicarlas.", "ok");
-  };
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeDrawer();
   });
@@ -2077,7 +2014,7 @@ async function saveCatalogo(contenido, btn) {
       body: JSON.stringify({ contenido, ruta: S.rutas.catalogo })
     });
     await checkCatalogo();
-    S.loaded.catalogo = false;
+    invalidarCache("catalogo");
     renderDatosFiles();
     renderOverview();
     toast("Catálogo guardado", `${S.rutas.catalogo} · listo para el plan.`, "ok");
@@ -2086,12 +2023,6 @@ async function saveCatalogo(contenido, btn) {
   } finally {
     busyBtn(btn, false);
   }
-}
-
-function bindDynamic(cont) {
-  cont.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => go(b.dataset.goto));
-  cont.querySelectorAll("[data-demo]").forEach((b) => b.onclick = loadDemo);
-  cont.querySelectorAll("[data-open-files]").forEach((b) => b.onclick = openDrawer);
 }
 
 boot();

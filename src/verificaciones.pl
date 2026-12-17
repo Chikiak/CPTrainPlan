@@ -1,8 +1,10 @@
+:- encoding(utf8).
 % Lectura del archivo opcional de resultados de verificaciones (F3-02).
 % Formato CSV con cabecera obligatoria: fecha,tema,problema,resultado
 % Comentarios con '#' y líneas en blanco ignorados. Sin :- module/2.
 
 :- use_module(library(lists)).
+:- use_module('../src/lector_tabla').
 
 cabecera_verificaciones(["fecha", "tema", "problema", "resultado"]).
 
@@ -12,70 +14,39 @@ cabecera_verificaciones(["fecha", "tema", "problema", "resultado"]).
 %   Cualquier error escribe 'error:' en user_error y termina con halt(1).
 leer_verificaciones(Archivo, Verificaciones) :-
     (   exists_file(Archivo) ->
-        setup_call_cleanup(
-            open(Archivo, read, In, [encoding(utf8)]),
-            (   leer_lineas_verif(In, Archivo, 0, [], false, Lineas),
-                reverse(Lineas, EnOrden),
-                keysort(EnOrden, Ordenadas),
-                maplist(snd, Ordenadas, Verificaciones)
-            ),
-            close(In))
-    ;   format(user_error, 'error: no se encuentra el archivo de verificaciones: ~s~n', [Archivo]),
-        halt(1)
+        leer_tabla(Archivo, [fecha,tema,problema,resultado], fila_a_verif, Verifs0),
+        maplist(verif_fecha, Verifs0, Pares),
+        reverse(Pares, EnOrden),
+        keysort(EnOrden, Ordenadas),
+        maplist(snd, Ordenadas, Verificaciones)
+    ;
+        throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
-leer_lineas_verif(In, Archivo, N, Acum, HeaderSeen, Salida) :-
-    read_line_to_string(In, Linea),
-    (   Linea == end_of_file ->
-        (   HeaderSeen == false ->
-            format(user_error, 'error: cabecera de verificaciones faltante en ~s~n', [Archivo]),
-            halt(1)
-        ;   Salida = Acum
-        )
-    ;   N1 is N + 1,
-        (   linea_blanca(Linea) ->
-            leer_lineas_verif(In, Archivo, N1, Acum, HeaderSeen, Salida)
-        ;   es_comentario(Linea) ->
-            leer_lineas_verif(In, Archivo, N1, Acum, HeaderSeen, Salida)
-        ;   HeaderSeen == false ->
-            (   es_cabecera_verif(Linea) ->
-                leer_lineas_verif(In, Archivo, N1, Acum, true, Salida)
-            ;   format(user_error, 'error: cabecera de verificaciones invalida en ~s: ~s~n', [Archivo, Linea]),
-                halt(1)
-            )
-        ;   leer_verif_linea(Linea, Archivo, N1, Verif),
-            Verif = verificacion(Fecha, _T, _P, _R),
-            leer_lineas_verif(In, Archivo, N1, [Fecha-Verif|Acum], true, Salida)
-        )
-    ).
+verif_fecha(Verif, Fecha-Verif) :-
+    Verif = verificacion(Fecha,_T,_P,_R).
 
-es_cabecera_verif(Linea) :-
-    split_string(Linea, ",", "", Partes),
-    cabecera_verificaciones(Partes).
 
-leer_verif_linea(Linea, Archivo, LineaNum, verificacion(Fecha, Tema, Problema, Resultado)) :-
-    split_string(Linea, ",", "", Partes),
-    (   length(Partes, 4) ->
-        [FParte, TParte, PParte, RParte] = Partes,
-        atom_string(Fecha, FParte),
-        validar_fecha(Fecha, Archivo, LineaNum),
-        (   TParte \== "" -> Tema = TParte
-        ;   format(user_error, 'error: tema vacio en ~s: línea ~w~n', [Archivo, LineaNum]),
-            halt(1)
-        ),
-        (   PParte \== "" -> atom_string(Problema, PParte)
-        ;   format(user_error, 'error: problema vacio en ~s: línea ~w~n', [Archivo, LineaNum]),
-            halt(1)
-        ),
-        validar_resultado_verif(RParte, Resultado, Archivo, LineaNum)
-    ;   format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
-        halt(1)
-    ).
+
+
+
+% Convierte una fila de verificaciones CSV en verificacion/4. Linea es el
+% numero de linea fisica de la fila (cabecera = 1) y se nombra en los
+% errores; el lector sustituye el origen por la ruta del archivo.
+fila_a_verif([F,T,P,R], Linea, verificacion(Fecha,Tema,Problema,Resultado)) :-
+    atom_string(Fecha, F),
+    validar_fecha(Fecha, _, Linea),
+    (   T \== '' -> atom_string(Tema, T)
+    ;   throw(error(dato_invalido(_, Linea, tema_vacio_en_verif), _))
+    ),
+    (   P \== '' -> atom_string(Problema, P)
+    ;   throw(error(dato_invalido(_, Linea, problema_vacio_en_verif), _))
+    ),
+    validar_resultado_verif(R, Resultado, _, Linea).
 
 validar_resultado_verif(Str, Resultado, Archivo, LineaNum) :-
     atom_string(Atom, Str),
     (   Atom == acierto -> Resultado = acierto
     ;   Atom == fallo -> Resultado = fallo
-    ;   format(user_error, 'error: resultado no acierto/fallo en ~s: línea ~w: ~s~n', [Archivo, LineaNum, Str]),
-        halt(1)
+    ;   throw(error(dato_invalido(Archivo, LineaNum, resultado_no_valido_en_verif(Str)), _))
     ).

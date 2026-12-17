@@ -1,25 +1,26 @@
+:- encoding(utf8).
 % Lista de repasos a partir del historial de intentos.
 %
-% lista_repasos(+Intentos, +Catalogo, -Lista)
+% lista_repasos(+Par, +Intentos, +Catalogo, -Lista)
 %   Lista = [repaso(Problema, FechaFallado, Motivo, Rating, Minutos, Temas)]
 %
 %   Un repaso por problema cuyo ÚLTIMO veredicto es un fallo, es decir, que no
 %   tiene acierto posterior (está "sin superar").
 %   FechaFallado, Motivo y Minutos son los del último fallo; Rating y Temas
-%   vienen del catálogo. Los veredictos se deducen con veredictos_de_intentos/3
-%   de src/fallo.pl, sin modificarlo.
+%   vienen del catálogo. Los veredictos se deducen con veredictos_de_intentos/4
+%   de src/fallo.pl, pasándole el dict Par inmutable.
 %   Sin duplicados: un repaso por problema. Orden: aparición del último fallo
 %   en el historial (determinista).
 %   Dato puro deducido: no toca el plan ni la salida (eso es F2-02/F2-03).
 %   RNF-5: sin get_time/1 ni aleatoriedad.
 %
-% lista_repasos(+Intentos, +Catalogo, +Resueltos, -Lista)
+% lista_repasos(+Par, +Intentos, +Catalogo, +Resueltos, -Lista)
 %   Variante para AC4 (F2-01): antes de deducir, descarta del historial los
 %   intentos de los problemas que figuran en Resueltos (archivo --resueltos
-%   de F0-02), que ya están superados, y delega en lista_repasos/3.
+%   de F0-02), que ya están superados, y delega en lista_repasos/4.
 %   excluir_resueltos/3 es el predicado de producción que hace ese filtrado
 %   (lo usan las pruebas de F2-01 y queda disponible para la CLI y para
-%   F2-02/F2-03, que mantienen lista_repasos/3 como está).
+%   F2-02/F2-03, que mantienen lista_repasos/4 como está).
 %
 % Errores: estos predicados son puros, así que nunca halt(1). Si un fallo
 % llega sin motivos (imposible según src/fallo.pl) o el intento del fallo no
@@ -29,14 +30,16 @@
 
 :- use_module(library(lists)).
 
-lista_repasos(Intentos, Catalogo, Lista) :-
-    veredictos_de_intentos(Intentos, Catalogo, Veredictos),
+lista_repasos(Par, Intentos, Catalogo, Lista) :-
+    problemas_lista(Catalogo, ListaProbs),
+    indice_catalogo(ListaProbs, Idx),
+    veredictos_de_intentos(Par, Intentos, Idx, Veredictos),
     repasos_de_veredictos(Veredictos, Intentos, Catalogo, Lista).
 
 % AC4: variante que además excluye los problemas ya resueltos (--resueltos).
-lista_repasos(Intentos, Catalogo, Resueltos, Lista) :-
+lista_repasos(Par, Intentos, Catalogo, Resueltos, Lista) :-
     excluir_resueltos(Intentos, Resueltos, SinResueltos),
-    lista_repasos(SinResueltos, Catalogo, Lista).
+    lista_repasos(Par, SinResueltos, Catalogo, Lista).
 
 % Itera los veredictos en orden cronológico. Emite un repaso cuando llega a la
 % ÚLTIMA aparición de un problema y ese veredicto es distinto de acierto
@@ -71,7 +74,7 @@ repaso_de_veredicto(Fecha, Problema, Motivos, Intentos, Catalogo,
     ;   throw(error(motivos_vacios_en_fallo(Problema, Fecha),
                    'src/repasos.pl:repaso_de_veredicto/6'))
     ),
-    find_problema(Catalogo, Problema, P),
+    problema_o_error(Catalogo, Problema, P),
     problema_rating(P, Rating),
     problema_tags(P, Temas),
     intento_del_fallo(Intentos, Problema, Fecha, Minutos).

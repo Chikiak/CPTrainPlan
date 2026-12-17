@@ -1,26 +1,30 @@
+:- encoding(utf8).
 % Selección de problemas para eventos especiales (F3-01: simulacro).
 % Sin :- module/2: se carga con consult/1 en el contexto de usuario.
+% Los parámetros se leen del dict inmutable Par pasado por argumento.
 
 :- use_module(library(lists)).
 
-% Dinámicos para permitir recarga desde --parametros en la misma sesión.
-:- dynamic simulacro_cada_dias/1.
-:- dynamic simulacro_problemas/1.
-:- dynamic simulacro_banda_min/1.
-:- dynamic simulacro_banda_max/1.
+% Accesores de parámetros de eventos desde el dict inmutable Par.
+simulacro_cada_dias(Par, N) :- param_valor(Par, simulacro_cada_dias, N).
+simulacro_problemas(Par, K) :- param_valor(Par, simulacro_problemas, K).
+simulacro_banda_min(Par, N) :- param_valor(Par, simulacro_banda_min, N).
+simulacro_banda_max(Par, N) :- param_valor(Par, simulacro_banda_max, N).
+verificacion_cada_dias(Par, N) :- param_valor(Par, verificacion_cada_dias, N).
+verificacion_pct_x(Par, P) :- param_valor(Par, verificacion_pct_x, P).
 
-% problemas_simulacro(+Catalogo, +Intentos, +Resueltos, +Estados, +Pares, +Nivel, -Problemas)
+% problemas_simulacro(+Par, +Catalogo, +Intentos, +Resueltos, +Estados, +Pares, +Nivel, -Problemas)
 %   Devuelve hasta K términos candidato(Id, Rating, Minutos, Temas, con_tema)
 %   en orden determinista (cercanía a Nivel, desempate por Id alfabético).
 %   OJO: MinR es Nivel - Bmin (RESTA, a diferencia de candidatos.pl).
-problemas_simulacro(_Catalogo, _Intentos, _Resueltos, _Estados, _Pares, _Nivel, []) :-
-    simulacro_problemas(K),
+problemas_simulacro(Par, _Catalogo, _Intentos, _Resueltos, _Estados, _Pares, _Nivel, []) :-
+    simulacro_problemas(Par, K),
     K =< 0,
     !.
-problemas_simulacro(Catalogo, Intentos, Resueltos, Estados, Pares, Nivel, Problemas) :-
-    simulacro_problemas(K),
-    simulacro_banda_min(Bmin),
-    simulacro_banda_max(Bmax),
+problemas_simulacro(Par, Catalogo, Intentos, Resueltos, Estados, Pares, Nivel, Problemas) :-
+    simulacro_problemas(Par, K),
+    simulacro_banda_min(Par, Bmin),
+    simulacro_banda_max(Par, Bmax),
     MinR is Nivel - Bmin,
     MaxR is Nivel + Bmax,
     intentos_ids(Intentos, IntentosIds),
@@ -34,11 +38,11 @@ problemas_simulacro(Catalogo, Intentos, Resueltos, Estados, Pares, Nivel, Proble
             Rating =< MaxR,
             \+ memberchk(Id, IntentosIds),
             \+ memberchk(Id, Resueltos),
-            temas_seguidos(P, Temas),
+            temas_seguidos(Par, P, Temas),
             Temas \== [],
             todos_trabajables(Temas, Pares, Estados),
             algun_tema_trabajado(Temas, Estados),
-            limite_por_rating(Rating, Minutos)
+            limite_por_rating(Par, Rating, Minutos)
         ),
         Todos),
     sort(Todos, SinDups),
@@ -68,10 +72,6 @@ clave_simulacro(Nivel,
 
 valor_simulacro(_Clave-C, C).
 
-% Dinámicos para permitir recarga desde --parametros en la misma sesión.
-:- dynamic verificacion_cada_dias/1.
-:- dynamic verificacion_pct_x/1.
-
 % ---------------------------------------------------------------------------
 % F3-02: selección de verificación de dominio
 % ---------------------------------------------------------------------------
@@ -81,25 +81,25 @@ valor_simulacro(_Clave-C, C).
 %   ordenados por antigüedad de su última verificación (ascendente: el que lleve
 %   más tiempo sin verificarse primero). Si no hay verificación previa del tema,
 %   usa la fecha de su último intento en Intentos. Empate -> orden alfabético.
-temas_a_verificar(Intentos, Catalogo, Verificaciones, Temas) :-
-    temas_del_catalogo(Catalogo, TodosTemas),
-    include(tema_es_dominado_verif(Intentos, Catalogo, Verificaciones),
+temas_a_verificar(Par, Intentos, Catalogo, Idx, Verificaciones, Temas) :-
+    temas_del_catalogo(Par, Catalogo, TodosTemas),
+    include(tema_es_dominado_verif(Par, Intentos, Idx, Verificaciones),
             TodosTemas, Dominados),
-    maplist(clave_antiguedad_verif(Intentos, Catalogo, Verificaciones),
+    maplist(clave_antiguedad_verif(Par, Intentos, Idx, Verificaciones),
             Dominados, Pares),
     keysort(Pares, Ordenados),
     maplist(valor_simulacro, Ordenados, Temas),
     !.
 
-tema_es_dominado_verif(Intentos, Catalogo, Verificaciones, Tema) :-
-    estado_tema_con_verificaciones(Tema, Intentos, Catalogo, Verificaciones, dominado).
+tema_es_dominado_verif(Par, Intentos, Idx, Verificaciones, Tema) :-
+    estado_tema_con_verificaciones(Par, Tema, Intentos, Idx, Verificaciones, dominado).
 
-clave_antiguedad_verif(Intentos, Catalogo, Verificaciones, Tema,
+clave_antiguedad_verif(Par, Intentos, Idx, Verificaciones, Tema,
                        clave(FechaRef, Tema)-Tema) :-
     (   ultima_verificacion_de_tema(Tema, Verificaciones,
                                     verificacion(FechaRef, Tema, _P, _R)) ->
         true
-    ;   include(intento_de_tema(Tema, Catalogo), Intentos, DeTema),
+    ;   include(intento_de_tema(Par, Tema, Idx), Intentos, DeTema),
         DeTema \== [] ->
         last(DeTema, UltimoIntento),
         intento_fecha(UltimoIntento, FechaRef)
@@ -115,9 +115,9 @@ clave_antiguedad_verif(Intentos, Catalogo, Verificaciones, Tema,
 %   - Minutos = floor(verificacion_pct_x * X / 100) (RF-7.3).
 %   - Elige el más cercano a Nivel (desempate por Id alfabético).
 %   - Falla limpiamente si Tema no es dominado o no hay problema elegible.
-problema_verificacion(Catalogo, Intentos, Resueltos, Estados, Pares, Tema, Nivel, Problema) :-
+problema_verificacion(Par, Catalogo, Intentos, Resueltos, Estados, Pares, Tema, Nivel, Problema) :-
     memberchk(estado(Tema, dominado), Estados),
-    verificacion_pct_x(PctX),
+    verificacion_pct_x(Par, PctX),
     intentos_ids(Intentos, IntentosIds),
     problemas_lista(Catalogo, Lista),
     include(tiene_rating, Lista, ConRating),
@@ -126,11 +126,11 @@ problema_verificacion(Catalogo, Intentos, Resueltos, Estados, Pares, Tema, Nivel
             problema_id(P, Id),
             \+ memberchk(Id, IntentosIds),
             \+ memberchk(Id, Resueltos),
-            temas_seguidos(P, Temas),
+            temas_seguidos(Par, P, Temas),
             memberchk(Tema, Temas),
             todos_trabajables(Temas, Pares, Estados),
             problema_rating(P, Rating),
-            limite_por_rating(Rating, LimiteNormal),
+            limite_por_rating(Par, Rating, LimiteNormal),
             MinVerif is LimiteNormal * PctX // 100
         ),
         Todos),
@@ -142,11 +142,6 @@ problema_verificacion(Catalogo, Intentos, Resueltos, Estados, Pares, Tema, Nivel
 % ---------------------------------------------------------------------------
 % F3-03: anclaje de eventos al calendario
 % ---------------------------------------------------------------------------
-
-% eventos_de_plan(+N, +Fechas, +Disponibles, +CtxEventos, -Eventos)
-%   Wrapper de 5 argumentos que delega en eventos_de_plan_avisos/7.
-eventos_de_plan(N, Fechas, Disponibles, CtxEventos, Eventos) :-
-    eventos_de_plan_avisos(N, Fechas, Disponibles, CtxEventos, Eventos, _Avisos, _Meta).
 
 % eventos_de_plan_avisos(+N, +Fechas, +Disponibles, +CtxEventos,
 %                        -Eventos, -Avisos, -EventosMeta)
@@ -162,15 +157,15 @@ eventos_de_plan(N, Fechas, Disponibles, CtxEventos, Eventos) :-
 %   3. Devuelve Eventos, Avisos y EventosMeta con los motivos:
 %      - "simulacro (día D, K problemas)"
 %      - "verificación de <tema> (<PctX> % de X)"
-eventos_de_plan_avisos(N, _Fechas, Disponibles, CtxEventos, Eventos, Avisos, EventosMeta) :-
+eventos_de_plan_avisos(Par, N, _Fechas, Disponibles, CtxEventos, Idx, Eventos, Avisos, EventosMeta) :-
     CtxEventos = ctx_eventos(Catalogo, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
-    anclas_simulacro(N, AnclasSim),
-    anclar_simulacros(AnclasSim, Disponibles, Catalogo, Intentos, Resueltos,
-                      Estados, Pares, Nivel, [], [],
-                      EventosSim, Ocupados1, Excluidos1, AvisosSim, MetaSim),
-    anclas_verificacion(N, AnclasVer),
-    temas_a_verificar(Intentos, Catalogo, Verificaciones, TemasDom),
-    anclar_verificaciones(AnclasVer, TemasDom, Disponibles, Catalogo, Intentos,
+    anclas_simulacro(Par, N, AnclasSim),
+    anclar_simulacros(Par, AnclasSim, Disponibles, Catalogo, Intentos, Resueltos,
+                      Estados, Pares, Nivel, [], EventosSim, Ocupados1,
+                      Excluidos1, AvisosSim, MetaSim),
+    anclas_verificacion(Par, N, AnclasVer),
+    temas_a_verificar(Par, Intentos, Catalogo, Idx, Verificaciones, TemasDom),
+    anclar_verificaciones(Par, AnclasVer, TemasDom, Disponibles, Catalogo, Intentos,
                           Excluidos1, Estados, Pares, Nivel, Ocupados1,
                           EventosVer, AvisosVer, MetaVer),
     append(EventosSim, EventosVer, Eventos),
@@ -179,8 +174,8 @@ eventos_de_plan_avisos(N, _Fechas, Disponibles, CtxEventos, Eventos, Avisos, Eve
     !.
 
 % --- Anclas de simulacro: ancla(Ancla, Ini, Fin) ---
-anclas_simulacro(N, Anclas) :-
-    simulacro_cada_dias(Cada),
+anclas_simulacro(Par, N, Anclas) :-
+    simulacro_cada_dias(Par, Cada),
     (   Cada > 0, N > 0 ->
         anclas_simulacro_k(1, Cada, N, Anclas)
     ;   Anclas = []
@@ -197,8 +192,8 @@ anclas_simulacro_k(K, Cada, N, [ancla(Dia, Ini, Fin)|Rest]) :-
 anclas_simulacro_k(_K, _Cada, _N, []).
 
 % --- Anclas de verificación: ancla(Ancla, Ini, Fin) ---
-anclas_verificacion(N, Anclas) :-
-    verificacion_cada_dias(Cada),
+anclas_verificacion(Par, N, Anclas) :-
+    verificacion_cada_dias(Par, Cada),
     (   Cada > 0, N > 0 ->
         anclas_verif_k(1, Cada, N, Anclas)
     ;   Anclas = []
@@ -217,13 +212,13 @@ anclas_verif_k(K, Cada, N, [ancla(Dia, Ini, Fin)|Rest]) :-
 anclas_verif_k(_K, _Cada, _N, []).
 
 % --- Colocación de simulacros ---
-anclar_simulacros([], _Disp, _Cat, _Int, Res, _Est, _Pares, _Niv,
-                  _Ocup, _AcEv, [], [], Res, [], []).
-anclar_simulacros([ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res0,
-                  Est, Pares, Nivel, Ocup0, _AcEv,
+anclar_simulacros(_Par, [], _Disp, _Cat, _Int, Res, _Est, _Pares, _Niv,
+                  _Ocup, [], [], Res, [], []).
+anclar_simulacros(Par, [ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res0,
+                  Est, Pares, Nivel, Ocup0,
                   Eventos, OcupOut, ResOut, Avisos, Meta) :-
-    simulacro_problemas(KProb),
-    problemas_simulacro(Cat, Int, Res0, Est, Pares, Nivel, Probs),
+    simulacro_problemas(Par, KProb),
+    problemas_simulacro(Par, Cat, Int, Res0, Est, Pares, Nivel, Probs),
     length(Probs, LenProbs),
     (   KProb > 0, LenProbs =:= KProb ->
         sumar_costes_cands(Probs, Carga),
@@ -232,38 +227,38 @@ anclar_simulacros([ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res0,
             evento_items_meta(Probs, simulacro, Motivo, MetaEsta),
             ids_cands(Probs, NuevosIds),
             append(Res0, NuevosIds, Res1),
-            anclar_simulacros(Rest, Disponibles, Cat, Int, Res1, Est, Pares, Nivel,
-                              [DiaElegido|Ocup0], [], EventosRest, OcupOut, ResOut,
+            anclar_simulacros(Par, Rest, Disponibles, Cat, Int, Res1, Est, Pares, Nivel,
+                              [DiaElegido|Ocup0], EventosRest, OcupOut, ResOut,
                               Avisos, MetaRest),
             Eventos = [evento(simulacro, DiaElegido, Carga, Probs)|EventosRest],
             append(MetaEsta, MetaRest, Meta)
         ;   format(string(Aviso),
                    'simulacro del período que empieza el día ~w sin asignar: ningún día con tiempo suficiente',
                    [Ini]),
-            anclar_simulacros(Rest, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
-                              Ocup0, [], Eventos, OcupOut, ResOut, AvisosRest, Meta),
+            anclar_simulacros(Par, Rest, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
+                              Ocup0, Eventos, OcupOut, ResOut, AvisosRest, Meta),
             Avisos = [Aviso|AvisosRest]
         )
-    ;   anclar_simulacros(Rest, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
-                          Ocup0, [], Eventos, OcupOut, ResOut, Avisos, Meta)
+    ;   anclar_simulacros(Par, Rest, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
+                          Ocup0, Eventos, OcupOut, ResOut, Avisos, Meta)
     ).
 
 % --- Colocación de verificaciones (rotando entre temas dominados) ---
-anclar_verificaciones([], _Temas, _Disp, _Cat, _Int, _Res, _Est, _Pares, _Niv,
+anclar_verificaciones(_Par, [], _Temas, _Disp, _Cat, _Int, _Res, _Est, _Pares, _Niv,
                       _Ocup, [], [], []).
-anclar_verificaciones(_Anclas, [], _Disp, _Cat, _Int, _Res, _Est, _Pares, _Niv,
+anclar_verificaciones(_Par, _Anclas, [], _Disp, _Cat, _Int, _Res, _Est, _Pares, _Niv,
                       _Ocup, [], [], []) :- !.
-anclar_verificaciones([ancla(Ancla, Ini, Fin)|Rest], Temas, Disponibles, Cat, Int,
+anclar_verificaciones(Par, [ancla(Ancla, Ini, Fin)|Rest], Temas, Disponibles, Cat, Int,
                       Res0, Est, Pares, Nivel, Ocup0,
                       Eventos, Avisos, Meta) :-
-    (   elegir_tema_y_prob_verif(Temas, Cat, Int, Res0, Est, Pares, Nivel,
+    (   elegir_tema_y_prob_verif(Par, Temas, Cat, Int, Res0, Est, Pares, Nivel,
                                  TemaElegido, Prob, TemasRotados) ->
         Prob = candidato(Id, _R, Carga, _Ts, _G),
         (   elegir_dia_libre(Ini, Fin, Ancla, Carga, Disponibles, Ocup0, DiaElegido) ->
-            verificacion_pct_x(PctX),
+            verificacion_pct_x(Par, PctX),
             format(string(Motivo), 'verificación de ~s (~w % de X)', [TemaElegido, PctX]),
             MetaEsta = [evento_item(Id, verificacion, Motivo)],
-            anclar_verificaciones(Rest, TemasRotados, Disponibles, Cat, Int,
+            anclar_verificaciones(Par, Rest, TemasRotados, Disponibles, Cat, Int,
                                   [Id|Res0], Est, Pares, Nivel, [DiaElegido|Ocup0],
                                   EventosRest, Avisos, MetaRest),
             Eventos = [evento(verificacion, DiaElegido, Carga, [Prob])|EventosRest],
@@ -271,25 +266,25 @@ anclar_verificaciones([ancla(Ancla, Ini, Fin)|Rest], Temas, Disponibles, Cat, In
         ;   format(string(Aviso),
                    'verificacion del período que empieza el día ~w sin asignar: ningún día con tiempo suficiente',
                    [Ini]),
-            anclar_verificaciones(Rest, Temas, Disponibles, Cat, Int,
+            anclar_verificaciones(Par, Rest, Temas, Disponibles, Cat, Int,
                                   Res0, Est, Pares, Nivel, Ocup0,
                                   Eventos, AvisosRest, Meta),
             Avisos = [Aviso|AvisosRest]
         )
-    ;   anclar_verificaciones(Rest, Temas, Disponibles, Cat, Int,
+    ;   anclar_verificaciones(Par, Rest, Temas, Disponibles, Cat, Int,
                               Res0, Est, Pares, Nivel, Ocup0,
                               Eventos, Avisos, Meta)
     ).
 
 % Prueba los temas en orden; cuando uno tiene problema válido, lo elige y
 % rota ese tema al final de la lista para que el siguiente evento verifique otro.
-elegir_tema_y_prob_verif([T|Ts], Cat, Int, Res, Est, Pares, Nivel,
+elegir_tema_y_prob_verif(Par, [T|Ts], Cat, Int, Res, Est, Pares, Nivel,
                          TemaElegido, Prob, TemasRotados) :-
-    (   problema_verificacion(Cat, Int, Res, Est, Pares, T, Nivel, Prob0) ->
+    (   problema_verificacion(Par, Cat, Int, Res, Est, Pares, T, Nivel, Prob0) ->
         TemaElegido = T,
         Prob = Prob0,
         append(Ts, [T], TemasRotados)
-    ;   elegir_tema_y_prob_verif(Ts, Cat, Int, Res, Est, Pares, Nivel,
+    ;   elegir_tema_y_prob_verif(Par, Ts, Cat, Int, Res, Est, Pares, Nivel,
                                  TemaElegido, Prob, RestRot),
         TemasRotados = [T|RestRot]
     ).

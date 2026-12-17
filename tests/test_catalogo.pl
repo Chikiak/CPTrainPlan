@@ -82,13 +82,33 @@ test(conserva_tags_en_orden) :-
 
 % AC5: límite por rating (diez casos de la tabla) - determinista (sin choicepoints).
 test(limite_por_rating) :-
+    cargar_parametros('config/parametros.pl', Par),
     Casos = [800-20, 1000-20, 1100-30, 1300-30, 1400-45, 1600-45,
              1700-60, 1900-60, 2000-90, 3500-90],
-    maplist(limite_caso, Casos).
+    maplist(limite_caso(Par), Casos).
 
-limite_caso(Rating-Esperado) :-
-    once(limite_por_rating(Rating, Minutos)),
+limite_caso(Par, Rating-Esperado) :-
+    once(limite_por_rating(Par, Rating, Minutos)),
     assertion(Minutos = Esperado).
+
+% S12: los tramos deben ser contiguos y ascendentes al cargar parámetros.
+test(carga_rechaza_tramos_no_contiguos,
+     [throws(error(dato_invalido(ParamFile, tramos_no_contiguos), _))]) :-
+    tmp_con_contenido(ParamFile,
+        'limite_tiempo(0, 1000, 20).\nlimite_tiempo(1002, inf, 30).'),
+    cargar_parametros(ParamFile, _Par).
+
+test(carga_rechaza_tramos_descendentes,
+     [throws(error(dato_invalido(ParamFile, tramos_no_contiguos), _))]) :-
+    tmp_con_contenido(ParamFile,
+        'limite_tiempo(1001, inf, 30).\nlimite_tiempo(0, 1000, 20).'),
+    cargar_parametros(ParamFile, _Par).
+
+test(carga_acepta_tramo_final_infinito) :-
+    tmp_con_contenido(ParamFile,
+        'limite_tiempo(0, 1000, 20).\nlimite_tiempo(1001, inf, 30).'),
+    cargar_parametros(ParamFile, Par),
+    assertion(once(limite_por_rating(Par, 5000, 30))).
 
 % AC6: cambiar una fila en otro archivo de parámetros cambia el límite
 % sin tocar src/. Flujo CLI real con --parametros <archivo temporal>.

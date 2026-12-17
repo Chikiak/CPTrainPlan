@@ -4,15 +4,20 @@
 :- consult('../src/pesos.pl').
 :- consult('../config/parametros.pl').
 
+% Definicion movida de src/pesos.pl (se borro de src por ser codigo muerto;
+% el test orden_importancia_pesos_respetado la necesita).
+orden_pesos([debil, banda, progresiva, variedad]).
+
 :- begin_tests(pesos).
 
 % ---- AC1 / AC2: los pesos se leen del archivo de parametros y ninguno
 % aparece hardcodeado como numero en src/.
 test(pesos_leidos_de_parametros) :-
-    peso(debil, V1), V1 =:= 40,
-    peso(banda, V2), V2 =:= 30,
-    peso(progresiva, V3), V3 =:= 20,
-    peso(variedad, V4), V4 =:= 10.
+    cargar_parametros('config/parametros.pl', Par),
+    peso(Par, debil, V1), V1 =:= 40,
+    peso(Par, banda, V2), V2 =:= 30,
+    peso(Par, progresiva, V3), V3 =:= 20,
+    peso(Par, variedad, V4), V4 =:= 10.
 
 % ---- AC1: el orden de importancia expuesto por el motor es debil > banda >
 % progresiva > variedad.
@@ -30,7 +35,7 @@ test(cambiar_peso_cambia_plan_sin_tocar_src) :-
     shell(ComandoSed, _),
     % Consultar ese temporal en un swipl aparte y esperar peso(debil, 99).
     format(atom(ComandoSwipl),
-           'swipl -q -g "consult(\'~w\'), consult(\'src/pesos.pl\'), peso(debil, V), V =:= 99, halt" -t halt', [TmpParam]),
+           'swipl -q -g "consult(\'src/parametros.pl\'), consult(\'src/pesos.pl\'), cargar_parametros(\'~w\', Par), peso(Par, debil, V), V =:= 99, halt" -t halt', [TmpParam]),
     setup_call_cleanup(
         true,
         shell(ComandoSwipl, Code),

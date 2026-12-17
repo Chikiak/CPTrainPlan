@@ -2,7 +2,7 @@
 
 Proyecto de Programación Declarativa: una aplicación que crea planes de entrenamiento de programación competitiva a partir de un perfil que se va actualizando (historial de intentos y disponibilidad) y de un catálogo de problemas de Codeforces con sus etiquetas y dificultad. El catálogo guarda solo metadatos y enlaces, no los enunciados.
 
-El núcleo está en Prolog (SWI-Prolog, con CLP(FD)) y funciona sin conexión una vez descargado el catálogo.
+El núcleo está en Prolog (SWI-Prolog, con un algoritmo voraz determinista por pases) y funciona sin conexión una vez descargado el catálogo.
 
 ## Documentos
 
@@ -28,7 +28,7 @@ Sin `--problema` imprime el resumen (con rating, excluidos sin rating, rating mi
   `swipl src/main.pl temas --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> [--parametros <archivo>]`
 - Subcomando `candidatos`: selecciona problemas candidatos acotados para el plan:
   `swipl src/main.pl candidatos --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> --nivel <nivel> [--resueltos <archivo>] [--parametros <archivo>]`
-- Subcomando `plan`: genera un plan de N días válido con restricciones CLP(FD):
+- Subcomando `plan`: genera un plan de N días válido con reparto voraz por pases con desempate por día menor:
   `swipl src/main.pl plan --catalogo <archivo> --prerrequisitos <archivo> --historial <archivo> [--resueltos <archivo>] --disponibilidad <archivo> [--nivel <nivel>] --hoy <fecha> [--dias <N>] [--parametros <archivo>] [--verificaciones <archivo>] [--salida <archivo>]`
   `--nivel` es opcional: si se omite, se deduce del historial (mediana de aciertos nuevos o `nivel_inicial`, F1-01). El campo `tipo` de cada ítem vale `nuevo`, `repaso`, `simulacro` o `verificacion` (RF-3.9), cada ítem lleva `estado` (`hecho` o `pendiente`, RF-8.6) y el documento lleva `avisos` (lista de avisos, vacía si todo cabe; RF-6.4). La generación respeta `repaso_pct_max` de `config/parametros.pl` (cupo máximo de minutos de repaso por día) y las filas de eventos de la Fase 3 (`simulacro_*`, `verificacion_*`, ver más abajo). Si un evento no cabe en ningún día de su período, se avisa por stderr (`aviso: ...`) y el evento queda sin asignar, con código 0.
 - Subcomando `replanificar` (Fase 3): a partir de un plan vigente, recalcula desde `--hoy` conservando los días pasados:

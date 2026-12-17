@@ -42,13 +42,14 @@ sep_elemento(_N, _Max, ',').
 % ---- AC1: carga no excede disponibilidad ----
 test(carga_no_excede_disponibilidad) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
     Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
     length(Fechas, N),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
     maplist(carga_ok_con_disp, PlanDias, Disponibles).
 carga_ok_con_disp(dia(_D, _F, Disponible, Carga, _I), Disponible) :-
@@ -57,13 +58,14 @@ carga_ok_con_disp(dia(_D, _F, Disponible, Carga, _I), Disponible) :-
 % ---- AC2: dia con disponibilidad 0 queda vacio ----
 test(dia_sin_disponibilidad_queda_vacio) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
     Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
     length(Fechas, N),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
     memberchk(dia(3, '2026-11-25', 0, Carga, Items), PlanDias),
     Carga =:= 0,
@@ -72,13 +74,14 @@ test(dia_sin_disponibilidad_queda_vacio) :-
 % ---- AC3: ningun problema se repite ----
 test(ningun_problema_se_repite) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
     Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
     length(Fechas, N),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
     maplist(ids_de_dia, PlanDias, TodasIds),
     append(TodasIds, Todos),
@@ -95,30 +98,32 @@ unique([_H|T], U) :- unique(T, U).
 % ---- AC4: todos los problemas son candidatos validos ----
 test(solo_asigna_candidatos_validos) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
     Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
     length(Fechas, N),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
     maplist(ids_de_dia, PlanDias, TodasIds),
     append(TodasIds, Todos),
-    problemas_candidatos(Cat, Intentos, [], Pares, [], 1200, CandidatosValidos),
+    problemas_candidatos(Par, Cat, Intentos, [], Pares, [], 1200, CandidatosValidos),
     maplist(id_de_item, CandidatosValidos, CandidatoIdsValidos),
     forall(member(Id, Todos), member(Id, CandidatoIdsValidos)).
 
 % ---- AC5: ningun candidato sin asignar cabe en el hueco de algun dia ----
 test(plan_no_deja_huecos_aprovechables) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
     Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
     length(Fechas, N),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
     ids_asignados(PlanDias, IdsAsignados),
     exclude(es_asignado(IdsAsignados), Candidatos, NoAsignados),
@@ -141,13 +146,14 @@ es_asignado(IdsAsignados, candidato(Id, _R, _M, _T, _G)) :-
 % ---- AC6: dia de 120 recibe mas carga que el de 30, dia de 0 vacio ----
 test(dias_con_mas_tiempo_reciben_mas_carga) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
     Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
     length(Fechas, N),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
     memberchk(dia(1, _, 30, C1, _), PlanDias),
     memberchk(dia(2, _, 120, C2, _), PlanDias),
@@ -158,35 +164,69 @@ test(dias_con_mas_tiempo_reciben_mas_carga) :-
 % ---- AC7: plan determinista ----
 test(plan_determinista) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
     Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
     length(Fechas, N),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     construir_plan(N, Fechas, Disponibles, Candidatos, Plan1),
     construir_plan(N, Fechas, Disponibles, Candidatos, Plan2),
     Plan1 = Plan2.
 
-% ---- AC8: usa library(clpfd) ----
-test(modelo_usa_clpfd) :-
-    shell('grep -q clpfd src/plan.pl', Code),
-    Code =:= 0.
+% ---- AC8: no usa library(clpfd) ----
+test(modelo_no_usa_clpfd) :-
+    shell('grep -rn clpfd src/', Code),
+    Code =:= 1.
 
 % ---- AC9: falta fecha de disponibilidad -> error ----
 test(error_falta_disponibilidad_de_un_dia) :-
     cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Pares = [(dp-math), (graphs-dp), (greedy-math)],
     Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
     Resueltos = [],
     DisponiblesCortos = [30, 120, 0],
     Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
     (   construir_plan(14, Fechas, DisponiblesCortos, Candidatos, _Plan) ->
         assertion(false)
     ;   true
     ).
+
+% ---- Carga por dia menor o igual que la capacidad disponible ----
+test(carga_dia_menor_igual_capacidad) :-
+    cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
+    Pares = [(dp-math), (graphs-dp), (greedy-math)],
+    Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
+    Resueltos = [],
+    Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
+    Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
+    length(Fechas, N),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
+    maplist(carga_ok_con_disp, PlanDias, Disponibles).
+
+% ---- Ningun identificador de problema repetido entre los dias del plan ----
+test(ids_unicos_entre_dias) :-
+    cargar_catalogo('tests/fixtures/catalogo_plan.json', Cat),
+    cargar_parametros('config/parametros.pl', Par),
+    Pares = [(dp-math), (graphs-dp), (greedy-math)],
+    Intentos = [intento('2004A', '2026-11-20', 15, 'no', 'si', 1)],
+    Resueltos = [],
+    Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
+    Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
+    length(Fechas, N),
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+    construir_plan(N, Fechas, Disponibles, Candidatos, PlanDias),
+    maplist(ids_de_dia, PlanDias, TodasIds),
+    append(TodasIds, Todos),
+    length(Todos, Total),
+    list_to_set(Todos, SinDups),
+    length(SinDups, Total).
 
 % ---- AC10: escala con catalogo sintetico de 3000 problemas ----
 test(plan_14_dias_catalogo_sintetico) :-
@@ -198,12 +238,13 @@ test(plan_14_dias_catalogo_sintetico) :-
             format(Out, ']}}', []),
             close(Out),
             cargar_catalogo(Generado, CatSintetico),
+            cargar_parametros('config/parametros.pl', Par),
             Pares = [(dp-math), (graphs-dp), (greedy-math)],
             leer_historial('tests/fixtures/historial_candidatos.csv', Intentos),
             Resueltos = [],
             Disponibles = [30, 120, 0, 60, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90],
             Fechas = ['2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06'],
-            problemas_candidatos(CatSintetico, Intentos, Resueltos, Pares, [], 1200, Candidatos),
+            problemas_candidatos(Par, CatSintetico, Intentos, Resueltos, Pares, [], 1200, Candidatos),
             length(Candidatos, NCand),
             NCand =< 200,
             construir_plan(14, Fechas, Disponibles, Candidatos, PlanDias),

@@ -1,3 +1,4 @@
+:- encoding(utf8).
 % Lectura del archivo de prerrequisitos (CSV con cabecera: tema, prerrequisito),
 % cierre transitivo (ancestros) y detección de ciclos.
 % Una línea que empieza por # es comentario; las líneas vacías se ignoran.
@@ -5,71 +6,36 @@
 % y termina con código 1.
 
 :- use_module(library(lists)).
+:- use_module('../src/lector_tabla').
 
 % Lee el archivo de prerrequisitos y devuelve lista de pares tema-prerrequisito.
 % Cualquier error de datos escribe 'error:' en stderr con archivo y línea
 % y termina con código 1.
 leer_prerrequisitos(Archivo, Pares) :-
     (   exists_file(Archivo) ->
-        open(Archivo, read, In),
-        leer_lineas_prer(In, Archivo, 0, [], false, Pares),
-        close(In)
+        leer_tabla(Archivo, [tema,prerrequisito], fila_a_par_prer, Pares)
     ;
-        format(user_error, 'error: no se encuentra el archivo de prerrequisitos: ~s~n', [Archivo]),
-        halt(1)
+        throw(error(dato_invalido(Archivo, archivo_no_encontrado), _))
     ).
 
-% Lee líneas: salta comentarios y vacías, valida la cabecera (primera línea
-% no vacía ni comentario), luego lee pares tema-prerrequisito.
-leer_lineas_prer(In, Archivo, N, Acum, HeaderSeen, Salida) :-
-    read_line_to_string(In, Linea),
-    (   Linea = end_of_file ->
-        (   HeaderSeen = false ->
-            format(user_error, 'error: cabecera de prerrequisitos faltante en ~s~n', [Archivo]),
-            halt(1)
-        ;   reverse(Acum, Salida)
+
+
+
+
+% Convierte una fila de prerrequisitos CSV en Tema-Prerrequisito. Linea es
+% el numero de linea fisica de la fila (cabecera = 1) y se nombra en los
+% errores; el lector sustituye el origen por la ruta del archivo.
+fila_a_par_prer(Fila, Linea, Tema-Prerrequisito) :-
+    (   Fila = [T,P] ->
+        atom_string(Tema, T),
+        (   atom_length(Tema, 0) ->
+            throw(error(dato_invalido(_, Linea, linea_prer_mal_formada), _))
+        ;   atom_string(Prerrequisito, P)
         )
-    ;   N1 is N + 1,
-        (   prer_linea_blanca(Linea) ->
-            leer_lineas_prer(In, Archivo, N1, Acum, HeaderSeen, Salida)
-        ;   sub_string(Linea, 0, 1, _, "#") ->
-            leer_lineas_prer(In, Archivo, N1, Acum, HeaderSeen, Salida)
-        ;   HeaderSeen = false ->
-            (   es_cabecera_prer(Linea) ->
-                leer_lineas_prer(In, Archivo, N1, Acum, true, Salida)
-            ;
-                format(user_error, 'error: cabecera de prerrequisitos invalida en ~s: ~s~n', [Archivo, Linea]),
-                halt(1)
-            )
-        ;   HeaderSeen = true ->
-            linea_a_par(Linea, Archivo, N1, Par),
-            leer_lineas_prer(In, Archivo, N1, [Par|Acum], true, Salida)
-        )
+    ;   throw(error(dato_invalido(_, Linea, linea_prer_mal_formada), _))
     ).
 
-es_cabecera_prer(Linea) :-
-    split_string(Linea, ",", "", Partes),
-    Partes = ["tema", "prerrequisito"].
 
-linea_a_par(Linea, Archivo, LineaNum, Tema-Prerrequisito) :-
-    split_string(Linea, ",", "", Partes),
-    (   length(Partes, 2) ->
-        [TParte, PParte] = Partes,
-        Tema = TParte,
-        Prerrequisito = PParte,
-        (   TParte = "" ->
-            format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
-            halt(1)
-        ;   true
-        )
-    ;
-        format(user_error, 'error: linea mal formada en ~s: línea ~w~n', [Archivo, LineaNum]),
-        halt(1)
-    ).
-
-% Línea vacía o solo espacios en blanco (helper local, no depende de historial.pl).
-prer_linea_blanca(Linea) :-
-    split_string(Linea, "", " \t\r", [""]).
 
 % Ancestros directos e indirectos de un tema (cierre transitivo).
 % Devuelve lista de temas ancestros, sin duplicados, sin el tema mismo.

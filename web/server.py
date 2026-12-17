@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
@@ -30,7 +31,7 @@ STATIC = os.path.join(ROOT, "web", "static")
 
 # Subcomandos válidos de la CLI (main.pl dispatch/2). Cualquier otro se rechaza.
 SUBCOMANDOS = ("catalogo", "intentos", "temas", "candidatos", "plan",
-               "replanificar")
+               "replanificar", "parametros")
 
 # Opciones válidas por subcomando (main.pl option_name/2). La GUI solo puede
 # enviar banderas que la CLI ya entiende; nada de lógica nueva.
@@ -47,7 +48,11 @@ OPCIONES = {
                      "prerrequisitos", "historial", "resueltos",
                      "disponibilidad", "verificaciones", "parametros",
                      "nivel", "salida"),
+    "parametros": ("catalogo", "parametros"),
 }
+# Subcomandos que admiten --json: la CLI emite un único documento JSON en stdout.
+SUBCOMANDOS_JSON = ("plan", "replanificar", "temas", "intentos",
+                    "candidatos", "parametros")
 
 # Archivos de datos que la GUI puede leer/escribir (nunca toca src/ ni config
 # más allá de mostrar los parámetros). Rutas relativas a la raíz del proyecto.
@@ -81,7 +86,33 @@ RUTAS_POR_DEFECTO = {
     "parametros": "config/parametros.pl",
 }
 
-TIMEOUT_CLI_S = 900  # el plan sobre el catálogo completo puede tardar
+# Valores por defecto que muestra el formulario de la GUI. Reflejan los
+# parámetros del proyecto (horizonte N = 14 días; dificultad de problemas
+# nuevos entre nivel+100 y nivel+200) y se publican en /api/defaults porque
+# es lo que consume el frontend al cargar.
+DEFAULTS_GUI = {
+    "dias_por_defecto": 14,
+    "banda_nivel_min": 100,
+    "banda_nivel_max": 200,
+}
+
+# Techo de ejecucion de la CLI: la mayoria de subcomandos acaba en segundos
+# y el plan sobre el catalogo completo necesita holgura, pero 900 s dejaba al
+# navegador colgado; 120 s corta antes y devuelve 504.
+TIMEOUT_CLI_S = 120
+
+# Lock global: la CLI ejecuta swipl sobre un solo árbol de datos y no es
+# segura para concurrencia; serializa las ejecuciones de _ejecutar_cli.
+_CLI_LOCK = threading.Lock()
+
+# Umbral: por encima de estos bytes un JSON de datos/ no se deserializa
+# entero al listar planes; se lee solo lo suficiente para detectar la
+# clave "dias".
+TAMANIO_LIMITE_PLANES = 2 * 1024 * 1024  # 2 MB
+
+# Caché de resúmenes de _listar_planes: nombre -> (mtime, resumen).
+# Evita volver a leer o deserializar archivos que no cambiaron.
+_CACHE_LISTAR_PLANES = {}
 
 
 def ruta_proyecto(relativa):
@@ -95,8 +126,10 @@ def ruta_proyecto(relativa):
 EXTENSIONES_DATOS = (".csv", ".txt", ".json", ".pl")
 
 
-def ruta_datos_permitida(relativa):
-    """Valida una ruta de datos: dentro de datos/ o config/ y con extensión conocida."""
+def ruta_datos_permitida(relativa, escritura=False):
+    """Valida una ruta de datos: dentro de datos/ o config/ y con extensión conocida.
+    Si escritura es True, rechaza cualquier archivo de config/ con extensión .pl:
+    esos archivos solo se leen, nunca se escriben desde la GUI."""
     if not isinstance(relativa, str) or not relativa.strip():
         return None
     try:
@@ -108,6 +141,8 @@ def ruta_datos_permitida(relativa):
     if not (full.startswith(base_datos) or full.startswith(base_config)):
         return None
     if not full.endswith(EXTENSIONES_DATOS):
+        return None
+    if escritura and full.startswith(base_config) and full.endswith(".pl"):
         return None
     return full
 
@@ -129,6 +164,30 @@ def escritura_atomica(ruta, contenido_bytes):
         raise
 
 
+class _TipoNoAdmitido(Exception):
+    """La petición no indica Content-Type: application/json."""
+
+
+# Estado de la CLI (swipl) detectado una vez al arrancar el servidor.
+# /api/defaults lo reutiliza: no se ejecuta `swipl --version` por petición.
+_ESTADO_CLI = None
+
+
+def _estado_cli_detectar():
+    exe = shutil.which("swipl")
+    if not exe:
+        return {"ok": False, "ruta": None, "version": None}
+    version = None
+    try:
+        salida = subprocess.run([exe, "--version"], capture_output=True,
+                                text=True, timeout=5)
+        version = (salida.stdout or salida.stderr).strip().splitlines()
+        version = version[0] if version else None
+    except Exception:
+        pass
+    return {"ok": True, "ruta": exe, "version": version}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "CPTrainPlan-GUI/1.0"
     protocol_version = "HTTP/1.1"
@@ -148,6 +207,9 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": mensaje}, code)
 
     def _cuerpo_json(self):
+        tipo = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if tipo != "application/json":
+            raise _TipoNoAdmitido("415 Unsupported Media Type: se espera Content-Type: application/json")
         longitud = int(self.headers.get("Content-Length") or 0)
         if longitud == 0:
             return {}
@@ -169,12 +231,18 @@ class Handler(BaseHTTPRequestHandler):
             if ruta.startswith("/static/"):
                 return self._servir_estatico(ruta[len("/static/"):])
             if ruta == "/api/defaults":
+                # defaults anidado (contrato documentado en web/README.md) y,
+                # además, las tres claves planas: la GUI lee
+                # S.defaults.dias_por_defecto y S.defaults.banda_nivel_min/max
+                # directamente desde la raíz de la respuesta.
                 return self._json({"rutas": RUTAS_POR_DEFECTO,
                                    "subcomandos": SUBCOMANDOS,
                                    "opciones": OPCIONES,
+                                   "defaults": DEFAULTS_GUI,
+                                   "dias_por_defecto": DEFAULTS_GUI["dias_por_defecto"],
+                                   "banda_nivel_min": DEFAULTS_GUI["banda_nivel_min"],
+                                   "banda_nivel_max": DEFAULTS_GUI["banda_nivel_max"],
                                    "cli": self._estado_cli()})
-            if ruta == "/api/data":
-                return self._leer_dato()
             if ruta == "/api/planes":
                 return self._listar_planes()
             if ruta == "/api/plan":
@@ -185,6 +253,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._leer_ruta()
             if ruta == "/api/fixtures":
                 return self._listar_fixtures()
+            if ruta == "/api/meta":
+                return self._json({"archivos_datos": ARCHIVOS_DATOS,
+                                   "destinos_demo": sorted(DESTINOS_DEMO),
+                                   "defaults": DEFAULTS_GUI})
             return self._error(404, "ruta desconocida: %s" % ruta)
         except Exception as e:  # la GUI muestra el error, no se cae
             return self._error(500, "%s: %s" % (type(e).__name__, e))
@@ -211,40 +283,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(cuerpo)
 
-    def _leer_dato(self):
-        nombre = self.headers.get("X-Archivo") or ""
-        if nombre not in ARCHIVOS_DATOS:
-            return self._error(400, "archivo no permitido: %s" % nombre)
-        full = ruta_proyecto(ARCHIVOS_DATOS[nombre])
-        if not os.path.isfile(full):
-            return self._json({"nombre": nombre, "contenido": "", "existe": False})
-        with open(full, "r", encoding="utf-8", errors="replace") as f:
-            return self._json({"nombre": nombre, "contenido": f.read(),
-                               "existe": True})
-
     def _estado_cli(self):
-        exe = shutil.which("swipl")
-        if not exe:
-            return {"ok": False, "ruta": None, "version": None}
-        version = None
-        try:
-            salida = subprocess.run([exe, "--version"], capture_output=True,
-                                    text=True, timeout=5)
-            version = (salida.stdout or salida.stderr).strip().splitlines()
-            version = version[0] if version else None
-        except Exception:
-            pass
-        return {"ok": True, "ruta": exe, "version": version}
+        """Estado de swipl detectado al arrancar el servidor (caché)."""
+        return _ESTADO_CLI
 
     def _existe_archivo(self):
         params = self._query()
         relativa = params.get("ruta") or ""
-        try:
-            full = ruta_proyecto(relativa)
-        except ValueError:
-            return self._error(400, "ruta fuera del proyecto")
-        if not (full.startswith(ruta_proyecto("datos") + os.sep)
-                or full.startswith(ruta_proyecto("config") + os.sep)):
+        full = ruta_datos_permitida(relativa)
+        if not full:
             return self._error(400, "ruta no permitida")
         if not os.path.isfile(full):
             return self._json({"ruta": relativa, "existe": False, "bytes": 0})
@@ -278,7 +325,15 @@ class Handler(BaseHTTPRequestHandler):
         return params
 
     def _listar_planes(self):
-        """Lista los JSON de datos/ con un resumen del plan, sin cargarlos enteros."""
+        """Lista los planes de datos/ sin deserializar los archivos que
+        no contienen un plan.
+
+        Lee cada JSON de datos/ y extrae un resumen solo cuando contiene
+        la clave "dias". Los archivos mayores al umbral de tamaño se leen
+        solo parcialmente: si la lectura parcial no trae la clave "dias",
+        no se deserializan. Los archivos que no cambiaron desde la
+        última petición se sirven desde la caché (nombre, mtime).
+        """
         base = ruta_proyecto("datos")
         planes = []
         if os.path.isdir(base):
@@ -288,24 +343,19 @@ class Handler(BaseHTTPRequestHandler):
                 full = os.path.join(base, nombre)
                 if not os.path.isfile(full):
                     continue
+                tamaño = os.path.getsize(full)
+                mtime = int(os.path.getmtime(full))
                 entrada = {"archivo": "datos/" + nombre, "nombre": nombre,
-                           "bytes": os.path.getsize(full),
-                           "mtime": int(os.path.getmtime(full))}
-                try:
-                    with open(full, "r", encoding="utf-8", errors="replace") as f:
-                        datos = json.load(f)
-                    if isinstance(datos, dict) and isinstance(datos.get("dias"), list):
-                        dias = datos["dias"]
-                        entrada.update({
-                            "hoy": datos.get("hoy"),
-                            "nivel": datos.get("nivel"),
-                            "dias": len(dias),
-                            "items": sum(len(d.get("items") or []) for d in dias
-                                         if isinstance(d, dict)),
-                            "avisos": len(datos.get("avisos") or []),
-                        })
-                except Exception:
-                    pass
+                           "bytes": tamaño,
+                           "mtime": mtime}
+                previo = _CACHE_LISTAR_PLANES.get(nombre)
+                if previo is not None and previo[0] == mtime:
+                    entrada.update(previo[1])
+                    planes.append(entrada)
+                    continue
+                resumen = _resumen_plan(full, tamaño)
+                _CACHE_LISTAR_PLANES[nombre] = (mtime, resumen)
+                entrada.update(resumen)
                 planes.append(entrada)
         planes.sort(key=lambda p: p["mtime"], reverse=True)
         return self._json({"planes": planes})
@@ -349,6 +399,8 @@ class Handler(BaseHTTPRequestHandler):
             if ruta == "/api/fixture-usar":
                 return self._usar_fixture()
             return self._error(404, "ruta desconocida: %s" % ruta)
+        except _TipoNoAdmitido as e:
+            return self._error(415, str(e))
         except (json.JSONDecodeError, ValueError) as e:
             return self._error(400, "%s: %s" % (type(e).__name__, e))
         except Exception as e:
@@ -383,13 +435,16 @@ class Handler(BaseHTTPRequestHandler):
                 salida_pedida = "datos/" + valor
                 valor = salida_pedida
             argv.extend(["--" + clave, valor])
+        if sub in SUBCOMANDOS_JSON:
+            argv.extend(["--json", "true"])
 
         t0 = time.monotonic()
         try:
-            proc = subprocess.run(
-                argv, cwd=ROOT, capture_output=True, text=True,
-                timeout=TIMEOUT_CLI_S, encoding="utf-8", errors="replace",
-            )
+            with _CLI_LOCK:
+                proc = subprocess.run(
+                    argv, cwd=ROOT, capture_output=True, text=True,
+                    timeout=TIMEOUT_CLI_S, encoding="utf-8", errors="replace",
+                )
         except subprocess.TimeoutExpired:
             return self._error(504, "la CLI tardó más de %d s" % TIMEOUT_CLI_S)
         ms = int((time.monotonic() - t0) * 1000)
@@ -408,6 +463,9 @@ class Handler(BaseHTTPRequestHandler):
                 with open(full, "r", encoding="utf-8", errors="replace") as f:
                     respuesta["salida_contenido"] = f.read()
                 respuesta["salida_ruta"] = salida_pedida
+        elif sub in SUBCOMANDOS_JSON and proc.returncode == 0:
+            # --json: la CLI emite un único documento JSON en stdout.
+            respuesta["salida_contenido"] = proc.stdout
         self.log_message("run %s exit=%s ms=%d", sub, proc.returncode, ms)
         return self._json(respuesta)
 
@@ -425,14 +483,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "contenido debe ser texto")
         ruta = pet.get("ruta")
         if ruta:
-            full = ruta_datos_permitida(ruta)
+            full = ruta_datos_permitida(ruta, escritura=True)
             if not full:
-                return self._error(400, "ruta no permitida: %s" % ruta)
+                return self._error(403, "escritura no permitida: %s" % ruta)
             nombre = ruta
         else:
             if nombre not in ARCHIVOS_DATOS:
                 return self._error(400, "archivo no permitido: %s" % nombre)
             full = ruta_proyecto(ARCHIVOS_DATOS[nombre])
+        # Vuelve a comprobar justo antes de escribir: config/*.pl es de solo
+        # lectura desde la interfaz, aunque llegue por nombre (ARCHIVOS_DATOS).
+        base_config = ruta_proyecto("config") + os.sep
+        if full.startswith(base_config) and full.endswith(".pl"):
+            return self._error(403, "escritura no permitida: %s" % (nombre or ruta))
         escritura_atomica(full, contenido.encode("utf-8"))
         self.log_message("data escrito %s (%d bytes)", nombre, len(contenido))
         return self._json({"ok": True, "nombre": nombre,
@@ -477,11 +540,48 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"ok": True, "fixture": nombre, "destino": destino})
 
 
+def _tiene_clave_parcial(ruta, clave, tamano_max=64 * 1024):
+    """Lee los primeros tamano_max caracteres de ruta y dice si contiene
+    la clave JSON clave, sin deserializar el archivo."""
+    try:
+        with open(ruta, "r", encoding="utf-8", errors="replace") as f:
+            parcial = f.read(tamano_max)
+    except OSError:
+        return False
+    return '"%s"' % clave in parcial
+
+
+def _resumen_plan(full, tamaño):
+    """Devuelve el resumen de plan de full si contiene la clave "dias"
+    y {}, en caso contrario. Archivos mayores al umbral de tamaño se
+    leen solo parcialmente: sin la clave "dias" no se deserializan."""
+    if tamaño >= TAMANIO_LIMITE_PLANES and not _tiene_clave_parcial(full, "dias"):
+        return {}
+    try:
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            datos = json.load(f)
+    except Exception:
+        return {}
+    if isinstance(datos, dict) and isinstance(datos.get("dias"), list):
+        dias = datos["dias"]
+        return {
+            "hoy": datos.get("hoy"),
+            "nivel": datos.get("nivel"),
+            "dias": len(dias),
+            "items": sum(len(d.get("items") or []) for d in dias
+                         if isinstance(d, dict)),
+            "avisos": len(datos.get("avisos") or []),
+        }
+    return {}
+
+
 def main():
     ap = argparse.ArgumentParser(description="GUI web de CPTrainPlan")
     ap.add_argument("--port", type=int,
                     default=int(os.environ.get("CPTRAIN_GUI_PORT", "8791")))
     args = ap.parse_args()
+    global _ESTADO_CLI
+    _ESTADO_CLI = _estado_cli_detectar()
     servidor = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print("CPTrainPlan GUI en http://127.0.0.1:%d  (raíz: %s)" % (args.port, ROOT))
     print("Ctrl+C para parar. La CLI se ejecuta sobre este mismo árbol.")

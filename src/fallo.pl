@@ -1,22 +1,23 @@
+:- encoding(utf8).
 % Deduccion del veredicto (acierto/fallo) y los motivos de cada intento
 % del historial. Usa el catalogo real y los limites de src/limites.pl.
 
 :- use_module(library(lists)).
 
-% veredicto_intento(+Intento, +Catalogo, -Veredicto, -Motivos)
+% veredicto_intento(+Par, +Intento, +Catalogo, -Veredicto, -Motivos)
 % Intento = intento(Problema, Fecha, Minutos, Ayuda, Resuelto, Linea)
 % Veredicto = acierto | fallo
 % Motivos = sublista, en orden, de [no_resuelto, ayuda, tiempo]
 % Determinista: once/1 no deja choicepoints tras encontrar el veredicto.
-veredicto_intento(Intento, Catalogo, Veredicto, Motivos) :-
+veredicto_intento(Par, Intento, Idx, Veredicto, Motivos) :-
     once((
         intento_problema(Intento, Problema),
         intento_linea(Intento, Linea),
         intento_minutos(Intento, Minutos),
         intento_ayuda(Intento, Ayuda),
         intento_resuelto(Intento, Resuelto),
-        find_problema_rating(Catalogo, Problema, Rating, Linea),
-        limite_por_rating(Rating, Limite),
+        find_problema_rating(Idx, Problema, Rating, Linea),
+        limite_por_rating(Par, Rating, Limite),
         motivos(Resuelto, Ayuda, Minutos, Limite, Motivos),
         (   Motivos = [] -> Veredicto = acierto
         ;   Veredicto = fallo
@@ -26,18 +27,15 @@ veredicto_intento(Intento, Catalogo, Veredicto, Motivos) :-
 % Busca el rating del problema en el catalogo. Si no esta, o existe pero no
 % tiene rating, escribe 'error:' con identificador y linea y termina con
 % codigo 1, diferenciando ambos casos en el mensaje.
-find_problema_rating(Catalogo, Problema, Rating, Linea) :-
-    (   find_problema(Catalogo, Problema, P) ->
+find_problema_rating(Idx, Problema, Rating, Linea) :-
+    (   find_problema_idx(Idx, Problema, P) ->
         (   problema_rating(P, Rating) ->
             true
         ;
-            format(user_error, 'error: problema sin rating (excluido): ~s en línea ~w~n', [Problema, Linea]),
-            halt(1)
+            throw(error(dato_invalido(catalogo, problema_sin_rating_en_linea(Problema, Linea)), _))
         )
     ;
-        format(user_error, 'error: problema no encontrado en el catalogo: ~s en línea ~w~n', [Problema, Linea]),
-        halt(1)
-    ).
+        throw(error(dato_invalido(catalogo, problema_no_encontrado_en_linea(Problema, Linea)), _))).
 
 motivos(Resuelto, Ayuda, Minutos, Limite, Motivos) :-
     motivo_no_resuelto(Resuelto, M1),
@@ -57,15 +55,15 @@ motivo_ayuda(no, []).
 motivo_tiempo(Minutos, Limite, [tiempo]) :- Minutos > Limite.
 motivo_tiempo(Minutos, Limite, []) :- Minutos =< Limite.
 
-% veredictos_de_intentos(+Intentos, +Catalogo, -Veredictos)
+% veredictos_de_intentos(+Par, +Intentos, +Catalogo, -Veredictos)
 % Veredictos = lista de veredicto(Fecha, Problema, Veredicto, Motivos),
 % en el mismo orden que Intentos (ya ordenados por fecha).
-veredictos_de_intentos([], _Catalogo, []).
-veredictos_de_intentos([Intento|Rest], Catalogo, [veredicto(Fecha, Problema, Veredicto, Motivos)|RestV]) :-
-    veredicto_intento(Intento, Catalogo, Veredicto, Motivos),
+veredictos_de_intentos(_Par, [], _Idx, []).
+veredictos_de_intentos(Par, [Intento|Rest], Idx, [veredicto(Fecha, Problema, Veredicto, Motivos)|RestV]) :-
+    veredicto_intento(Par, Intento, Idx, Veredicto, Motivos),
     intento_fecha(Intento, Fecha),
     intento_problema(Intento, Problema),
-    veredictos_de_intentos(Rest, Catalogo, RestV).
+    veredictos_de_intentos(Par, Rest, Idx, RestV).
 
 % Motivos como cadena separada por comas, para imprimir.
 motivos_string([], "").

@@ -10,9 +10,9 @@ cargar_cat(Cat) :-
     cargar_catalogo('tests/fixtures/catalogo_mini.json', Cat).
 
 % Convierte un repaso completo en candidato (coste = limite_por_rating).
-repaso_a_cand(repaso(Id,_F,_M,Rating,_Min,Temas),
+repaso_a_cand(Par, repaso(Id,_F,_M,Rating,_Min,Temas),
               candidato(Id,Rating,Coste,Temas,Grupo)) :-
-    limite_por_rating(Rating, Coste),
+    limite_por_rating(Par, Rating, Coste),
     (   Temas = [] -> Grupo = sin_tema
     ;   Grupo = con_tema
     ).
@@ -42,13 +42,13 @@ plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
 % RepasosEsperados ya viene ordenada descendente por FechaFallado.
 % _Hoy se conserva en la cabecera por aridad (las fechas reales del plan son
 % las de Fechas), pero no se usa dentro del predicado.
-plan_de(_Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
-        Nivel, RepasosEsperados, Cat, PlanDias, Candidatos) :-
+plan_de(Par, _Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
+        Nivel, RepasosEsperados, Cat, PlanDias) :-
     length(Fechas, N),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel,
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel,
                          Candidatos),
-    maplist(repaso_a_cand, RepasosEsperados, RepasosCand),
-    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos,
+    maplist(repaso_a_cand(Par), RepasosEsperados, RepasosCand),
+    asignar_por_preferencia_repasos(Par, N, Fechas, Disponibles, Candidatos,
                                     RepasosCand, RepasosEsperados, Estados,
                                     Pares, Nivel, PlanDias).
 
@@ -77,10 +77,11 @@ id_de_item(candidato(Id, _R, _M, _T, _G), Id).
 % que su FechaFallado (nunca el mismo dia ni antes).
 test(repaso_nunca_el_mismo_dia_del_fallo) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
                Nivel, RepasosEsperados),
-    plan_de(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
-            Nivel, RepasosEsperados, Cat, PlanDias, _Candidatos),
+    plan_de(Par, Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
+            Nivel, RepasosEsperados, Cat, PlanDias),
     maplist(verificar_dia_fecha(RepasosEsperados), PlanDias),
     % La prueba solo es significativa si el plan lleva items de repaso: sin
     % esta asercion pasaria tambien sobre un plan sin ningun repaso.
@@ -107,10 +108,11 @@ fecha_item_ok(Repasos, Fecha, Item) :-
 % El fallado futuro (2026-11-24) NO aparece ni el dia 1 ni el dia 2.
 test(repaso_al_menos_un_dia_despues) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
                Nivel, RepasosEsperados),
-    plan_de(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
-            Nivel, RepasosEsperados, Cat, PlanDias, _Candidatos),
+    plan_de(Par, Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
+            Nivel, RepasosEsperados, Cat, PlanDias),
     % Dia 1 lleva al repaso del fallo de ayer (1850B2).
     nth1(1, PlanDias, dia(1, '2026-11-23', _Disp, _Carga, Items1)),
     memberchk(candidato('1850B2', _, _, _, _), Items1),
@@ -127,12 +129,12 @@ test(repaso_al_menos_un_dia_despues) :-
 % fallo ("repaso (fallado por ...)"); los nuevos mantienen tipo="nuevo".
 test(item_repaso_tipo_y_motivo) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     plan_datos(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
                Nivel, RepasosEsperados),
-    plan_de(Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
-            Nivel, RepasosEsperados, Cat, PlanDias, Candidatos),
-    plan_a_json(Hoy, Nivel, PlanDias, Candidatos, Cat, Estados,
-                RepasosEsperados, Dict),
+    plan_de(Par, Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
+            Nivel, RepasosEsperados, Cat, PlanDias),
+    plan_a_json(salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias, candidatos:Candidatos, cat:Cat, estados:Estados, par:Par, repasos_completos:RepasosEsperados, eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(dias, Dict, DiasList),
     maplist(verificar_dia_items(RepasosEsperados), DiasList).
 
@@ -159,6 +161,7 @@ verificar_item(Repasos, ItemDict) :-
 % 1850A resuelto previamente -> no entra como repaso (Puente A).
 test(problema_no_repetido_en_plan) :-
     cargar_cat(Cat),
+    cargar_parametros('config/parametros.pl', Par),
     Fechas = ['2026-11-23','2026-11-24','2026-11-25'],
     Disponibles = [120,120,120],
     Intentos = [
@@ -173,11 +176,11 @@ test(problema_no_repetido_en_plan) :-
     Nivel = 1200,
     length(Fechas, N),
     excluir_resueltos(Intentos, Resueltos, IntentosFiltrados),
-    problemas_candidatos(Cat, Intentos, Resueltos, Pares, Estados, Nivel,
+    problemas_candidatos(Par, Cat, Intentos, Resueltos, Pares, Estados, Nivel,
                          Candidatos),
-    lista_repasos(IntentosFiltrados, Cat, Repasos),
-    maplist(repaso_a_cand, Repasos, RepasosCand),
-    asignar_por_preferencia_repasos(N, Fechas, Disponibles, Candidatos,
+    lista_repasos(Par, IntentosFiltrados, Cat, Repasos),
+    maplist(repaso_a_cand(Par), Repasos, RepasosCand),
+    asignar_por_preferencia_repasos(Par, N, Fechas, Disponibles, Candidatos,
                                     RepasosCand, Repasos, Estados,
                                     Pares, Nivel, PlanDias),
     items_de_plan(PlanDias, Items),
