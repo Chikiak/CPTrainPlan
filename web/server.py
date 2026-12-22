@@ -76,6 +76,39 @@ DESTINOS_DEMO = {
 }
 NOMBRE_SEGURO = re.compile(r"^[A-Za-z0-9._-]+$")
 
+# Encabezados Host aceptados: solo bucle local, con o sin puerto.
+# El servidor escucha en 127.0.0.1; se acepta localhost y ::1 por simetria
+# con el contrato de la revisión W1 (anti DNS rebinding). IPv6 viaja entre
+# corchetes: [::1]:puerto. Cualquier otro Host se rechaza con 403.
+_HOST_PERMITIDOS = ("127.0.0.1", "localhost", "::1")
+
+
+def host_permitido(host):
+    """Devuelve True si el encabezado Host apunta al bucle local.
+
+    host es el valor crudo de la cabecera Host (p. ej. "127.0.0.1:8791",
+    "localhost", "[::1]:8791"). Cualquier otro valor, incluido el ausente,
+    se considera no permitido.
+    """
+    if not isinstance(host, str) or not host.strip():
+        return False
+    host = host.strip()
+    if host.startswith("["):
+        cierre = host.find("]")
+        if cierre == -1:
+            return False
+        nombre = host[1:cierre]
+    else:
+        nombre = host.split(":", 1)[0]
+    return nombre in _HOST_PERMITIDOS
+
+
+# Opciones cuyo valor es una ruta de fichero: se contienen en ROOT/datos o
+# ROOT/config antes de pasarlas a argv de la CLI (W1). "salida" se trata
+# aparte (nombre seguro forzado a datos/).
+OPCIONES_RUTA = ("catalogo", "historial", "prerrequisitos", "disponibilidad",
+                 "resueltos", "verificaciones", "plan-vigente", "parametros")
+
 RUTAS_POR_DEFECTO = {
     "catalogo": "datos/catalogo.json",
     "prerrequisitos": "datos/prerrequisitos.csv",
@@ -218,12 +251,27 @@ class Handler(BaseHTTPRequestHandler):
         bruto = self.rfile.read(longitud)
         return json.loads(bruto.decode("utf-8"))
 
+    def _comprueba_host(self):
+        """Valida el encabezado Host en cada peticion (anti DNS rebinding).
+
+        Solo se acepta el bucle local (127.0.0.1, localhost, ::1), con o
+        sin puerto. Cualquier otro Host devuelve 403 con JSON y se detiene
+        la peticion antes de tocar la ruta o la CLI.
+        """
+        host = self.headers.get("Host")
+        if not host_permitido(host):
+            self._error(403, "host no permitido: %s" % (host or ""))
+            return False
+        return True
+
     def log_message(self, fmt, *args):
         sys.stderr.write("[gui] %s - %s\n" % (self.address_string(), fmt % args))
 
     # --- GET --------------------------------------------------------------
 
     def do_GET(self):
+        if not self._comprueba_host():
+            return
         try:
             ruta = self.path.split("?", 1)[0]
             if ruta == "/" or ruta == "/index.html":
@@ -388,6 +436,8 @@ class Handler(BaseHTTPRequestHandler):
     # --- POST -------------------------------------------------------------
 
     def do_POST(self):
+        if not self._comprueba_host():
+            return
         try:
             ruta = self.path.split("?", 1)[0]
             if ruta == "/api/run":
@@ -434,6 +484,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(400, "nombre de salida inválido: %s" % valor)
                 salida_pedida = "datos/" + valor
                 valor = salida_pedida
+            elif clave in OPCIONES_RUTA:
+                # Contencion de rutas (W1): dentro de ROOT/datos o ROOT/config.
+                # Acepta relativas a ROOT (p. ej. "datos/x.csv") y absolutas
+                # dentro de las raices permitidas; cualquier otra cosa -> 400.
+                full = ruta_datos_permitida(valor)
+                if not full:
+                    return self._error(400, "ruta no permitida: %s" % valor)
+                valor = full
             argv.extend(["--" + clave, valor])
         if sub in SUBCOMANDOS_JSON:
             argv.extend(["--json", "true"])
