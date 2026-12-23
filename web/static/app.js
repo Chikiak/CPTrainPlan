@@ -199,7 +199,12 @@ function toast(title, body, kind = "") {
 }
 
 async function api(url, opts) {
-  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(60000) });
+  // Timeout del cliente por encima del timeout del servidor
+  // (TIMEOUT_CLI_S = 120 s, server.py) con margen: si la CLI se pasa, el
+  // servidor responde 504 antes de que el navegador aborte la petición.
+  // Con 60 s el navegador cancelaba a los 60 s pero el subproceso seguía
+  // bloqueando _CLI_LOCK (y el resto de endpoints) hasta los 120 s (B17).
+  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(150000) });
   const d = await r.json().catch(() => ({ error: "respuesta no JSON" }));
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
   return d;
