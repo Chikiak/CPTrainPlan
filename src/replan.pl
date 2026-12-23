@@ -131,7 +131,7 @@ leer_items_vig([ItRaw|Rest], [item_vig(IdAtom, TipoAtom, EstadoAtom, Nombre, Enl
     (   get_dict(tipo, ItRaw, TipoRaw) ->
         (   atom_json(TipoRaw, TipoAtom),
             tipo_valido(TipoAtom) -> true
-        ;   throw(error(dato_invalido(plan_vigente, tipo_invalido(TipoAtom)), _))
+        ;   throw(error(dato_invalido(plan_vigente, tipo_invalido(IdAtom, TipoAtom)), _))
         )
     ;   throw(error(dato_invalido(plan_vigente, tipo_ausente), _))
     ),
@@ -139,7 +139,7 @@ leer_items_vig([ItRaw|Rest], [item_vig(IdAtom, TipoAtom, EstadoAtom, Nombre, Enl
     (   get_dict(estado, ItRaw, EstRaw) ->
         (   atom_json(EstRaw, EstadoAtom),
             estado_valido(EstadoAtom) -> true
-        ;   throw(error(dato_invalido(plan_vigente, estado_invalido(EstadoAtom)), _))
+        ;   throw(error(dato_invalido(plan_vigente, estado_invalido(IdAtom, EstadoAtom)), _))
         )
     ;   EstadoAtom = pendiente
     ),
