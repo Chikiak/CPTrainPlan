@@ -1020,7 +1020,11 @@ async function ejecutarSubcomando({ subcommand, options, contenedor, tituloError
   });
   ultimaRespuestaRun = d;
   const code = d.code !== undefined ? d.code : d.exit_code;
-  if (d.error || code !== 0) throw new Error(d.error || d.stderr || "Fallo de la CLI");
+  if (d.error || code !== 0) {
+    const err = new Error(d.error || d.stderr || "Fallo de la CLI");
+    err.d = d; // la respuesta completa, para renderizar cliError con el stderr
+    throw err;
+  }
   const plan = JSON.parse(d.salida_contenido);
   if (contenedor) contenedor.innerHTML = "";
   return plan;
@@ -1041,21 +1045,23 @@ async function runPlan() {
     const plan = await ejecutarSubcomando({ subcommand: "plan", options: opts, contenedor: $("plan-result") });
     plan.avisos = plan.avisos || [];
     const d = ultimaRespuestaRun;
+    // ejecutarSubcomando ya garantiza exit_code === 0 (o lanza), así que
+    // aquí no hay rama de error: se eliminó la rama muerta que nunca se
+    // alcanzaba (B18).
     S.planRun = { plan, archivo: d.salida_ruta || null, cli: d, options: opts };
     renderPlanResult(d);
     revealResult($("plan-result"));
-    if (d.exit_code === 0) {
-      toast("Plan generado", `${plan.dias.length} días · ${planStats(plan).items} problemas.`, "ok");
-      // El plan recién generado pasa a ser el vigente: sin esto el Resumen
-      // seguía mostrando "no hay plan" hasta recargar la página.
-      S.plan = { data: plan, archivo: d.salida_ruta || (S.plan && S.plan.archivo) || null };
-      await refreshPlanes();
-      if (S.screen === "resumen") renderOverview();
-    } else {
-      toast("El plan terminó con errores", "Revisa los avisos y el stderr.", "warn");
-    }
+    toast("Plan generado", `${plan.dias.length} días · ${planStats(plan).items} problemas.`, "ok");
+    // El plan recién generado pasa a ser el vigente: sin esto el Resumen
+    // seguía mostrando "no hay plan" hasta recargar la página.
+    S.plan = { data: plan, archivo: d.salida_ruta || (S.plan && S.plan.archivo) || null };
+    await refreshPlanes();
+    if (S.screen === "resumen") renderOverview();
   } catch (e) {
-    $("plan-result").innerHTML = `<div class="notice error"><svg><use href="#i-alert"/></svg><div><b>Error de red</b><div>${esc(e.message)}</div></div></div>`;
+    const d = e.d;
+    $("plan-result").innerHTML = d
+      ? cliError(d, "Error de la CLI")
+      : `<div class="notice error"><svg><use href="#i-alert"/></svg><div><b>Error de la CLI</b><div>${esc(e.message)}</div></div></div>`;
   } finally {
     S.busy.plan = false;
     busyBtn($("plan-submit"), false);
@@ -1191,7 +1197,10 @@ async function runReplan() {
     await refreshPlanes();
     toast("Plan replanificado", `${preserved} días conservados · ${stats.items} problemas.`, "ok");
   } catch (e) {
-    $("rep-result").innerHTML = `<div class="notice error"><svg><use href="#i-alert"/></svg><div><b>Error de red</b><div>${esc(e.message)}</div></div></div>`;
+    const d = e.d;
+    $("rep-result").innerHTML = d
+      ? cliError(d, "Error de la CLI")
+      : `<div class="notice error"><svg><use href="#i-alert"/></svg><div><b>Error de la CLI</b><div>${esc(e.message)}</div></div></div>`;
   } finally {
     S.busy.rep = false;
     busyBtn($("rep-submit"), false);
