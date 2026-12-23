@@ -47,9 +47,13 @@ problemas_candidatos(Par, Catalogo, Intentos, Resueltos, Pares, Estados, Nivel, 
             \+ member(Id, Resueltos),
             temas_seguidos(Par, P, Temas),
             (   Temas = [] -> Grupo = sin_tema
-            ;   todos_trabajables(Temas, Pares, Estados),
-                Grupo = con_tema
+            ;   Grupo = con_tema
             ),
+            % M1: el pre-filtro todos_trabajables/3 se elimina de problemas_candidatos/8.
+            % El gating real de F1-04 lo hace cabe_en_dia/4 + min_dia/4 en
+            % src/preferencias.pl con los estados progresados por día; un
+            % candidato que nunca llega a ser trabajable se descarta limpiamente
+            % (min_dia falla, sin crash).
             limite_por_rating(Par, Rating, Minutos)
         ),
         Todos),

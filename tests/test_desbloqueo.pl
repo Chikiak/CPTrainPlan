@@ -9,6 +9,10 @@
 :- consult('../src/preferencias.pl').
 :- consult('../src/plan.pl').
 :- consult('../config/parametros.pl').
+:- consult('../src/catalogo.pl').
+:- consult('../src/limites.pl').
+:- consult('../src/historial.pl').
+:- consult('../src/fallo.pl').
 
 :- begin_tests(desbloqueo).
 
@@ -185,5 +189,64 @@ estados_dia(EstadosBase, Asignados, D, EstadosDia) :-
                 efecto_acierto_para_dia(Tema, Asignados, D, EstadoBase, EstadoNuevo)
             ),
             EstadosDia).
+
+% ---- M1: desbloqueo de temas durante la pipeline real (problemas_candidatos +
+% asignar_por_preferencia). dp requiere math (sin datos al inicio): dp no cabe
+% el dia 1 (min_dia falla) pero sí el dia 2 tras cubrirse math. never requiere x
+% que nunca se cubre: nunca se asigna. Ejercita el pool ampliado y el gating
+% por dia (cabe_en_dia/min_dia) en lugar del pre-filtro inerte todos_trabajables.
+test(m1_desbloqueo_durante_plan_pipeline_real) :-
+    once((cargar_parametros('config/parametros.pl', Par),
+          Catalogo = json{result:json{problems:[
+              json{contestId:1, index:'A', name:'math', rating:1350, tags:['math']},
+              json{contestId:1, index:'B', name:'dp', rating:1350, tags:['dp']},
+              json{contestId:1, index:'C', name:'never', rating:1350, tags:['never']}
+          ]}},
+          problemas_lista(Catalogo, Lista), indice_catalogo(Lista, _Idx),
+          Pares = [dp-math, never-x],
+          Estados = [estado(math,sin_datos), estado(dp,sin_datos),
+                     estado(never,sin_datos), estado(x,sin_datos)],
+          % M1: sin el pre-filtro todos_trabajables los tres entran al pool.
+          problemas_candidatos(Par, Catalogo, [], [], Pares, Estados, 1200, Candidatos),
+          member(candidato('1B',1350,30,[dp],con_tema), Candidatos),
+          member(candidato('1C',1350,30,[never],con_tema), Candidatos),
+          asignar_por_preferencia(Par, 5, [d1,d2,d3,d4,d5],
+                                  [30,30,30,30,30], Candidatos, Estados, Pares,
+                                  1200, Plan),
+          dia_de_det(Plan, '1A', 1),
+          dia_de_det(Plan, '1B', DpDia),
+          DpDia >= 2,
+          \+ once((member(dia(_,_,_,_,Items), Plan),
+                   memberchk(candidato('1C',_,_,_,_), Items))))).
+
+% ---- M1: regression RF-3.1 - nunca se asigna un tema que no llega a ser
+% trabajable (min_dia falla, se ignora sin crash) ----
+test(m1_never_trabajable_no_se_asigna) :-
+    cargar_parametros('config/parametros.pl', Par),
+    Catalogo = json{result:json{problems:[
+        json{contestId:1, index:'A', name:'math', rating:1350, tags:['math']},
+        json{contestId:1, index:'C', name:'never', rating:1350, tags:['never']}
+    ]}},
+    problemas_lista(Catalogo, Lista), indice_catalogo(Lista, _Idx),
+    Pares = [never-x],
+    Estados = [estado(math,sin_datos), estado(never,sin_datos), estado(x,sin_datos)],
+    problemas_candidatos(Par, Catalogo, [], [], Pares, Estados, 1200, Candidatos),
+    member(candidato('1C',1350,30,[never],con_tema), Candidatos),
+    asignar_por_preferencia(Par, 5, [d1,d2,d3,d4,d5],
+                            [30,30,30,30,30], Candidatos, Estados, Pares,
+                            1200, Plan),
+    \+ once((member(dia(_,_,_,_,Items), Plan),
+             memberchk(candidato('1C',_,_,_,_), Items))).
+
+% dia_de_det(+Plan, +Id, -Dia): día en que se asignó Id, determinista (once
+% compromete la primera solución y elimina cualquier choicepoint).
+dia_de_det(Plan, Id, D) :-
+    once((member(dia(D, _F, _Disp, _C, Items), Plan),
+          memberchk(candidato(Id, _R, _M, _T, _G), Items))).
+
+% ids_asignados/2: todos los ids asignados en el plan, determinista (findall).
+ids_asignados(Plan, Ids) :-
+    findall(Id, (member(dia(_,_,_,_,Items), Plan),
+                 member(candidato(Id,_,_,_,_), Items)), Ids).
 
 :- end_tests(desbloqueo).

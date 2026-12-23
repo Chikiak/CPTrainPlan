@@ -108,10 +108,17 @@ test(respeta_banda_de_nivel) :-
 
 entre_1300_y_1400(R) :- R >= 1300, R =< 1400.
 
-% ---- AC3: bloquea ancestros sin cubrir y admite ancestros cubiertos ----
+% ---- AC3: ancestros sin cubrir entran al pool pero no se asignan (M1) ----
+% M1: problemas_candidatos/8 ya no pre-filtra con todos_trabajables/3 sobre los
+% estados del dia 1. Un tema cuyas prerrequisitos nunca se cubren (1009A ->
+% a -> require_b -> require_c, nada cubierto) entra al pool (grupo con_tema) y
+% el gating real lo hace cabe_en_dia/min_dia en asignar_por_preferencia: su
+% min_dia falla (nunca trabajable) y se descarta limpiamente sin crash
+% (RF-3.1). Cuando los ancestros se cubren, pasa a trabajable desde el dia 1.
 test(excluye_problemas_con_tema_bloqueado) :-
     setup_candidatos(Par, 1200, Cand),
-    assertion(\+ member(candidato('1009A', _, _, _, _), Cand)),
+    % M1: 1009A entra al pool (ya no se pre-filtra por trabajabilidad inicial).
+    assertion(member(candidato('1009A', 1300, _, [a], con_tema), Cand)),
     % Un acierto en require_b y require_c los deja en_progreso. El problema
     % dependiente 1009A debe pasar entonces el filtro, sin estados mockeados.
     historial_ampliado(
@@ -121,7 +128,7 @@ test(excluye_problemas_con_tema_bloqueado) :-
 
 admitir_con_ancestros_cubiertos(HistorialFile) :-
     setup_candidatos_desde(Par, HistorialFile, none, 1200, Candidatos),
-    assertion(member(candidato('1009A', 1300, _, [a], con_tema), Candidatos)).
+    assertion(memberchk(candidato('1009A', 1300, _, [a], con_tema), Candidatos)).
 
 % ---- AC4: problema cuyos tags son todos ignorados es candidato (sin_tema) ----
 test(problema_sin_tema_seguido_es_candidato) :-
