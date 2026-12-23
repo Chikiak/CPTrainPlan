@@ -580,12 +580,7 @@ cmd_plan(Opts) :-
     opt_default(verificaciones, KV, none, VerifPath0),
     (   DiasStr0 = none ->
         dias_por_defecto(Par, Dias)
-    ;
-        (   atom_number(DiasStr0, Dias),
-            integer(Dias),
-            Dias > 0 -> true
-        ;   throw(error(dato_invalido(argumentos, dias_invalidos(DiasStr0)), _))
-        )
+    ;   true  % --dias ya validado una sola vez, antes de cargar_contexto
     ),
     leer_prerrequisitos(PrePath, Pares),
     (   ciclo_prerrequisitos(Pares, Ciclo),

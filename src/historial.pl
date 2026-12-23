@@ -134,24 +134,12 @@ dia_valido_mes(A, M, D) :-
     dias_mes(A, M, Max),
     D =< Max.
 
-% Número de días de cada mes (1..12); febrero según bisiesto/1.
-dias_del_mes(1, _, 31).
-dias_del_mes(2, Anyo, D) :- ( bisiesto(Anyo) -> D = 29 ; D = 28 ).
-dias_del_mes(3, _, 31).
-dias_del_mes(4, _, 30).
-dias_del_mes(5, _, 31).
-dias_del_mes(6, _, 30).
-dias_del_mes(7, _, 31).
-dias_del_mes(8, _, 31).
-dias_del_mes(9, _, 30).
-dias_del_mes(10, _, 31).
-dias_del_mes(11, _, 30).
-dias_del_mes(12, _, 31).
-
 % Fecha completa válida: mes entre 1 y 12 y día entre 1 y los días del mes.
+% Usa dias_mes/3, el único punto con la lógica de días del mes (incluido
+% bisiesto), compartida con dia_valido_mes/3 y fecha_iso_valida/1.
 fecha_calendario_valida(Anyo, Mes, Dia) :-
     between(1, 12, Mes),
-    dias_del_mes(Mes, Anyo, Max),
+    dias_mes(Anyo, Mes, Max),
     between(1, Max, Dia).
 
 % Minutos: entero no negativo compuesto solo por dígitos (sin + ni - ni espacios).
