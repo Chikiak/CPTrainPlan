@@ -103,16 +103,28 @@ entero_json(X, N) :-
 leer_dias_vig([], _, []).
 leer_dias_vig([DiaRaw|Rest], HoyAtom,
               [dia_vig(DiaNum, FechaAtom, Disp, Carga, ItemsRaw, DiaRaw)|RestV]) :-
-    get_dict(dia, DiaRaw, DiaNumRaw),
+    (   get_dict(dia, DiaRaw, DiaNumRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_numero(DiaRaw)), _))
+    ),
     entero_json(DiaNumRaw, DiaNum),
-    get_dict(fecha, DiaRaw, FechaRaw),
+    (   get_dict(fecha, DiaRaw, FechaRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_fecha(DiaNum)), _))
+    ),
     atom_json(FechaRaw, FechaAtom),
-    fecha_iso_valida(FechaAtom),
-    get_dict(disponible, DiaRaw, DispRaw),
+    (   fecha_iso_valida(FechaAtom) -> true
+    ;   throw(error(dato_invalido(plan_vigente, fecha_invalida(FechaAtom)), _))
+    ),
+    (   get_dict(disponible, DiaRaw, DispRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_disponible(DiaNum)), _))
+    ),
     entero_json(DispRaw, Disp),
-    get_dict(carga, DiaRaw, CargaRaw),
+    (   get_dict(carga, DiaRaw, CargaRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_carga(DiaNum)), _))
+    ),
     entero_json(CargaRaw, Carga),
-    get_dict(items, DiaRaw, ItemsRaw0),
+    (   get_dict(items, DiaRaw, ItemsRaw0) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_items(DiaNum)), _))
+    ),
     (   is_list(ItemsRaw0) -> true ; ItemsRaw0 = [] ),
     leer_items_vig(ItemsRaw0, ItemsRaw),
     leer_dias_vig(Rest, HoyAtom, RestV).
@@ -125,7 +137,9 @@ estado_valido(hecho). estado_valido(pendiente).
 
 leer_items_vig([], []).
 leer_items_vig([ItRaw|Rest], [item_vig(IdAtom, TipoAtom, EstadoAtom, Nombre, Enlace, Motivo, Tags, Rating, Minutos)|RestI]) :-
-    get_dict(problema, ItRaw, IdRaw),
+    (   get_dict(problema, ItRaw, IdRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, item_sin_problema(ItRaw)), _))
+    ),
     atom_json(IdRaw, IdAtom),
     % Tipo: ausente, null o desconocido => error claro (nunca pérdida silenciosa).
     (   get_dict(tipo, ItRaw, TipoRaw) ->

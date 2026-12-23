@@ -736,6 +736,106 @@ test(replan_camino_feliz_eventos_m2) :-
         )).
 
 % ---------------------------------------------------------------------------
+% B6: plan vigente corrupto -> error: claro + exit 1 (sin fallos brutos)
+% ---------------------------------------------------------------------------
+
+% Escribe un plan vigente corrupto (texto arbitrario) en Path y devuelve su
+% ruta. Se borra en el cleanup del llamante.
+plan_vigente_corrupto(Texto, Path) :-
+    setup_call_cleanup(
+        tmp_file(replan, Path),
+        (   escribir_texto_en_path(Texto, Path)
+        ;   true
+        ),
+        true).
+
+test(replan_plan_vigente_sintaxis_invalida_error,
+     [throws(error(sintaxis_archivo(_, _), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   escribir_texto_en_path('{no json', PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+test(replan_plan_vigente_sin_dias_error,
+     [throws(error(dato_invalido(_, plan_vigente_sin_dias), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   escribir_texto_en_path('{"hoy":"2026-11-23","nivel":1200}', PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+test(replan_plan_vigente_dia_sin_fecha_error,
+     [throws(error(dato_invalido(plan_vigente, dia_sin_fecha(_)), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   escribir_texto_en_path(
+                '{"hoy":"2026-11-23","nivel":1200,"dias":[{"dia":1,"disponible":60,"carga":0,"items":[]}]}',
+                PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+test(replan_plan_vigente_dia_fecha_invalida_error,
+     [throws(error(dato_invalido(plan_vigente, fecha_invalida(_)), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   escribir_texto_en_path(
+                '{"hoy":"2026-11-23","nivel":1200,"dias":[{"dia":1,"fecha":"no-es-fecha","disponible":60,"carga":0,"items":[]}]}',
+                PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+test(replan_plan_vigente_item_sin_problema_error,
+     [throws(error(dato_invalido(plan_vigente, item_sin_problema(_)), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   escribir_texto_en_path(
+                '{"hoy":"2026-11-23","nivel":1200,"dias":[{"dia":1,"fecha":"2026-11-23","disponible":60,"carga":0,"items":[{"estado":"pendiente"}]}]}',
+                PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+test(replan_plan_vigente_dia_sin_items_error,
+     [throws(error(dato_invalido(plan_vigente, dia_sin_items(_)), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   escribir_texto_en_path(
+                '{"hoy":"2026-11-23","nivel":1200,"dias":[{"dia":1,"fecha":"2026-11-23","disponible":60,"carga":0}]}',
+                PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+% ---------------------------------------------------------------------------
 % M4 (D9): replanificar sin --disponibilidad usa la disponible guardada
 %          en el plan vigente (resultado identico a pasar --disponibilidad
 %          con esos mismos valores). Bandera reducida => salida distinta
@@ -790,7 +890,6 @@ test(replan_sin_disponibilidad_usa_guardada) :-
 test(replan_disponibilidad_reducida_cambia_salida) :-
     args_base_14(Args),
     plan_direct(Args, DictVig),
-    get_dict(dias, DictVig, DiasVig),
     setup_call_cleanup(
         (   tmp_file(replan, PlanVigPath),
             tmp_file(replan, DispPath)
