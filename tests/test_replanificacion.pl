@@ -735,4 +735,92 @@ test(replan_camino_feliz_eventos_m2) :-
         ;   true
         )).
 
+% ---------------------------------------------------------------------------
+% M4 (D9): replanificar sin --disponibilidad usa la disponible guardada
+%          en el plan vigente (resultado identico a pasar --disponibilidad
+%          con esos mismos valores). Bandera reducida => salida distinta
+%          y carga<=disponible en todos los dias.
+% ---------------------------------------------------------------------------
+
+% Escribe un CSV fecha,minutos con la disponible de cada dia de DiasVig en Path.
+disponibilidad_csv_de_dias(DiasVig, Path) :-
+    open(Path, write, Out, [encoding(utf8)]),
+    format(Out, 'fecha,minutos~n', []),
+    maplist(escribir_disponibilidad_fila(Out), DiasVig),
+    close(Out).
+
+escribir_disponibilidad_fila(Out, Dia) :-
+    get_dict(fecha, Dia, Fecha),
+    get_dict(disponible, Dia, Disp),
+    format(Out, '~s,~w~n', [Fecha, Disp]).
+
+test(replan_sin_disponibilidad_usa_guardada) :-
+    args_base_14(Args),
+    plan_direct(Args, DictVig),
+    get_dict(dias, DictVig, DiasVig),
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   escribir_json_en_path(DictVig, PlanVigPath),
+            setup_call_cleanup(
+                tmp_file(replan, DispPath),
+                (   disponibilidad_csv_de_dias(DiasVig, DispPath),
+                    % (a) sin --disponibilidad: usa la disponible guardada en el plan vigente.
+                    ReplanArgsSin = ['--plan-vigente',PlanVigPath,
+                                     '--catalogo','tests/fixtures/catalogo_plan.json',
+                                     '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                                     '--historial','tests/fixtures/historial_fallos.csv',
+                                     '--hoy','2026-11-30'],
+                    replan_direct(ReplanArgsSin, DictSinDisp),
+                    % (a) el resultado es idéntico al pasar --disponibilidad con los
+                    % mismos valores guardados del plan vigente.
+                    ReplanArgsCon = ['--plan-vigente',PlanVigPath,
+                                     '--catalogo','tests/fixtures/catalogo_plan.json',
+                                     '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                                     '--historial','tests/fixtures/historial_fallos.csv',
+                                     '--disponibilidad',DispPath,
+                                     '--hoy','2026-11-30'],
+                    replan_direct(ReplanArgsCon, DictConDisp),
+                    dict_iguales(DictSinDisp, DictConDisp)
+                ),
+                delete_file(DispPath)
+            )
+        ),
+        delete_file(PlanVigPath)).
+
+test(replan_disponibilidad_reducida_cambia_salida) :-
+    args_base_14(Args),
+    plan_direct(Args, DictVig),
+    get_dict(dias, DictVig, DiasVig),
+    setup_call_cleanup(
+        (   tmp_file(replan, PlanVigPath),
+            tmp_file(replan, DispPath)
+        ),
+        (   escribir_json_en_path(DictVig, PlanVigPath),
+            % (a) referencia: sin --disponibilidad (disponible guardada).
+            ReplanArgsSin = ['--plan-vigente',PlanVigPath,
+                             '--catalogo','tests/fixtures/catalogo_plan.json',
+                             '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                             '--historial','tests/fixtures/historial_fallos.csv',
+                             '--hoy','2026-11-30'],
+            replan_direct(ReplanArgsSin, DictSinDisp),
+            % (b) control: --disponibilidad reducida a 10 min en los dias
+            % restantes => salida distinta y carga<=disponible en todos los dias.
+            escribir_texto_en_path(
+                'fecha,minutos\n2026-11-30,10\n2026-12-01,10\n2026-12-02,10\n2026-12-03,10\n2026-12-04,10\n2026-12-05,10\n2026-12-06,10\n',
+                DispPath),
+            ReplanArgsRed = ['--plan-vigente',PlanVigPath,
+                             '--catalogo','tests/fixtures/catalogo_plan.json',
+                             '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                             '--historial','tests/fixtures/historial_fallos.csv',
+                             '--disponibilidad',DispPath,
+                             '--hoy','2026-11-30'],
+            replan_direct(ReplanArgsRed, DictRed),
+            \+ dict_iguales(DictSinDisp, DictRed),
+            get_dict(dias, DictRed, DiasRed),
+            maplist(carga_ok, DiasRed)
+        ),
+        (   delete_file(PlanVigPath),
+            delete_file(DispPath)
+        )).
+
 :- end_tests(replanificacion).
