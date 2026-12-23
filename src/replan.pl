@@ -117,14 +117,30 @@ leer_dias_vig([DiaRaw|Rest], HoyAtom,
     leer_items_vig(ItemsRaw0, ItemsRaw),
     leer_dias_vig(Rest, HoyAtom, RestV).
 
+% Valores válidos para tipo y estado del plan vigente (RF-8.1 robustez, M2).
+% Un ítem con tipo inválido NUNCA desaparece en silencio: se lanza dato_invalido
+% que el catch de src/main.pl convierte en línea `error:` + código de salida 1.
+tipo_valido(nuevo). tipo_valido(repaso). tipo_valido(simulacro). tipo_valido(verificacion).
+estado_valido(hecho). estado_valido(pendiente).
+
 leer_items_vig([], []).
 leer_items_vig([ItRaw|Rest], [item_vig(IdAtom, TipoAtom, EstadoAtom, Nombre, Enlace, Motivo, Tags, Rating, Minutos)|RestI]) :-
     get_dict(problema, ItRaw, IdRaw),
     atom_json(IdRaw, IdAtom),
-    get_dict(tipo, ItRaw, TipoRaw),
-    atom_json(TipoRaw, TipoAtom),
+    % Tipo: ausente, null o desconocido => error claro (nunca pérdida silenciosa).
+    (   get_dict(tipo, ItRaw, TipoRaw) ->
+        (   atom_json(TipoRaw, TipoAtom),
+            tipo_valido(TipoAtom) -> true
+        ;   throw(error(dato_invalido(plan_vigente, tipo_invalido(TipoAtom)), _))
+        )
+    ;   throw(error(dato_invalido(plan_vigente, tipo_ausente), _))
+    ),
+    % Estado: por defecto pendiente; si viene, debe ser válido.
     (   get_dict(estado, ItRaw, EstRaw) ->
-        atom_json(EstRaw, EstadoAtom)
+        (   atom_json(EstRaw, EstadoAtom),
+            estado_valido(EstadoAtom) -> true
+        ;   throw(error(dato_invalido(plan_vigente, estado_invalido(EstadoAtom)), _))
+        )
     ;   EstadoAtom = pendiente
     ),
     (   get_dict(nombre, ItRaw, Nombre) -> true ; Nombre = "" ),

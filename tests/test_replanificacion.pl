@@ -659,4 +659,80 @@ test(replan_dias_cero_error,
         ;   true
         )).
 
+% ---------------------------------------------------------------------------
+% M2: plan vigente con tipo/estado invalido -> error: claro + exit 1
+% ---------------------------------------------------------------------------
+
+% Plan vigente minimo con un unico item del tipo/estado dados.
+plan_vigente_item(Tipo, Estado, Path) :-
+    (   Tipo = ausente ->
+        Texto = "{\"hoy\":\"2026-11-23\",\"nivel\":1200,\"dias\":[{\"dia\":1,\"fecha\":\"2026-11-23\",\"disponible\":60,\"carga\":0,\"items\":[{\"problema\":\"2001A\",\"estado\":\"pendiente\",\"nombre\":\"\",\"enlace\":\"\",\"motivo\":\"\",\"tags\":[],\"rating\":1300,\"minutos\":30}]}],\"avisos\":[]}"
+    ;   Tipo = vacio ->
+        Texto = "{\"hoy\":\"2026-11-23\",\"nivel\":1200,\"dias\":[{\"dia\":1,\"fecha\":\"2026-11-23\",\"disponible\":60,\"carga\":0,\"items\":[{\"problema\":\"2001A\",\"tipo\":\"\",\"estado\":\"pendiente\",\"nombre\":\"\",\"enlace\":\"\",\"motivo\":\"\",\"tags\":[],\"rating\":1300,\"minutos\":30}]}],\"avisos\":[]}"
+    ;   Texto = "{\"hoy\":\"2026-11-23\",\"nivel\":1200,\"dias\":[{\"dia\":1,\"fecha\":\"2026-11-23\",\"disponible\":60,\"carga\":0,\"items\":[{\"problema\":\"2001A\",\"tipo\":\"nuevo\",\"estado\":\"INVALIDO\",\"nombre\":\"\",\"enlace\":\"\",\"motivo\":\"\",\"tags\":[],\"rating\":1300,\"minutos\":30}]}],\"avisos\":[]}"
+    ),
+    escribir_texto_en_path(Texto, Path).
+
+test(replan_tipo_ausente_error,
+     [throws(error(dato_invalido(plan_vigente, tipo_ausente), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   plan_vigente_item(ausente, _E, PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+test(replan_tipo_vacio_error,
+     [throws(error(dato_invalido(plan_vigente, _), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   plan_vigente_item(vacio, _E, PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+test(replan_estado_invalido_error,
+     [throws(error(dato_invalido(plan_vigente, _), _))]) :-
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   plan_vigente_item(nuevo, invalido, PlanVigPath),
+            cmd_replanificar(['--plan-vigente', PlanVigPath, '--hoy', '2026-11-23',
+                              '--catalogo','tests/fixtures/catalogo_plan.json',
+                              '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv'])
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
+% M2: camino feliz (plan valido con eventos) sigue igual.
+test(replan_camino_feliz_eventos_m2) :-
+    args_base_14(ArgsBase),
+    plan_direct(ArgsBase, DictVig),
+    get_dict(dias, DictVig, DiasVig),
+    assertion(length(DiasVig, 14)),
+    setup_call_cleanup(
+        tmp_file(replan, PlanVigPath),
+        (   escribir_json_en_path(DictVig, PlanVigPath),
+            ReplanArgs = ['--plan-vigente',PlanVigPath,
+                          '--catalogo','tests/fixtures/catalogo_plan.json',
+                          '--prerrequisitos','tests/fixtures/prerrequisitos_plan.csv',
+                          '--historial','tests/fixtures/historial_fallos.csv',
+                          '--disponibilidad','tests/fixtures/disponibilidad_plan.csv',
+                          '--hoy','2026-11-30'],
+            replan_direct(ReplanArgs, DictReplan),
+            get_dict(dias, DictReplan, DiasReplan),
+            assertion(length(DiasReplan, 14))
+        ),
+        (   exists_file(PlanVigPath) -> delete_file(PlanVigPath)
+        ;   true
+        )).
+
 :- end_tests(replanificacion).
