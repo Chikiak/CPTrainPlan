@@ -1366,7 +1366,9 @@ function intentosDesdeJSON(texto) {
   try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
   if (!Array.isArray(crudo)) return out;
   for (const o of crudo) {
-    out.push({ fecha: o.fecha, problema: o.id, veredicto: o.veredicto, motivos: [] });
+    // consumo real del campo motivos de --json (intento_a_json emite
+    // motivos=Motivos); fallback [] si falta el campo.
+    out.push({ fecha: o.fecha, problema: o.id, veredicto: o.veredicto, motivos: o.motivos || [] });
   }
   return out;
 }
@@ -1458,7 +1460,9 @@ function candidatosDesdeJSON(texto) {
   try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
   if (!Array.isArray(crudo)) return out;
   for (const o of crudo) {
-    out.push({ problema: o.id, rating: Number(o.rating || 0), limite: "", temas: o.tema || "" });
+    // consumo real del campo límite de --json (candidato_a_json emite
+    // límite=Limite en minutos); fallback razonable si falta el campo.
+    out.push({ problema: o.id, rating: Number(o.rating || 0), limite: o.limite ?? "—", temas: o.tema || "" });
   }
   return out;
 }
