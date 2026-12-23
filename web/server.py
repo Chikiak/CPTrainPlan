@@ -403,6 +403,13 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 resumen = _resumen_plan(full, tamaño)
                 _CACHE_LISTAR_PLANES[nombre] = (mtime, resumen)
+                if not resumen:
+                    # No es un plan: falta la clave "dias" (p. ej.
+                    # datos/catalogo.json). No se lista en /api/planes;
+                    # el frontend lo filtra con p.dias, pero el servidor
+                    # puede excluirlo antes y no servir nunca los 2,3 MB
+                    # del catálogo por /api/plan.
+                    continue
                 entrada.update(resumen)
                 planes.append(entrada)
         planes.sort(key=lambda p: p["mtime"], reverse=True)
