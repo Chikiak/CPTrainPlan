@@ -343,14 +343,16 @@ build_nuevos_pendientes(Par, Cat, [Id|Ids], [Cand|Rest]) :-
 % replan_ventana(+NRest, +FechasRest, +DispRest, +Cat, +Intentos,
 %                 +Resueltos, +HechosTotal, +Estados, +Pares, +Nivel,
 %                 +PendRepasosIds, +PendNuevosIds, +Eventos,
-%                 -PlanRestFinal, -RepasosCompletos, -AvisosEv, -AvisosPend)
+%                 -PlanRestFinal, -RepasosCompletos, -AvisosPend)
 %   Paso B: repasos primero (hasta el cupo diario) y luego nuevos, sobre los
 %   eventos ya anclados. Paso C: rellenar el hueco sobrante con candidatos
 %   nuevos del catalogo sin desplazar nada de lo ya colocado.
+%   (La antigua salida AvisosEv, siempre [], se eliminó: el llamante gestiona
+%   sus propios avisos; ver B2.)
 replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
                Estados, Pares, Nivel,
                PendRepasosIds, PendNuevosIds, Eventos,
-               PlanRestFinal, RepasosCompletos, AvisosEv, AvisosPend) :-
+               PlanRestFinal, RepasosCompletos, AvisosPend) :-
     items_de_eventos(Eventos, ProbsEventos),
     build_repasos_pendientes(Par, Cat, Intentos, PendRepasosIds, Estados,
                              RepasosCand, _RepasosOrd, RepasosCompletos),
@@ -375,8 +377,7 @@ replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, Hecho
                     PlanRestFinal, _SinAsignarC),
     % Avisos de pendientes sin asignar, en orden de prioridad (AC5):
     % repaso, luego nuevo con tema debil, luego el resto de los nuevos.
-    build_avisos_pend(Cat, Estados, RepasosSinAsignar, NuevosSinAsignar, AvisosPend),
-    AvisosEv = [].
+    build_avisos_pend(Cat, Estados, RepasosSinAsignar, NuevosSinAsignar, AvisosPend).
 
 excluir_ids_cand(Cands, Excluir, Out) :-
     sort(Excluir, ExcluirS),

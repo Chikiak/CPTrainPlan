@@ -807,7 +807,7 @@ cmd_replanificar(Opts) :-
     replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
                    Estados, Pares, NivelReplan,
                    PendRepasosIds, PendNuevosSinEv, Eventos,
-                   PlanRestFinal, RepasosCompletos, _AvisosInt, AvisosPend),
+                   PlanRestFinal, RepasosCompletos, AvisosPend),
     % Ajustar numeros de dia de PlanRestFinal a los DiaNum originales.
     % PlanRestFinal usa dia 1..NRest; mapear al D-esimo dia de DiasRestantesDisp.
     ajustar_dias_plan(PlanRestFinal, DiasRestantesDisp, PlanRestAjustado),
