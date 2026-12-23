@@ -117,21 +117,25 @@ verificar_item_motivo(ItemDict) :-
     ).
 
 % ---- AC5: items nuevos con coste del límite ----
+% ---- AC5: items nuevos con coste del límite ----
 test(items_nuevos_con_coste_del_limite) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
     plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias, candidatos:_, cat:Cat, estados:Estados, par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(dias, Dict, DiasList),
-    maplist(verificar_items_tipo_limite, DiasList).
+    maplist(verificar_items_tipo_limite(Par), DiasList).
 
-verificar_items_tipo_limite(DiaDict) :-
+verificar_items_tipo_limite(Par, DiaDict) :-
     get_dict(items, DiaDict, Items),
-    maplist(verificar_item_tipo_limite, Items).
+    maplist(verificar_item_tipo_limite(Par), Items).
 
-verificar_item_tipo_limite(ItemDict) :-
+% El límite de un ítem nuevo es el de su rating (limite_por_rating/3),
+% no solo 'cualquier valor positivo'.
+verificar_item_tipo_limite(Par, ItemDict) :-
     get_dict(tipo, ItemDict, nuevo),
     get_dict(minutos, ItemDict, Minutos),
-    integer(Minutos),
-    Minutos > 0.
+    get_dict(rating, ItemDict, Rating),
+    once(limite_por_rating(Par, Rating, Limite)),
+    assertion(Minutos =:= Limite).
 
 % ---- AC7: salida idéntica en dos ejecuciones ----
 test(salida_identica_en_dos_ejecuciones) :-

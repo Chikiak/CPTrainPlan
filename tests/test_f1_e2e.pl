@@ -457,8 +457,30 @@ test(suite_sin_regresiones_f0) :-
                        '--salida', SalidaPath])),
             leer_json_salida(SalidaPath, Dict),
             dias_del_json(Dict, Dias),
-            length(Dias, 14)
+            assertion(length(Dias, 14)),
+            % Fechas consecutivas desde hoy (2026-11-23 .. 2026-12-06).
+            % json_read_dict devuelve las fechas como cadenas, no como átomos.
+            FechasEsperadas = ["2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29","2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06"],
+            maplist(get_dict(fecha), Dias, FechasReales),
+            assertion(FechasReales == FechasEsperadas),
+            % Cada ítem tiene tipo y estado válidos (constraint dura del contrato).
+            maplist(items_tipo_estado_validos, Dias),
+            % La carga nunca excede la disponibilidad (constraint dura).
+            maplist(carga_ok, Dias),
+            % Ningún problema se repite entre días.
+            sin_problemas_repetidos(Dias)
         ),
         borrar_si_existe(SalidaPath)).
+
+% Cada ítem del día tiene tipo y estado válidos.
+items_tipo_estado_validos(Dia) :-
+    get_dict(items, Dia, Items),
+    maplist(item_tipo_estado_valido, Items).
+
+item_tipo_estado_valido(Item) :-
+    get_dict(tipo, Item, Tipo),
+    memberchk(Tipo, ["nuevo","repaso","simulacro","verificacion"]),
+    get_dict(estado, Item, Estado),
+    memberchk(Estado, ["hecho","pendiente"]).
 
 :- end_tests(f1_e2e).

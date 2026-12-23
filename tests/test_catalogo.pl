@@ -47,9 +47,11 @@ ejecutar_cli(Cmd, Código, Salida, Error) :-
           leer_archivo(ErrorF, Error) ),
         ( delete_file(SalidaF), delete_file(ErrorF) )).
 
-% AC1 / AC10: la suite ejecuta al menos una prueba.
+% AC1 / AC10: la suite ejecuta al menos una prueba real (B5).
 test(suite_ejecuta_almenos_una_prueba) :-
-    true.
+    ejecutar_cli('swipl src/main.pl catalogo --catalogo tests/fixtures/catalogo_mini.json', Código, Salida, _Error),
+    assertion(Código = 0),
+    ( sub_string(Salida, _, _, _, 'problemas con rating: 8') -> true ; assertion(false) ).
 
 % AC2: con el catálogo mini, 8 problemas con rating y 2 excluidos sin rating,
 % y rating min/max = 800/2000.
