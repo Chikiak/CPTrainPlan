@@ -52,5 +52,6 @@
 :- consult('test_plan_vigente.pl').
 :- consult('test_replanificacion.pl').
 :- consult('test_f3_e2e.pl').
+:- consult('test_m5.pl').
 
 :- initialization(plunit:run_tests, main).

@@ -487,7 +487,7 @@ cmd_candidatos(Opts) :-
         length(Candidatos, Total),
         format('total: ~w~nmilisegundos: ~w~n', [Total, Ms])
     ;
-        maplist(candidato_a_json, Candidatos, Objs),
+        maplist([C,O]>>candidato_a_json(Par,C,O), Candidatos, Objs),
         json_write(user_output, Objs, [width(0)]),
         format('~n')
     ),
@@ -984,9 +984,11 @@ temas_para_salida(con_tema, Temas, Texto) :-
     atomic_list_concat(Temas, ', ', Texto).
 
 % --- JSON de un candidato (--json) ---
-candidato_a_json(candidato(Id, Rating, _Minutos, Temas, Grupo), Obj) :-
+candidato_a_json(Par, candidato(Id, Rating, _Minutos, Temas, Grupo), Obj) :-
     temas_para_salida(Grupo, Temas, TemasTexto),
-    dict_create(Obj, json, [id=Id, tema=TemasTexto, rating=Rating, motivo=""]).
+    limite_por_rating(Par, Rating, Limite),
+    dict_create(Obj, json, [id=Id, tema=TemasTexto, rating=Rating, limite=Limite,
+                            motivo=""]).
 
 % ===========================================================================
 % Subcomando `parametros` (S18): expone los parámetros cargados.

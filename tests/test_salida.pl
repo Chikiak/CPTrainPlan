@@ -173,4 +173,23 @@ test(motivo_json_sin_tema_sin_estado_registrado) :-
     motivo_de_item(Par,["xyz"], Estados, M),
     texto_es(M, "(sin_tema)").
 
+% ---- M7: contrato --json completo ----
+test(intento_a_json_publica_motivos) :-
+    Veredicto = veredicto('2026-11-20', '2004A', acierto, [motivo_a, motivo_b]),
+    intento_a_json(Veredicto, Obj),
+    get_dict(motivos, Obj, [motivo_a, motivo_b]),
+    get_dict(id, Obj, '2004A'),
+    get_dict(veredicto, Obj, acierto),
+    get_dict(fecha, Obj, '2026-11-20'),
+    get_dict(tema, Obj, "").
+
+test(candidato_a_json_publica_limite) :-
+    cargar_parametros('config/parametros.pl', Par),
+    Cand = candidato('2001A', 1300, 30, [math], con_tema),
+    candidato_a_json(Par, Cand, Obj),
+    get_dict(limite, Obj, 30),
+    get_dict(id, Obj, '2001A'),
+    get_dict(rating, Obj, 1300),
+    get_dict(motivo, Obj, "").
+
 :- end_tests(salida).

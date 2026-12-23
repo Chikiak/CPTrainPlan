@@ -176,5 +176,6 @@ tema_a_json(Par, Intentos, Idx, Pares, Tema, Obj) :-
 
 % --- JSON de un intento (--json del subcomando intentos) ---
 % Obj = json{id, tema, veredicto, fecha}.
-intento_a_json(veredicto(Fecha, Problema, Veredicto, _Motivos), Obj) :-
-    dict_create(Obj, json, [id=Problema, tema="", veredicto=Veredicto, fecha=Fecha]).
+intento_a_json(veredicto(Fecha, Problema, Veredicto, Motivos), Obj) :-
+    dict_create(Obj, json, [id=Problema, tema="", veredicto=Veredicto, fecha=Fecha,
+                            motivos=Motivos]).
