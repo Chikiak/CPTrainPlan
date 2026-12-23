@@ -45,8 +45,7 @@ leer_tabla_en(Ruta, Cabecera, Constructor, In, Filas) :-
     maplist(grupo_a_campos, Grupos, FilasListas),  % [linea(N, Campos)]
     (   validar_cabecera(FilasListas, Cabecera, Cuerpo)
     ->  true
-    ;   throw(error(dato_invalido(Ruta, cabecera_incorrecta), _)),
-        Cuerpo = []
+    ;   throw(error(dato_invalido(Ruta, cabecera_incorrecta), _))
     ),
     maplist(construir_termino(Ruta, Constructor), Cuerpo, Filas).
 
