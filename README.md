@@ -35,6 +35,8 @@ Sin `--problema` imprime el resumen (con rating, excluidos sin rating, rating mi
   `swipl src/main.pl replanificar --plan-vigente <plan.json> [--catalogo <archivo>] [--prerrequisitos <archivo>] [--historial <archivo>] [--resueltos <archivo>] [--disponibilidad <archivo>] [--verificaciones <archivo>] [--parametros <archivo>] [--nivel <nivel>] [--dias <N>] --hoy <fecha> [--salida <archivo>]`
   `--plan-vigente` y `--hoy` son obligatorios. Los días con fecha anterior a `--hoy` se copian tal cual (son registro, con su `estado` real) y los ítems `pendiente` se reasignan a los días restantes respetando las restricciones duras, las preferencias y el anclaje de eventos; si no caben todos, se priorizan temas débiles y repasos y el resto se lista en `avisos`.
 
+  > Duplicación intencionada de los pendientes (F3-05 AC2 + D8): los ítems `pendiente` de los días anteriores a `--hoy` se conservan como registro en su día original **y** se reasignan al futuro si siguen pendientes, así un problema puede aparecer dos veces en el JSON tras replanificar. Los días pasados son registro intacto: su `estado` no se recalcula contra un historial nuevo. Esto es por diseño y entra en tensión literal con RF-8.4 «ningún problema se repite»; el registro de días pasados se trata como historial, no como planificación activa. Para evitar la duplicación, marcar los ítems como `hecho` antes de replanificar.
+
 > `datos/catalogo.json` no se versiona en el repo (está en `.gitignore`). Si lo necesitas, descárgalo manualmente cuando haya conexión, por ejemplo:
 > `curl -sSL https://codeforces.com/api/problemset.problems -o datos/catalogo.json`
 > No se añade ningún script de descarga al repositorio.
@@ -176,3 +178,9 @@ python3 web/server.py --port 8791
 ```
 
 Cada subcomando escribe en `stderr` una línea que empieza por `error:` y termina con código `1` si algo falla.
+
+## Límites conocidos
+
+- Replanificación y días pasados (B19, D8): el `estado` de los días anteriores a `--hoy` se conserva tal cual y no se recalcula contra un historial nuevo. Si un intento nuevo marcaría un día pasado como `hecho`, el plan sigue reflejando el estado viejo de ese día. Es por diseño (los pasados son registro intacto, «tal cual»); no se corrige automáticamente al replanificar.
+- Problemas sin temas rastreados (B8): un problema cuyo único tag es `*special` no tiene temas en el seguimiento de temas, entra al plan como `(sin_tema)` y su regla de prerrequisitos es vacuamente cierta. Se documenta solo el comportamiento conservador actual; no hay cambio de política.
+- Arranque en frío (B11): con historial vacío, `sin_datos` no cuenta como prerrequisito cubierto, el pool de candidatos es amplio y los días finales pueden quedar vacíos sin aviso. Se documenta solo el comportamiento conservador actual; no hay cambio de política.
