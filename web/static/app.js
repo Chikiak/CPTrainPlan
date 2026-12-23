@@ -427,7 +427,20 @@ function onEnter(name) {
 
 function planStats(plan) {
   const dias = (plan && plan.dias) || [];
-  const items = dias.flatMap((d) => d.items || []);
+  // Deduplica los ítems por id: tras replanificar, los días conservados como
+  // registro repiten ids con los ítems reasignados al futuro y el Resumen
+  // sobre-contaba problemas y pendientes (M6c). Los días y la carga por día
+  // no se tocan: siguen contando cada día del plan.
+  const items = [];
+  const ids = new Set();
+  for (const d of dias) {
+    for (const it of (d.items || [])) {
+      const key = it.id == null ? it : it.id;
+      if (ids.has(key)) continue;
+      ids.add(key);
+      items.push(it);
+    }
+  }
   const byType = { nuevo: 0, repaso: 0, simulacro: 0, verificacion: 0 };
   let minutos = 0;
   for (const it of items) {
