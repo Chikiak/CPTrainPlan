@@ -134,7 +134,7 @@ test(item_repaso_tipo_y_motivo) :-
                Nivel, RepasosEsperados),
     plan_de(Par, Hoy, Fechas, Disponibles, Intentos, Resueltos, Pares, Estados,
             Nivel, RepasosEsperados, Cat, PlanDias),
-    plan_a_json(salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias, candidatos:Candidatos, cat:Cat, estados:Estados, par:Par, repasos_completos:RepasosEsperados, eventos_meta:[], avisos:[], hechos:[]}, Dict),
+    plan_a_json(salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias, candidatos:_Candidatos, cat:Cat, estados:Estados, par:Par, repasos_completos:RepasosEsperados, eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(dias, Dict, DiasList),
     maplist(verificar_dia_items(RepasosEsperados), DiasList).
 

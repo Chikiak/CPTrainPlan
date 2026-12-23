@@ -393,6 +393,9 @@ test(suite_sin_warnings_determinismo) :-
     ),
     f3e2e_ejecutar_suite(resto, Code2, Stderr2),
     assertion(Code2 =:= 0),
+    (   once(sub_string(Stderr2, _, _, _, "Warning: /")) -> assertion(false)
+    ;   true
+    ),
     (   once(sub_string(Stderr2, _, _, _, "choicepoint")) -> assertion(false)
     ;   true
     ).

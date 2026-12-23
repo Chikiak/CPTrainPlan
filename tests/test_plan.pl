@@ -4,7 +4,6 @@
 :- use_module(library(json)).
 
 % ---- Cargar modulos necesarios para que plunit los vea ----
-dummy.
 :- consult('../src/catalogo.pl').
 :- consult('../src/limites.pl').
 :- consult('../config/parametros.pl').
