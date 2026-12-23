@@ -248,7 +248,7 @@ f3e2e_comprobar_camino_feliz_eventos(Dict) :-
     f3e2e_dia_numero(Dias, 14, Dia14),
     f3e2e_items_de_tipo_en_dia(Dia14, "simulacro", Items14),
     assertion(length(Items14, 3)),
-    f3e2e_motivo_contiene(Dias, "simulacro", "simulacro (día 7, 3 problemas)"),
+    f3e2e_motivo_contiene(Dias, "simulacro", "simulacro (2026-11-29, 3 problemas)"),
     assertion(f3e2e_conteo_tipo(Dias, "verificacion", 2)),
     assertion(f3e2e_dias_con_tipo(Dias, "verificacion", [4,11])),
     f3e2e_dia_numero(Dias, 4, Dia4),
