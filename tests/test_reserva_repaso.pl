@@ -314,7 +314,7 @@ test(cambiar_pct_max_cambia_plan) :-
                                   '--hoy','2026-11-23',
                                   '--dias','1',
                                   '--salida',Sal40Path],
-                                 Code40, _Out40, Err40),
+                                 _Code40, _Out40, Err40),
             % Con 40 % un repaso no cabe (cupo 24 < 40 de dos repasos de 20):
             % M5 emite aviso de falta de hueco en stderr (no es un error).
             once(sub_string(Err40, _, _, _, 'falta de hueco')),

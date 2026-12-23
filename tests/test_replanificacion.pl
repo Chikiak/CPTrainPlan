@@ -664,7 +664,7 @@ test(replan_dias_cero_error,
 % ---------------------------------------------------------------------------
 
 % Plan vigente minimo con un unico item del tipo/estado dados.
-plan_vigente_item(Tipo, Estado, Path) :-
+plan_vigente_item(Tipo, _Estado, Path) :-
     (   Tipo = ausente ->
         Texto = "{\"hoy\":\"2026-11-23\",\"nivel\":1200,\"dias\":[{\"dia\":1,\"fecha\":\"2026-11-23\",\"disponible\":60,\"carga\":0,\"items\":[{\"problema\":\"2001A\",\"estado\":\"pendiente\",\"nombre\":\"\",\"enlace\":\"\",\"motivo\":\"\",\"tags\":[],\"rating\":1300,\"minutos\":30}]}],\"avisos\":[]}"
     ;   Tipo = vacio ->
