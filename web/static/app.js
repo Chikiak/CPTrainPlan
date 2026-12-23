@@ -282,8 +282,24 @@ function download(text, name, type = "application/json") {
 function saveRutas() {
   try { localStorage.setItem("cptp.rutas", JSON.stringify(S.rutas)); } catch (e) { /* modo privado */ }
 }
+// Validación básica de formato de ruta de datos antes de guardarla en
+// localStorage o usarla desde él: relativa, sin "..", no absoluta y con
+// caracteres seguros (B14). Es la barrera del cliente: el servidor vuelve
+// a validar cada uso y rechaza con 400 cualquier ruta que no pase.
+const RUTA_SEGURA = /^[A-Za-z0-9._/-]+$/;
+function rutaValida(relativa) {
+  if (typeof relativa !== "string") return false;
+  const r = relativa.trim();
+  if (!r) return true; // sin ruta: se usa el valor por defecto del servidor
+  if (r.startsWith("/") || r.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(r)) return false; // absoluta
+  if (r.includes("..")) return false; // traversal
+  return RUTA_SEGURA.test(r);
+}
 function readRutas() {
-  try { return JSON.parse(localStorage.getItem("cptp.rutas") || "{}") || {}; } catch (e) { return {}; }
+  try {
+    const crudo = JSON.parse(localStorage.getItem("cptp.rutas") || "{}") || {};
+    return Object.fromEntries(Object.entries(crudo).filter(([_, v]) => rutaValida(v)));
+  } catch (e) { return {}; }
 }
 
 /* ---------------- arranque ---------------- */
@@ -1909,12 +1925,22 @@ function invalidarCache(alcance) {
 
 async function saveDrawer() {
   const nuevos = {};
+  const invalidos = [];
   $$("#drawer-files [data-ruta-key]").forEach((inp) => {
-    nuevos[inp.dataset.rutaKey] = inp.value.trim();
+    const key = inp.dataset.rutaKey;
+    nuevos[key] = inp.value.trim();
+    if (!rutaValida(nuevos[key])) invalidos.push(key);
   });
   const faltan = fileDefs().filter((f) => f.req && !nuevos[f.key]);
   if (faltan.length) {
     toast("Faltan rutas", faltan.map((f) => f.label).join(", "), "warn");
+    return;
+  }
+  if (invalidos.length) {
+    toast("Rutas inválidas", invalidos.map((k) => {
+      const f = fileDefs().find((x) => x.key === k);
+      return f ? f.label : k;
+    }).join(", "), "warn");
     return;
   }
   S.rutas = nuevos;
