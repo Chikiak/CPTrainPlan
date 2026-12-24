@@ -288,13 +288,13 @@ estado_de_tema_fixture(Par, Intentos, Idx, Tema, estado(Tema, Estado)) :-
 % (progresados con los aciertos de los dias previos).
 plan_respeta_trabajabilidad_por_dia([], _, _, _).
 plan_respeta_trabajabilidad_por_dia([dia(D, _F, _Disp, _C, Items)|Rest],
-                                    Pares, EstadosIniciales, EstadosDia) :-
+                                    Pares, _EstadosIniciales, EstadosDia) :-
     once(estados_de_dia(EstadosDia, D, EstadosD)),
     forall((member(candidato(_I, _R, _M, Temas, _G), Items),
             member(Tema, Temas)),
            once(tema_trabajable(Tema, Pares, EstadosD))),
     once(anadir_dia_siguiente(EstadosDia, D, Items, EstadosDiaSiguiente)),
-    plan_respeta_trabajabilidad_por_dia(Rest, Pares, EstadosIniciales,
+    plan_respeta_trabajabilidad_por_dia(Rest, Pares, _EstadosIniciales,
                                         EstadosDiaSiguiente).
 
 % ---- AC5: orden de importancia debil > banda > progresiva > variedad ----

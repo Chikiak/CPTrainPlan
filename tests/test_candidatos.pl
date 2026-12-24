@@ -79,7 +79,7 @@ ejecutar_cli_candidatos(Cmd, Codigo, Salida, Error) :-
 test(excluye_intentados_y_resueltos) :-
     % 1001A si entra con las entradas base; asi las exclusiones no son falsos
     % positivos causados por el tope por tema.
-    setup_candidatos(_Par, 1200, Base),
+    setup_candidatos(Par, 1200, Base),
     assertion(member(candidato('1001A', _, _, _, _), Base)),
     historial_ampliado('1001A,2026-11-21,15,no,si\n', HistorialExtra),
     con_archivo_temporal(HistorialExtra, excluir_al_agregar_historial),
@@ -88,16 +88,16 @@ test(excluye_intentados_y_resueltos) :-
     assertion(\+ member(candidato('1008A', _, _, _, _), Base)).
 
 excluir_al_agregar_historial(HistorialFile) :-
-    setup_candidatos_desde(_Par, HistorialFile, none, 1200, Candidatos),
+    setup_candidatos_desde(Par, HistorialFile, none, 1200, Candidatos),
     assertion(\+ member(candidato('1001A', _, _, _, _), Candidatos)).
 
 excluir_al_agregar_resuelto(ResueltosFile) :-
-    setup_candidatos_con_resueltos(_Par, 1200, ResueltosFile, Candidatos),
+    setup_candidatos_con_resueltos(Par, 1200, ResueltosFile, Candidatos),
     assertion(\+ member(candidato('1001A', _, _, _, _), Candidatos)).
 
 % ---- AC2: respeta la banda de nivel (nivel 1200 -> [1300, 1400]) ----
 test(respeta_banda_de_nivel) :-
-    setup_candidatos(_Par, 1200, Cand),
+    setup_candidatos(Par, 1200, Cand),
     maplist(rating_de, Cand, Ratings),
     assertion(member(1300, Ratings)),
     assertion(member(1400, Ratings)),
@@ -116,7 +116,7 @@ entre_1300_y_1400(R) :- R >= 1300, R =< 1400.
 % min_dia falla (nunca trabajable) y se descarta limpiamente sin crash
 % (RF-3.1). Cuando los ancestros se cubren, pasa a trabajable desde el dia 1.
 test(excluye_problemas_con_tema_bloqueado) :-
-    setup_candidatos(_Par, 1200, Cand),
+    setup_candidatos(Par, 1200, Cand),
     % M1: 1009A entra al pool (ya no se pre-filtra por trabajabilidad inicial).
     assertion(member(candidato('1009A', 1300, _, [a], con_tema), Cand)),
     % Un acierto en require_b y require_c los deja en_progreso. El problema
@@ -127,18 +127,18 @@ test(excluye_problemas_con_tema_bloqueado) :-
     con_archivo_temporal(HistorialCubierto, admitir_con_ancestros_cubiertos).
 
 admitir_con_ancestros_cubiertos(HistorialFile) :-
-    setup_candidatos_desde(_Par, HistorialFile, none, 1200, Candidatos),
+    setup_candidatos_desde(Par, HistorialFile, none, 1200, Candidatos),
     assertion(memberchk(candidato('1009A', 1300, _, [a], con_tema), Candidatos)).
 
 % ---- AC4: problema cuyos tags son todos ignorados es candidato (sin_tema) ----
 test(problema_sin_tema_seguido_es_candidato) :-
-    setup_candidatos(_Par, 1200, Cand),
+    setup_candidatos(Par, 1200, Cand),
     assertion(member(candidato('1005A', 1300, _, [], sin_tema), Cand)),
     assertion(member(candidato('1005B', 1350, _, [], sin_tema), Cand)).
 
 % ---- AC5: tope por tema, cercania y desempate alfabetico exacto ----
 test(tope_por_tema_y_orden) :-
-    setup_candidatos(_Par, 1200, Cand),
+    setup_candidatos(Par, 1200, Cand),
     ids_de_tema(Cand, graphs, GraphIds),
     assertion(GraphIds == ['1004B', '1004A', '1010B', '1010H', '1011D']),
     ids_de_tema(Cand, math, MathIds),

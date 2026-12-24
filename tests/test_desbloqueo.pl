@@ -202,7 +202,7 @@ test(m1_desbloqueo_durante_plan_pipeline_real) :-
               json{contestId:1, index:'B', name:'dp', rating:1350, tags:['dp']},
               json{contestId:1, index:'C', name:'never', rating:1350, tags:['never']}
           ]}},
-          problemas_lista(Catalogo, Lista), indice_catalogo(Lista, _Idx),
+          problemas_lista(Catalogo, Lista), indice_catalogo(Lista, Idx),
           Pares = [dp-math, never-x],
           Estados = [estado(math,sin_datos), estado(dp,sin_datos),
                      estado(never,sin_datos), estado(x,sin_datos)],
@@ -227,7 +227,7 @@ test(m1_never_trabajable_no_se_asigna) :-
         json{contestId:1, index:'A', name:'math', rating:1350, tags:['math']},
         json{contestId:1, index:'C', name:'never', rating:1350, tags:['never']}
     ]}},
-    problemas_lista(Catalogo, Lista), indice_catalogo(Lista, _Idx),
+    problemas_lista(Catalogo, Lista), indice_catalogo(Lista, Idx),
     Pares = [never-x],
     Estados = [estado(math,sin_datos), estado(never,sin_datos), estado(x,sin_datos)],
     problemas_candidatos(Par, Catalogo, [], [], Pares, Estados, 1200, Candidatos),
