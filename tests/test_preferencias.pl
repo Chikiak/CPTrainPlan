@@ -261,11 +261,11 @@ restricciones_duras_fixtures_compartidos :-
     sin_repetidos(PlanDias),
     todos_de_lista(PlanDias, Candidatos),
     sin_hueco_aprovechable(PlanDias, Candidatos),
-    % Prerrequisitos: cada problema asignado tiene todos sus temas trabajables
-    % (sus ancestros cubiertos), igual que exige F0-04.
-    forall((member(dia(_, _, _, _, Items), PlanDias),
-            member(candidato(_, _, _, Temas, _), Items)),
-           forall(member(Tema, Temas), tema_trabajable(Tema, Pares, Estados))),
+    % Prerrequisitos (M1): cada problema asignado el dia D tiene todos sus
+    % temas trabajables con los estados progresados hasta ese dia (RF-3.1).
+    % El gating ya no se hace sobre los estados iniciales del pool: un tema
+    % puede desbloquearse durante el plan (cabe_en_dia/min_dia).
+    plan_respeta_trabajabilidad_por_dia(PlanDias, Pares, Estados, [dia_estados(1, Estados)]),
     % Dia con disponibilidad 0 vacio: nth1/3 recorre los dias con 0 minutos
     % del fixture (2026-11-25 es uno) y cada uno debe quedar vacio.
     forall(nth1(D, Disponibles, 0), memberchk(dia(D, _, 0, 0, []), PlanDias)).
@@ -282,6 +282,20 @@ disponibles_de([Fecha|Fechas], Disponibilidad, [Minutos|Rest]) :-
 estado_de_tema_fixture(Par, Intentos, Idx, Tema, estado(Tema, Estado)) :-
     veredictos_por_tema(Par, Tema, Intentos, Idx, Veredictos),
     estado_tema(Par, Veredictos, Estado).
+
+% M1: verifica RF-3.1 dia a dia con estados progresados. Cada tema de cada
+% item asignado el dia D debe ser trabajable con los estados de ese dia
+% (progresados con los aciertos de los dias previos).
+plan_respeta_trabajabilidad_por_dia([], _, _, _).
+plan_respeta_trabajabilidad_por_dia([dia(D, _F, _Disp, _C, Items)|Rest],
+                                    Pares, EstadosIniciales, EstadosDia) :-
+    once(estados_de_dia(EstadosDia, D, EstadosD)),
+    forall((member(candidato(_I, _R, _M, Temas, _G), Items),
+            member(Tema, Temas)),
+           once(tema_trabajable(Tema, Pares, EstadosD))),
+    once(anadir_dia_siguiente(EstadosDia, D, Items, EstadosDiaSiguiente)),
+    plan_respeta_trabajabilidad_por_dia(Rest, Pares, EstadosIniciales,
+                                        EstadosDiaSiguiente).
 
 % ---- AC5: orden de importancia debil > banda > progresiva > variedad ----
 % Los casos se comprueban en el resultado: que problema se lleva el hueco

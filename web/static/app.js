@@ -199,7 +199,12 @@ function toast(title, body, kind = "") {
 }
 
 async function api(url, opts) {
-  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(60000) });
+  // Timeout del cliente por encima del timeout del servidor
+  // (TIMEOUT_CLI_S = 120 s, server.py) con margen: si la CLI se pasa, el
+  // servidor responde 504 antes de que el navegador aborte la petición.
+  // Con 60 s el navegador cancelaba a los 60 s pero el subproceso seguía
+  // bloqueando _CLI_LOCK (y el resto de endpoints) hasta los 120 s (B17).
+  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(150000) });
   const d = await r.json().catch(() => ({ error: "respuesta no JSON" }));
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
   return d;
@@ -277,8 +282,24 @@ function download(text, name, type = "application/json") {
 function saveRutas() {
   try { localStorage.setItem("cptp.rutas", JSON.stringify(S.rutas)); } catch (e) { /* modo privado */ }
 }
+// Validación básica de formato de ruta de datos antes de guardarla en
+// localStorage o usarla desde él: relativa, sin "..", no absoluta y con
+// caracteres seguros (B14). Es la barrera del cliente: el servidor vuelve
+// a validar cada uso y rechaza con 400 cualquier ruta que no pase.
+const RUTA_SEGURA = /^[A-Za-z0-9._/-]+$/;
+function rutaValida(relativa) {
+  if (typeof relativa !== "string") return false;
+  const r = relativa.trim();
+  if (!r) return true; // sin ruta: se usa el valor por defecto del servidor
+  if (r.startsWith("/") || r.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(r)) return false; // absoluta
+  if (r.includes("..")) return false; // traversal
+  return RUTA_SEGURA.test(r);
+}
 function readRutas() {
-  try { return JSON.parse(localStorage.getItem("cptp.rutas") || "{}") || {}; } catch (e) { return {}; }
+  try {
+    const crudo = JSON.parse(localStorage.getItem("cptp.rutas") || "{}") || {};
+    return Object.fromEntries(Object.entries(crudo).filter(([_, v]) => rutaValida(v)));
+  } catch (e) { return {}; }
 }
 
 /* ---------------- arranque ---------------- */
@@ -427,7 +448,20 @@ function onEnter(name) {
 
 function planStats(plan) {
   const dias = (plan && plan.dias) || [];
-  const items = dias.flatMap((d) => d.items || []);
+  // Deduplica los ítems por id: tras replanificar, los días conservados como
+  // registro repiten ids con los ítems reasignados al futuro y el Resumen
+  // sobre-contaba problemas y pendientes (M6c). Los días y la carga por día
+  // no se tocan: siguen contando cada día del plan.
+  const items = [];
+  const ids = new Set();
+  for (const d of dias) {
+    for (const it of (d.items || [])) {
+      const key = it.id == null ? it : it.id;
+      if (ids.has(key)) continue;
+      ids.add(key);
+      items.push(it);
+    }
+  }
   const byType = { nuevo: 0, repaso: 0, simulacro: 0, verificacion: 0 };
   let minutos = 0;
   for (const it of items) {
@@ -1007,7 +1041,11 @@ async function ejecutarSubcomando({ subcommand, options, contenedor, tituloError
   });
   ultimaRespuestaRun = d;
   const code = d.code !== undefined ? d.code : d.exit_code;
-  if (d.error || code !== 0) throw new Error(d.error || d.stderr || "Fallo de la CLI");
+  if (d.error || code !== 0) {
+    const err = new Error(d.error || d.stderr || "Fallo de la CLI");
+    err.d = d; // la respuesta completa, para renderizar cliError con el stderr
+    throw err;
+  }
   const plan = JSON.parse(d.salida_contenido);
   if (contenedor) contenedor.innerHTML = "";
   return plan;
@@ -1028,21 +1066,23 @@ async function runPlan() {
     const plan = await ejecutarSubcomando({ subcommand: "plan", options: opts, contenedor: $("plan-result") });
     plan.avisos = plan.avisos || [];
     const d = ultimaRespuestaRun;
+    // ejecutarSubcomando ya garantiza exit_code === 0 (o lanza), así que
+    // aquí no hay rama de error: se eliminó la rama muerta que nunca se
+    // alcanzaba (B18).
     S.planRun = { plan, archivo: d.salida_ruta || null, cli: d, options: opts };
     renderPlanResult(d);
     revealResult($("plan-result"));
-    if (d.exit_code === 0) {
-      toast("Plan generado", `${plan.dias.length} días · ${planStats(plan).items} problemas.`, "ok");
-      // El plan recién generado pasa a ser el vigente: sin esto el Resumen
-      // seguía mostrando "no hay plan" hasta recargar la página.
-      S.plan = { data: plan, archivo: d.salida_ruta || (S.plan && S.plan.archivo) || null };
-      await refreshPlanes();
-      if (S.screen === "resumen") renderOverview();
-    } else {
-      toast("El plan terminó con errores", "Revisa los avisos y el stderr.", "warn");
-    }
+    toast("Plan generado", `${plan.dias.length} días · ${planStats(plan).items} problemas.`, "ok");
+    // El plan recién generado pasa a ser el vigente: sin esto el Resumen
+    // seguía mostrando "no hay plan" hasta recargar la página.
+    S.plan = { data: plan, archivo: d.salida_ruta || (S.plan && S.plan.archivo) || null };
+    await refreshPlanes();
+    if (S.screen === "resumen") renderOverview();
   } catch (e) {
-    $("plan-result").innerHTML = `<div class="notice error"><svg><use href="#i-alert"/></svg><div><b>Error de red</b><div>${esc(e.message)}</div></div></div>`;
+    const d = e.d;
+    $("plan-result").innerHTML = d
+      ? cliError(d, "Error de la CLI")
+      : `<div class="notice error"><svg><use href="#i-alert"/></svg><div><b>Error de la CLI</b><div>${esc(e.message)}</div></div></div>`;
   } finally {
     S.busy.plan = false;
     busyBtn($("plan-submit"), false);
@@ -1178,7 +1218,10 @@ async function runReplan() {
     await refreshPlanes();
     toast("Plan replanificado", `${preserved} días conservados · ${stats.items} problemas.`, "ok");
   } catch (e) {
-    $("rep-result").innerHTML = `<div class="notice error"><svg><use href="#i-alert"/></svg><div><b>Error de red</b><div>${esc(e.message)}</div></div></div>`;
+    const d = e.d;
+    $("rep-result").innerHTML = d
+      ? cliError(d, "Error de la CLI")
+      : `<div class="notice error"><svg><use href="#i-alert"/></svg><div><b>Error de la CLI</b><div>${esc(e.message)}</div></div></div>`;
   } finally {
     S.busy.rep = false;
     busyBtn($("rep-submit"), false);
@@ -1353,7 +1396,9 @@ function intentosDesdeJSON(texto) {
   try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
   if (!Array.isArray(crudo)) return out;
   for (const o of crudo) {
-    out.push({ fecha: o.fecha, problema: o.id, veredicto: o.veredicto, motivos: [] });
+    // consumo real del campo motivos de --json (intento_a_json emite
+    // motivos=Motivos); fallback [] si falta el campo.
+    out.push({ fecha: o.fecha, problema: o.id, veredicto: o.veredicto, motivos: o.motivos || [] });
   }
   return out;
 }
@@ -1445,7 +1490,9 @@ function candidatosDesdeJSON(texto) {
   try { crudo = JSON.parse(texto || "[]"); } catch (e) { crudo = null; }
   if (!Array.isArray(crudo)) return out;
   for (const o of crudo) {
-    out.push({ problema: o.id, rating: Number(o.rating || 0), limite: "", temas: o.tema || "" });
+    // consumo real del campo límite de --json (candidato_a_json emite
+    // límite=Limite en minutos); fallback razonable si falta el campo.
+    out.push({ problema: o.id, rating: Number(o.rating || 0), limite: o.limite ?? "—", temas: o.tema || "" });
   }
   return out;
 }
@@ -1878,12 +1925,22 @@ function invalidarCache(alcance) {
 
 async function saveDrawer() {
   const nuevos = {};
+  const invalidos = [];
   $$("#drawer-files [data-ruta-key]").forEach((inp) => {
-    nuevos[inp.dataset.rutaKey] = inp.value.trim();
+    const key = inp.dataset.rutaKey;
+    nuevos[key] = inp.value.trim();
+    if (!rutaValida(nuevos[key])) invalidos.push(key);
   });
   const faltan = fileDefs().filter((f) => f.req && !nuevos[f.key]);
   if (faltan.length) {
     toast("Faltan rutas", faltan.map((f) => f.label).join(", "), "warn");
+    return;
+  }
+  if (invalidos.length) {
+    toast("Rutas inválidas", invalidos.map((k) => {
+      const f = fileDefs().find((x) => x.key === k);
+      return f ? f.label : k;
+    }).join(", "), "warn");
     return;
   }
   S.rutas = nuevos;

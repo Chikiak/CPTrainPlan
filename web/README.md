@@ -24,7 +24,7 @@ internet: las tipografías se sirven desde `web/static/fonts/`. Solo escucha en
 | **Replanificar** | Conserva los días anteriores a `hoy` y recoloca los pendientes desde un plan guardado. Marca los días preservados como «Registro». | `replanificar` |
 | **Temas** | Distribución de estados, búsqueda, filtro por estado y «solo trabajables», intentos y prerrequisitos por tema. | `temas` |
 | **Intentos** | Historial con KPIs de acierto, filtros por resultado y enlaces a Codeforces. | `intentos` |
-| **Candidatos** | Problemas elegibles para un nivel (presets 1000–1800 o valor libre), con banda, total y tiempo de cómputo. | `candidatos` |
+| **Candidatos** | Problemas elegibles para un nivel (presets 800, 1000, 1200, 1400, 1600 y 1900, o valor libre), con banda, total y tiempo de cómputo. | `candidatos` |
 | **Catálogo** | Resumen del catálogo (con y sin rating, rango) y ficha de un problema concreto con enlace y límite de tiempo. | `catalogo` |
 | **Parámetros** | Lectura agrupada de `config/parametros.pl` con descripción en español de cada clave. Solo lectura. | — |
 | **Datos** | Editor de los CSV de entrada con estado de cambios, subida o pegado del catálogo, y copia de fixtures de `tests/`. | — |
@@ -52,8 +52,9 @@ cuando su archivo no existe.
 copia las fixtures de `tests/fixtures` a archivos con nombre propio
 (`datos/catalogo_demo.json`, `datos/prerrequisitos_demo.csv`,
 `datos/historial_demo.csv`, `datos/disponibilidad_demo.csv`), nunca sobre
-archivos versionados, apunta las rutas de la sesión ahí y prefija el plan con
-`hoy=2026-11-23` y `dias=14`. Así las nueve pantallas funcionan de inmediato.
+archivos versionados, apunta las rutas de la sesión ahí y genera con `hoy` = fecha de hoy y
+`dias=14` (`todayISO()` en la GUI, no una fecha fija). Así las nueve
+pantallas funcionan de inmediato.
 
 ## API del servidor
 
@@ -68,14 +69,18 @@ personal en `127.0.0.1`.
 | `GET /api/plan?archivo=` | Contenido de un plan guardado (solo nombre seguro dentro de `datos/`). |
 | `GET /api/existe?ruta=` | `{existe, bytes}` para una ruta permitida. |
 | `GET /api/leer?ruta=` | Contenido de un archivo permitido (máx. 4 MB). |
-| `GET/POST /api/data` | Lectura y escritura atómica. `POST` acepta `ruta` opcional; sin ella escribe el nombre canónico. |
-| `POST /api/catalogo` | Guarda el JSON de Codeforces validándolo, en `datos/catalogo.json` o en la `ruta` indicada. |
-| `GET /api/fixtures` | Lista las fixtures de `tests/` con su destino sugerido. |
+| `POST /api/data` | Escritura atómica de un archivo permitido (`ruta` opcional; sin ella, el nombre canónico). No hay `GET /api/data`: se lee con `GET /api/leer?ruta=`. |
+| `GET /api/meta` | `archivos_datos` con los nombres canónicos de las entradas, `destinos_demo` y los `defaults` del formulario. Lo consume la GUI al cargar (app.js:99-134) para resolver rutas y etiquetas. |
+| `POST /api/catalogo` | Guarda el JSON de Codeforces validando su esquema (`result.problems`), en `datos/catalogo.json` o en la `ruta` indicada. |
+| `GET /api/fixtures` | Lista las fixtures de `tests/` con nombre y bytes (sin contenido). |
 | `POST /api/fixture-usar` | Copia una fixture a `datos/`. |
 
 Rutas permitidas: `datos/**` y `config/**` con extensión `.csv`, `.txt`, `.json`
-o `.pl`. Se rechazan `..`, rutas absolutas y nombres fuera de esos directorios.
-Las escrituras usan archivo temporal + `os.replace`.
+o `.pl`. El modelo es contención tras normalizar la ruta, no rechazo ciego de
+`..`: `datos/../config/x` se resuelve dentro de `config/` (200) mientras que
+`datos/../src/y` sale del árbol de datos (400). Seguro, pero mal descrito como
+«se rechazan `..`». Se rechazan rutas absolutas y nombres fuera de esos
+directorios. Las escrituras usan archivo temporal + `os.replace`.
 
 ## Estructura
 

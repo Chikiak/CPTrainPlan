@@ -493,6 +493,27 @@ test(reproducibilidad_dos_ejecuciones) :-
 test(suite_sin_regresiones) :-
     f2e2e_plan_default(['--historial', 'tests/fixtures/historial_plan.csv'], Dict),
     f2e2e_dias_del_json(Dict, Dias),
-    length(Dias, 14).
+    assertion(length(Dias, 14)),
+    % Fechas consecutivas desde hoy (2026-11-23 .. 2026-12-06).
+    % json_read_dict devuelve las fechas como cadenas, no como átomos.
+    FechasEsperadas = ["2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29","2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06"],
+    maplist(f2e2e_fecha_del_dia, Dias, FechasReales),
+    assertion(FechasReales == FechasEsperadas),
+    % Cada ítem tiene tipo y estado válidos (constraint dura del contrato).
+    maplist(f2e2e_items_tipo_estado_validos, Dias),
+    % La carga nunca excede la disponibilidad (constraint dura).
+    maplist(f2e2e_carga_ok, Dias),
+    % Ningún problema se repite entre días.
+    f2e2e_sin_problemas_repetidos(Dias).
+
+f2e2e_items_tipo_estado_validos(Dia) :-
+    f2e2e_items_del_dia(Dia, Items),
+    maplist(f2e2e_item_tipo_estado_valido, Items).
+
+f2e2e_item_tipo_estado_valido(Item) :-
+    get_dict(tipo, Item, Tipo),
+    memberchk(Tipo, ["nuevo","repaso","simulacro","verificacion"]),
+    get_dict(estado, Item, Estado),
+    memberchk(Estado, ["hecho","pendiente"]).
 
 :- end_tests(f2_e2e).

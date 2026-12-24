@@ -2,6 +2,7 @@
 % Ejecuta el subcomando plan como proceso real y verifica el archivo de salida.
 :- use_module(library(plunit)).
 :- use_module(library(filesex)).
+:- use_module(library(json)).
 % Modulos cargados ANTES de begin_tests (modulo user): cargar dentro del
 % begin_tests reproduciria el error "No permission to load source ... (trying
 % to load into plunit_e2e)" al ser consultado desde tests/all.pl. Con esta
@@ -35,9 +36,18 @@ test(camino_feliz_e2e) :-
                 cargar_catalogo('tests/fixtures/catalogo_plan.json', _Cat),
                 leer_disponibilidad('tests/fixtures/disponibilidad_plan.csv', _Disp),
                 leer_historial('tests/fixtures/historial_plan.csv', _Int),
-                % Verificar que se pueden leer 14 días del archivo
+                % Leer el JSON de verdad y verificar su estructura (B5).
                 leer_plan_dias(SalidaPath, Dias),
-                length(Dias, 14)
+                assertion(length(Dias, 14)),
+                % 14 días con fechas consecutivas desde hoy (2026-11-23 .. 2026-12-06).
+                % json_read_dict devuelve las fechas como cadenas, no como átomos.
+                FechasEsperadas = ["2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29","2026-11-30","2026-12-01","2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06"],
+                maplist(get_dict(fecha), Dias, FechasReales),
+                assertion(FechasReales == FechasEsperadas),
+                % Cada ítem tiene tipo y estado válidos (constraint dura del contrato).
+                maplist(items_tipo_estado_validos, Dias),
+                % La carga nunca excede la disponibilidad (constraint dura).
+                maplist(carga_ok, Dias)
             ;   assertion(false)
             )
         ),
@@ -81,10 +91,16 @@ test(error_salida_en_carpeta_inexistente) :-
     tmp_file(carpeta_inexistente, CarpetaPath),
     (   exists_file(CarpetaPath) -> delete_file(CarpetaPath) ; true ),
     atom_concat(CarpetaPath, '/plan.json', SalidaPath),
-    format(atom(Comando),
-           'swipl src/main.pl plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida ~w', [SalidaPath]),
-    shell(Comando, Code),
-    Code =:= 1.
+    format(atom(Args),
+           'plan --catalogo tests/fixtures/catalogo_plan.json --prerrequisitos tests/fixtures/prerrequisitos_plan.csv --historial tests/fixtures/historial_plan.csv --disponibilidad tests/fixtures/disponibilidad_plan.csv --nivel 1200 --hoy 2026-11-23 --dias 14 --salida ~s',
+           [SalidaPath]),
+    cli_stderr(Args, Code, Stderr),
+    Code =:= 1,
+    % La salida de error empieza por 'error:' y nombra la ruta de salida.
+    (   sub_string(Stderr, _, _, _, 'error:') -> true ; assertion(false) ),
+    (   sub_string(Stderr, _, _, _, SalidaPath) -> true ; assertion(false) ),
+    % No queda un fichero a medias en la ruta de salida.
+    \+ exists_file(SalidaPath).
 
 % Helper: ejecuta el CLI y devuelve (Codigo, Stderr) capturando stderr en un archivo.
 cli_stderr(Args, Code, Stderr) :-
@@ -251,16 +267,26 @@ test(plan_ruta_texto_motivo_con_estado_real) :-
     ;   assertion(false)
     ).
 
-% Leer los días de un archivo JSON de plan.
+% Leer los días de un archivo JSON de plan (JSON real con library(json)).
 leer_plan_dias(Path, Dias) :-
-    exists_file(Path),
-    open(Path, read, In),
-    % Verificar que el archivo tiene contenido (sin depender de file_size/2
-    % de library(filesex), que no se expone en el modulo de plunit).
-    (   peek_char(In, Char), Char \= end_of_file -> true
-    ;   false
-    ),
+    open(Path, read, In, [encoding(utf8)]),
+    json_read_dict(In, Dict),
     close(In),
-    % Como no tenemos un lector de JSON dedicado en pruebas, verificamos
-    % el archivo exista y tenga contenido.
-    Dias = [_,_,_,_,_,_,_,_,_,_,_,_,_,_].
+    get_dict(dias, Dict, Dias).
+
+% Cada ítem del día tiene tipo y estado válidos (contrato de salida).
+items_tipo_estado_validos(Dia) :-
+    get_dict(items, Dia, Items),
+    maplist(item_tipo_estado_valido, Items).
+
+item_tipo_estado_valido(Item) :-
+    get_dict(tipo, Item, Tipo),
+    memberchk(Tipo, ["nuevo","repaso","simulacro","verificacion"]),
+    get_dict(estado, Item, Estado),
+    memberchk(Estado, ["hecho","pendiente"]).
+
+% Constraint dura: la carga del día no excede su disponibilidad.
+carga_ok(Dia) :-
+    get_dict(carga, Dia, Carga),
+    get_dict(disponible, Dia, Disponible),
+    Carga =< Disponible.

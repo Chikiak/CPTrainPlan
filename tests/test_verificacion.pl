@@ -63,7 +63,7 @@ test(verificacion_solo_dominados) :-
               problema{contestId: 9001, index: 'A', name: 'P1', rating: 1200, tags: [math]},
               problema{contestId: 9001, index: 'B', name: 'P2', rating: 1200, tags: [math, graphs]}
           ], Cat),
-          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, _Idx),
           Estados = [estado(math, dominado),
                      estado(dp, debil),
                      estado(greedy, en_progreso),
@@ -93,7 +93,7 @@ test(verificacion_no_resuelto_antes) :-
               problema{contestId: 9003, index: 'B', name: 'P2', rating: 1200, tags: [math]},
               problema{contestId: 9003, index: 'C', name: 'P3', rating: 1200, tags: [math]}
           ], Cat),
-          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, _Idx),
           Estados = [estado(math, dominado)],
           Pares = [],
           Intentos = [intento('9003A', '2026-11-20', 10, no, si, 1)],
@@ -114,7 +114,7 @@ test(verificacion_limite_reducido) :-
       (   catalogo_sintetico([
               problema{contestId: 9004, index: 'A', name: 'P1', rating: 1400, tags: [math]}
           ], Cat),
-          problemas_lista(Cat, Lista), indice_catalogo(Lista, Idx),
+          problemas_lista(Cat, Lista), indice_catalogo(Lista, _Idx),
           Estados = [estado(math, dominado)],
           Pares = [],
           Intentos = [],

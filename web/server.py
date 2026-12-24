@@ -403,6 +403,13 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 resumen = _resumen_plan(full, tamaño)
                 _CACHE_LISTAR_PLANES[nombre] = (mtime, resumen)
+                if not resumen:
+                    # No es un plan: falta la clave "dias" (p. ej.
+                    # datos/catalogo.json). No se lista en /api/planes;
+                    # el frontend lo filtra con p.dias, pero el servidor
+                    # puede excluirlo antes y no servir nunca los 2,3 MB
+                    # del catálogo por /api/plan.
+                    continue
                 entrada.update(resumen)
                 planes.append(entrada)
         planes.sort(key=lambda p: p["mtime"], reverse=True)
@@ -565,9 +572,17 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(contenido, str) or not contenido.strip():
             return self._error(400, "contenido vacío")
         try:
-            json.loads(contenido)  # el catálogo es JSON de la API de Codeforces
+            datos = json.loads(contenido)  # el catálogo es JSON de la API de Codeforces
         except ValueError as e:
             return self._error(400, "no es JSON válido: %s" % e)
+        # Esquema mínimo (B16): objeto con result.problems lista, como
+        # devuelve https://codeforces.com/api/problemset.problems. Se
+        # valida antes de guardar para no persistir un JSON que la CLI no
+        # pueda leer.
+        if (not isinstance(datos, dict)
+                or not isinstance(datos.get("result"), dict)
+                or not isinstance(datos["result"].get("problems"), list)):
+            return self._error(400, "esquema de catálogo inválido: se espera un objeto con result.problems (lista)")
         ruta = pet.get("ruta") or DESTINOS_CATALOGO[0]
         full = ruta_datos_permitida(ruta)
         if not full or not full.endswith(".json"):

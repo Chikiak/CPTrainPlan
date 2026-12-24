@@ -487,7 +487,7 @@ cmd_candidatos(Opts) :-
         length(Candidatos, Total),
         format('total: ~w~nmilisegundos: ~w~n', [Total, Ms])
     ;
-        maplist(candidato_a_json, Candidatos, Objs),
+        maplist([C,O]>>candidato_a_json(Par,C,O), Candidatos, Objs),
         json_write(user_output, Objs, [width(0)]),
         format('~n')
     ),
@@ -580,12 +580,7 @@ cmd_plan(Opts) :-
     opt_default(verificaciones, KV, none, VerifPath0),
     (   DiasStr0 = none ->
         dias_por_defecto(Par, Dias)
-    ;
-        (   atom_number(DiasStr0, Dias),
-            integer(Dias),
-            Dias > 0 -> true
-        ;   throw(error(dato_invalido(argumentos, dias_invalidos(DiasStr0)), _))
-        )
+    ;   true  % --dias ya validado una sola vez, antes de cargar_contexto
     ),
     leer_prerrequisitos(PrePath, Pares),
     (   ciclo_prerrequisitos(Pares, Ciclo),
@@ -630,16 +625,19 @@ cmd_plan(Opts) :-
     asignar_por_preferencia_eventos(Par, Dias, Fechas, Disponibles, Candidatos,
                                     RepasosCand, RepasosOrdenados, Eventos,
                                     Estados, Pares, Nivel, PlanDias),
+    % M5: avisos de los repasos del plan que nunca se asignaron (falta de hueco).
+    avisos_repasos_no_asignados(RepasosCand, PlanDias, AvisosRepasos),
+    append(Avisos, AvisosRepasos, AvisosTotales),
     % RF-8.6: lista de problemas hechos (intento Fecha >= Hoy o --resueltos),
     % calculada con los datos ya leídos (sin releer archivos).
     problemas_hechos(Intentos, Resueltos, Hoy, Hechos),
     Ctx0 = salida_ctx{hoy:Hoy, nivel:Nivel, plan_dias:PlanDias, candidatos:Candidatos, cat:Cat, estados:Estados, par:Par,
-                      repasos_completos:RepasosOrdenados, eventos_meta:EventosMeta, avisos:Avisos, hechos:Hechos},
+                      repasos_completos:RepasosOrdenados, eventos_meta:EventosMeta, avisos:AvisosTotales, hechos:Hechos},
     % --json: un único documento JSON canónico por stdout; sin él, la salida
     % humana de siempre. Son ortogonales: --salida escribe el archivo en ambos
     % casos (la GUI pide --json para leer stdout y --salida para guardar).
     (   Json0 = none ->
-        maplist(imprimir_aviso, Avisos),
+        maplist(imprimir_aviso, AvisosTotales),
         maplist(imprimir_dia(Par, Cat, Estados, EventosMeta), PlanDias)
     ;
         plan_a_json(Ctx0, JsonTerm),
@@ -809,7 +807,7 @@ cmd_replanificar(Opts) :-
     replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
                    Estados, Pares, NivelReplan,
                    PendRepasosIds, PendNuevosSinEv, Eventos,
-                   PlanRestFinal, RepasosCompletos, _AvisosInt, AvisosPend),
+                   PlanRestFinal, RepasosCompletos, AvisosPend),
     % Ajustar numeros de dia de PlanRestFinal a los DiaNum originales.
     % PlanRestFinal usa dia 1..NRest; mapear al D-esimo dia de DiasRestantesDisp.
     ajustar_dias_plan(PlanRestFinal, DiasRestantesDisp, PlanRestAjustado),
@@ -911,6 +909,32 @@ imprimir_item(Par, Cat, Estados, EventosMeta, candidato(Id, Rating, Minutos, _Te
 imprimir_aviso(Aviso) :-
     format(user_error, 'aviso: ~s~n', [Aviso]).
 
+% ---------------------------------------------------------------------------
+% M5: avisos de repasos del plan que nunca se asignaron (falta de hueco)
+% ---------------------------------------------------------------------------
+
+% avisos_repasos_no_asignados(+RepasosCand, +PlanDias, -Avisos)
+%   Los ids de RepasosCand que no aparecen en ningún día de PlanDias nunca
+%   se asignaron (no cabían en ningún hueco). Por cada uno se emite una
+%   entrada `aviso: repaso sin asignar por falta de hueco: <id>`. Código de
+%   salida 0; sin falsos positivos (perfil normal sin repasos pendientes ->
+%   Avisos = []).
+avisos_repasos_no_asignados(RepasosCand, PlanDias, Avisos) :-
+    findall(Id, member(candidato(Id, _, _, _, _), RepasosCand), RepasosIds),
+    items_ids_de_plan(PlanDias, Asignados),
+    excluir_ids(RepasosIds, Asignados, NoAsignados),
+    maplist(aviso_repaso_no_asignado, NoAsignados, Avisos).
+
+% items_ids_de_plan(+PlanDias, -Ids): ids de todos los candidatos asignados.
+items_ids_de_plan([], []).
+items_ids_de_plan([dia(_D, _F, _Disp, _C, Items)|Rest], Todos) :-
+    findall(Id, member(candidato(Id, _, _, _, _), Items), IdsDia),
+    items_ids_de_plan(Rest, RestIds),
+    append(IdsDia, RestIds, Todos).
+
+aviso_repaso_no_asignado(Id, Aviso) :-
+    atom_concat('repaso sin asignar por falta de hueco: ', Id, Aviso).
+
 verificar_fecha_disponible(Disponibilidad, Fecha) :-
     (   member(Fecha-_ , Disponibilidad) -> true
     ;
@@ -955,9 +979,11 @@ temas_para_salida(con_tema, Temas, Texto) :-
     atomic_list_concat(Temas, ', ', Texto).
 
 % --- JSON de un candidato (--json) ---
-candidato_a_json(candidato(Id, Rating, _Minutos, Temas, Grupo), Obj) :-
+candidato_a_json(Par, candidato(Id, Rating, _Minutos, Temas, Grupo), Obj) :-
     temas_para_salida(Grupo, Temas, TemasTexto),
-    dict_create(Obj, json, [id=Id, tema=TemasTexto, rating=Rating, motivo=""]).
+    limite_por_rating(Par, Rating, Limite),
+    dict_create(Obj, json, [id=Id, tema=TemasTexto, rating=Rating, limite=Limite,
+                            motivo=""]).
 
 % ===========================================================================
 % Subcomando `parametros` (S18): expone los parámetros cargados.

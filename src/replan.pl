@@ -103,28 +103,58 @@ entero_json(X, N) :-
 leer_dias_vig([], _, []).
 leer_dias_vig([DiaRaw|Rest], HoyAtom,
               [dia_vig(DiaNum, FechaAtom, Disp, Carga, ItemsRaw, DiaRaw)|RestV]) :-
-    get_dict(dia, DiaRaw, DiaNumRaw),
+    (   get_dict(dia, DiaRaw, DiaNumRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_numero(DiaRaw)), _))
+    ),
     entero_json(DiaNumRaw, DiaNum),
-    get_dict(fecha, DiaRaw, FechaRaw),
+    (   get_dict(fecha, DiaRaw, FechaRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_fecha(DiaNum)), _))
+    ),
     atom_json(FechaRaw, FechaAtom),
-    fecha_iso_valida(FechaAtom),
-    get_dict(disponible, DiaRaw, DispRaw),
+    (   fecha_iso_valida(FechaAtom) -> true
+    ;   throw(error(dato_invalido(plan_vigente, fecha_invalida(FechaAtom)), _))
+    ),
+    (   get_dict(disponible, DiaRaw, DispRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_disponible(DiaNum)), _))
+    ),
     entero_json(DispRaw, Disp),
-    get_dict(carga, DiaRaw, CargaRaw),
+    (   get_dict(carga, DiaRaw, CargaRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_carga(DiaNum)), _))
+    ),
     entero_json(CargaRaw, Carga),
-    get_dict(items, DiaRaw, ItemsRaw0),
+    (   get_dict(items, DiaRaw, ItemsRaw0) -> true
+    ;   throw(error(dato_invalido(plan_vigente, dia_sin_items(DiaNum)), _))
+    ),
     (   is_list(ItemsRaw0) -> true ; ItemsRaw0 = [] ),
     leer_items_vig(ItemsRaw0, ItemsRaw),
     leer_dias_vig(Rest, HoyAtom, RestV).
 
+% Valores válidos para tipo y estado del plan vigente (RF-8.1 robustez, M2).
+% Un ítem con tipo inválido NUNCA desaparece en silencio: se lanza dato_invalido
+% que el catch de src/main.pl convierte en línea `error:` + código de salida 1.
+tipo_valido(nuevo). tipo_valido(repaso). tipo_valido(simulacro). tipo_valido(verificacion).
+estado_valido(hecho). estado_valido(pendiente).
+
 leer_items_vig([], []).
 leer_items_vig([ItRaw|Rest], [item_vig(IdAtom, TipoAtom, EstadoAtom, Nombre, Enlace, Motivo, Tags, Rating, Minutos)|RestI]) :-
-    get_dict(problema, ItRaw, IdRaw),
+    (   get_dict(problema, ItRaw, IdRaw) -> true
+    ;   throw(error(dato_invalido(plan_vigente, item_sin_problema(ItRaw)), _))
+    ),
     atom_json(IdRaw, IdAtom),
-    get_dict(tipo, ItRaw, TipoRaw),
-    atom_json(TipoRaw, TipoAtom),
+    % Tipo: ausente, null o desconocido => error claro (nunca pérdida silenciosa).
+    (   get_dict(tipo, ItRaw, TipoRaw) ->
+        (   atom_json(TipoRaw, TipoAtom),
+            tipo_valido(TipoAtom) -> true
+        ;   throw(error(dato_invalido(plan_vigente, tipo_invalido(IdAtom, TipoAtom)), _))
+        )
+    ;   throw(error(dato_invalido(plan_vigente, tipo_ausente), _))
+    ),
+    % Estado: por defecto pendiente; si viene, debe ser válido.
     (   get_dict(estado, ItRaw, EstRaw) ->
-        atom_json(EstRaw, EstadoAtom)
+        (   atom_json(EstRaw, EstadoAtom),
+            estado_valido(EstadoAtom) -> true
+        ;   throw(error(dato_invalido(plan_vigente, estado_invalido(IdAtom, EstadoAtom)), _))
+        )
     ;   EstadoAtom = pendiente
     ),
     (   get_dict(nombre, ItRaw, Nombre) -> true ; Nombre = "" ),
@@ -327,14 +357,16 @@ build_nuevos_pendientes(Par, Cat, [Id|Ids], [Cand|Rest]) :-
 % replan_ventana(+NRest, +FechasRest, +DispRest, +Cat, +Intentos,
 %                 +Resueltos, +HechosTotal, +Estados, +Pares, +Nivel,
 %                 +PendRepasosIds, +PendNuevosIds, +Eventos,
-%                 -PlanRestFinal, -RepasosCompletos, -AvisosEv, -AvisosPend)
+%                 -PlanRestFinal, -RepasosCompletos, -AvisosPend)
 %   Paso B: repasos primero (hasta el cupo diario) y luego nuevos, sobre los
 %   eventos ya anclados. Paso C: rellenar el hueco sobrante con candidatos
 %   nuevos del catalogo sin desplazar nada de lo ya colocado.
+%   (La antigua salida AvisosEv, siempre [], se eliminó: el llamante gestiona
+%   sus propios avisos; ver B2.)
 replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, HechosTotal,
                Estados, Pares, Nivel,
                PendRepasosIds, PendNuevosIds, Eventos,
-               PlanRestFinal, RepasosCompletos, AvisosEv, AvisosPend) :-
+               PlanRestFinal, RepasosCompletos, AvisosPend) :-
     items_de_eventos(Eventos, ProbsEventos),
     build_repasos_pendientes(Par, Cat, Intentos, PendRepasosIds, Estados,
                              RepasosCand, _RepasosOrd, RepasosCompletos),
@@ -359,8 +391,7 @@ replan_ventana(Par, NRest, FechasRest, DispRest, Cat, Intentos, Resueltos, Hecho
                     PlanRestFinal, _SinAsignarC),
     % Avisos de pendientes sin asignar, en orden de prioridad (AC5):
     % repaso, luego nuevo con tema debil, luego el resto de los nuevos.
-    build_avisos_pend(Cat, Estados, RepasosSinAsignar, NuevosSinAsignar, AvisosPend),
-    AvisosEv = [].
+    build_avisos_pend(Cat, Estados, RepasosSinAsignar, NuevosSinAsignar, AvisosPend).
 
 excluir_ids_cand(Cands, Excluir, Out) :-
     sort(Excluir, ExcluirS),

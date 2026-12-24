@@ -117,21 +117,25 @@ verificar_item_motivo(ItemDict) :-
     ).
 
 % ---- AC5: items nuevos con coste del límite ----
+% ---- AC5: items nuevos con coste del límite ----
 test(items_nuevos_con_coste_del_limite) :-
     setup_salida('2026-11-23', 1200, 14, PlanDias, Estados, Cat, Par),
     plan_a_json(salida_ctx{hoy:'2026-11-23', nivel:1200, plan_dias:PlanDias, candidatos:_, cat:Cat, estados:Estados, par:Par, repasos_completos:[], eventos_meta:[], avisos:[], hechos:[]}, Dict),
     get_dict(dias, Dict, DiasList),
-    maplist(verificar_items_tipo_limite, DiasList).
+    maplist(verificar_items_tipo_limite(Par), DiasList).
 
-verificar_items_tipo_limite(DiaDict) :-
+verificar_items_tipo_limite(Par, DiaDict) :-
     get_dict(items, DiaDict, Items),
-    maplist(verificar_item_tipo_limite, Items).
+    maplist(verificar_item_tipo_limite(Par), Items).
 
-verificar_item_tipo_limite(ItemDict) :-
+% El límite de un ítem nuevo es el de su rating (limite_por_rating/3),
+% no solo 'cualquier valor positivo'.
+verificar_item_tipo_limite(Par, ItemDict) :-
     get_dict(tipo, ItemDict, nuevo),
     get_dict(minutos, ItemDict, Minutos),
-    integer(Minutos),
-    Minutos > 0.
+    get_dict(rating, ItemDict, Rating),
+    once(limite_por_rating(Par, Rating, Limite)),
+    assertion(Minutos =:= Limite).
 
 % ---- AC7: salida idéntica en dos ejecuciones ----
 test(salida_identica_en_dos_ejecuciones) :-
@@ -172,5 +176,24 @@ test(motivo_json_sin_tema_sin_estado_registrado) :-
     Estados = [estado("math",sin_datos)],
     motivo_de_item(Par,["xyz"], Estados, M),
     texto_es(M, "(sin_tema)").
+
+% ---- M7: contrato --json completo ----
+test(intento_a_json_publica_motivos) :-
+    Veredicto = veredicto('2026-11-20', '2004A', acierto, [motivo_a, motivo_b]),
+    intento_a_json(Veredicto, Obj),
+    get_dict(motivos, Obj, [motivo_a, motivo_b]),
+    get_dict(id, Obj, '2004A'),
+    get_dict(veredicto, Obj, acierto),
+    get_dict(fecha, Obj, '2026-11-20'),
+    get_dict(tema, Obj, "").
+
+test(candidato_a_json_publica_limite) :-
+    cargar_parametros('config/parametros.pl', Par),
+    Cand = candidato('2001A', 1300, 30, [math], con_tema),
+    candidato_a_json(Par, Cand, Obj),
+    get_dict(limite, Obj, 30),
+    get_dict(id, Obj, '2001A'),
+    get_dict(rating, Obj, 1300),
+    get_dict(motivo, Obj, "").
 
 :- end_tests(salida).

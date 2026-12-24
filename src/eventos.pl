@@ -157,10 +157,10 @@ problema_verificacion(Par, Catalogo, Intentos, Resueltos, Estados, Pares, Tema, 
 %   3. Devuelve Eventos, Avisos y EventosMeta con los motivos:
 %      - "simulacro (día D, K problemas)"
 %      - "verificación de <tema> (<PctX> % de X)"
-eventos_de_plan_avisos(Par, N, _Fechas, Disponibles, CtxEventos, Idx, Eventos, Avisos, EventosMeta) :-
+eventos_de_plan_avisos(Par, N, Fechas, Disponibles, CtxEventos, Idx, Eventos, Avisos, EventosMeta) :-
     CtxEventos = ctx_eventos(Catalogo, Intentos, Resueltos, Estados, Pares, Nivel, Verificaciones),
     anclas_simulacro(Par, N, AnclasSim),
-    anclar_simulacros(Par, AnclasSim, Disponibles, Catalogo, Intentos, Resueltos,
+    anclar_simulacros(Par, AnclasSim, Fechas, Disponibles, Catalogo, Intentos, Resueltos,
                       Estados, Pares, Nivel, [], EventosSim, Ocupados1,
                       Excluidos1, AvisosSim, MetaSim),
     anclas_verificacion(Par, N, AnclasVer),
@@ -212,9 +212,9 @@ anclas_verif_k(K, Cada, N, [ancla(Dia, Ini, Fin)|Rest]) :-
 anclas_verif_k(_K, _Cada, _N, []).
 
 % --- Colocación de simulacros ---
-anclar_simulacros(_Par, [], _Disp, _Cat, _Int, Res, _Est, _Pares, _Niv,
+anclar_simulacros(_Par, [], _Fechas, _Disp, _Cat, _Int, Res, _Est, _Pares, _Niv,
                   _Ocup, [], [], Res, [], []).
-anclar_simulacros(Par, [ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res0,
+anclar_simulacros(Par, [ancla(Ancla, Ini, Fin)|Rest], Fechas, Disponibles, Cat, Int, Res0,
                   Est, Pares, Nivel, Ocup0,
                   Eventos, OcupOut, ResOut, Avisos, Meta) :-
     simulacro_problemas(Par, KProb),
@@ -223,11 +223,12 @@ anclar_simulacros(Par, [ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res
     (   KProb > 0, LenProbs =:= KProb ->
         sumar_costes_cands(Probs, Carga),
         (   elegir_dia_libre(Ini, Fin, Ancla, Carga, Disponibles, Ocup0, DiaElegido) ->
-            format(string(Motivo), 'simulacro (día ~w, ~w problemas)', [DiaElegido, KProb]),
+            nth1(DiaElegido, Fechas, Fecha),  % día de calendario (fecha real), no relativo a la ventana (B1)
+            format(string(Motivo), 'simulacro (~w, ~w problemas)', [Fecha, KProb]),
             evento_items_meta(Probs, simulacro, Motivo, MetaEsta),
             ids_cands(Probs, NuevosIds),
             append(Res0, NuevosIds, Res1),
-            anclar_simulacros(Par, Rest, Disponibles, Cat, Int, Res1, Est, Pares, Nivel,
+            anclar_simulacros(Par, Rest, Fechas, Disponibles, Cat, Int, Res1, Est, Pares, Nivel,
                               [DiaElegido|Ocup0], EventosRest, OcupOut, ResOut,
                               Avisos, MetaRest),
             Eventos = [evento(simulacro, DiaElegido, Carga, Probs)|EventosRest],
@@ -235,11 +236,11 @@ anclar_simulacros(Par, [ancla(Ancla, Ini, Fin)|Rest], Disponibles, Cat, Int, Res
         ;   format(string(Aviso),
                    'simulacro del período que empieza el día ~w sin asignar: ningún día con tiempo suficiente',
                    [Ini]),
-            anclar_simulacros(Par, Rest, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
+            anclar_simulacros(Par, Rest, Fechas, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
                               Ocup0, Eventos, OcupOut, ResOut, AvisosRest, Meta),
             Avisos = [Aviso|AvisosRest]
         )
-    ;   anclar_simulacros(Par, Rest, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
+    ;   anclar_simulacros(Par, Rest, Fechas, Disponibles, Cat, Int, Res0, Est, Pares, Nivel,
                           Ocup0, Eventos, OcupOut, ResOut, Avisos, Meta)
     ).
 

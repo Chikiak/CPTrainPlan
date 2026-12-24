@@ -140,4 +140,20 @@ test(simulacro_determinista) :-
     length(Ids, N),
     length(SinDups, N).
 
+% ---------------------------------------------------------------------------
+% AC6: simulacro con problemas elegibles insuficientes -> devuelve los que hay
+%      y nunca falla.
+% ---------------------------------------------------------------------------
+test(simulacro_problemas_insuficientes_devuelve_los_que_hay) :-
+    cargar_parametros('config/parametros.pl', Par),
+    catalogo_sintetico([
+        problema{contestId: 9006, index: 'A', name: 'P1', rating: 1200, tags: [math]},
+        problema{contestId: 9006, index: 'B', name: 'P2', rating: 1200, tags: [math]},
+        problema{contestId: 9006, index: 'C', name: 'P3', rating: 1200, tags: [math]}
+    ], Cat),
+    % Ningún tema trabajado => no hay problemas elegibles. La selección nunca
+    % falla: devuelve los que hay (ninguno) en lugar de lanzar un error.
+    problemas_simulacro(Par, Cat, [], [], [estado(math, sin_datos)], [], 1200, Probs),
+    assertion(Probs == []).
+
 :- end_tests(simulacro).
